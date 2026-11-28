@@ -22,10 +22,10 @@ resolve_test_instance() {
   instance="$(cd "$instances/$name" && pwd -P)"
   # a junction or link that leads out of the instances folder is refused
   [ "$(dirname "$instance")" = "$instances" ] || { echo "$instances/$name resolves to $instance, outside $instances"; exit 1; }
-  # the operator plays in these instances; tests use 1.26.63.01-test and 1.26.70.26-standalone
+  # the operator plays in these instances; tests use a test instance with its own data_dir
   case "$(lower "$(basename "$instance")")" in
     1.26.63.01 | 1.26.63.01-p)
-      echo "$instance is an operator play instance and is not for tests; use a test instance such as 1.26.63.01-test (its data_dir is under %LOCALAPPDATA%/amml/test-data)"
+      echo "$instance is an operator play instance and is not for tests; use a test instance (its data_dir is under %LOCALAPPDATA%/amml/test-data)"
       exit 1 ;;
   esac
   exe="$instance/Minecraft.Windows.exe"
@@ -211,6 +211,21 @@ run_options_restore() {
   run_options=()
 }
 
+# Every run starts with the HUD shown. A mod that hides the HUD (a lease held to shutdown, a relog) can leave
+# gfx_hidehud:1 in options.txt, and the next run then reads the hidden HUD as the player's own setting. Sets
+# gfx_hidehud:0 in every options file under data_dir; not set back after the run. Run it after require_no_game: the
+# game writes options.txt when it closes.
+hud_shown() {
+  local options
+  for options in "$data_dir"/Minecraft\ Bedrock*/Users/*/games/com.mojang/minecraftpe/options.txt; do
+    [ -f "$options" ] || continue
+    if grep -q '^gfx_hidehud:1' "$options"; then
+      sed -i 's/^gfx_hidehud:1/gfx_hidehud:0/' "$options"
+      echo "set gfx_hidehud:0 in $options (the run starts with the HUD shown)"
+    fi
+  done
+}
+
 # Moves every mod folder <namespace>/<name> of the loader's mod root <instance>/mods/amml to the parked folder
 # <instance>/mods-parked/<stamp>/before for the run, the run's test mods included when they were there before. Sets
 # mods_root and parked; restore_mods puts the mods back.
@@ -272,7 +287,7 @@ restore_mods() {
   echo "the instance's mods are back"
 }
 
-# The world of one mod's run (P2-19): sets world to amml-test-$1 and world_roots as pick_test_world does. A product
+# The world copy of one run (ingame-run --world-copy): sets world to amml-test-$1 and world_roots as pick_test_world does. A product
 # folder without that world gets it once, copied from the pristine copy of the shared amml-test world (else from the
 # amml-test folder itself), with levelname.txt amml-test; then each copy is restored from its own pristine copy
 # (restore_test_world). The shared amml-test world and its pristine copy are only read. Exits the script with a line
@@ -280,7 +295,7 @@ restore_mods() {
 seed_mod_world() {
   local mod="$1" root source pristine
   case "$mod" in
-    "" | */* | *\* | .* | *:* | *" "*) echo "seed_mod_world needs one plain mod name, got '$mod'"; exit 1 ;;
+    "" | */* | *\* | .* | *:* | *" "*) echo "--world-copy needs one plain name, got '$mod'"; exit 1 ;;
   esac
   world_roots=()
   for root in "$data_dir"/Minecraft\ Bedrock*/Users/*/games/com.mojang/minecraftWorlds; do

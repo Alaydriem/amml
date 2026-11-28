@@ -18,6 +18,7 @@ resolve_test_instance "${usage_instance:-}"
 before=""
 game_pid=""
 require_no_game "$instance"
+hud_shown
 # after the running-game check: the world is restored from its pristine copy
 pick_test_world
 # the game opens the pause screen on focus loss (the loader's open_pause_screen path) only with this option on;

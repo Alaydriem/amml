@@ -1335,11 +1335,60 @@ resolved "Dimension.mSkyDarken" {
   fingerprint = "75e072fdbfdd2dca"
 }
 
+resolved "Dimension.tickEntityChunkMoves" {
+  kind        = "function"
+  value       = "0x2939ff0"
+  recipes     = 2
+  fingerprint = "9e470efbdfd40f26"
+}
+
 resolved "Dimension.vtable" {
   kind        = "global"
   value       = "0xf152890"
   recipes     = 2
   fingerprint = "05f87271b3847c35"
+}
+
+resolved "FallingBlock.startFalling" {
+  kind        = "function"
+  value       = "0xa432510"
+  recipes     = 2
+  fingerprint = "45729183b4c6b416"
+}
+
+resolved "FallingBlockActor.addAdditionalSaveData" {
+  kind        = "function"
+  value       = "0x38c72f0"
+  recipes     = 2
+  fingerprint = "b7c842a284809858"
+}
+
+resolved "FallingBlockActor.mLandState" {
+  kind        = "field"
+  value       = "0x3d4"
+  recipes     = 2
+  fingerprint = "3ac3cdc5ae117fea"
+}
+
+resolved "FallingBlockActor.mTime" {
+  kind        = "field"
+  value       = "0x3dc"
+  recipes     = 2
+  fingerprint = "aaa5b3b005e23c6a"
+}
+
+resolved "FallingBlockActor.normalTick" {
+  kind        = "function"
+  value       = "0x38c61a0"
+  recipes     = 2
+  fingerprint = "bfe36e3672b73ba6"
+}
+
+resolved "FallingBlockActor.readAdditionalSaveData" {
+  kind        = "function"
+  value       = "0x38c7410"
+  recipes     = 2
+  fingerprint = "6ade976f07663f44"
 }
 
 resolved "FillingContainer.mItems" {
@@ -2061,6 +2110,13 @@ resolved "LevelChunk.getBlock" {
   value       = "0x384fcb0"
   recipes     = 2
   fingerprint = "046cd35fe404883c"
+}
+
+resolved "LevelChunk.mReadOnly" {
+  kind        = "field"
+  value       = "0x82"
+  recipes     = 1
+  fingerprint = "5be4bdc05571d4fb"
 }
 
 resolved "LevelChunk.mSubChunks" {

@@ -1335,6 +1335,48 @@ resolved "Dimension.vtable" {
   fingerprint = "05f87271b3847c35"
 }
 
+resolved "FallingBlock.startFalling" {
+  kind        = "function"
+  value       = "0x9bc13b0"
+  recipes     = 1
+  fingerprint = "45729183b4c6b416"
+}
+
+resolved "FallingBlockActor.addAdditionalSaveData" {
+  kind        = "function"
+  value       = "0x5c372e0"
+  recipes     = 1
+  fingerprint = "b7c842a284809858"
+}
+
+resolved "FallingBlockActor.mLandState" {
+  kind        = "field"
+  value       = "0x3ec"
+  recipes     = 2
+  fingerprint = "3ac3cdc5ae117fea"
+}
+
+resolved "FallingBlockActor.mTime" {
+  kind        = "field"
+  value       = "0x3f4"
+  recipes     = 2
+  fingerprint = "aaa5b3b005e23c6a"
+}
+
+resolved "FallingBlockActor.normalTick" {
+  kind        = "function"
+  value       = "0x5c35a20"
+  recipes     = 2
+  fingerprint = "bfe36e3672b73ba6"
+}
+
+resolved "FallingBlockActor.readAdditionalSaveData" {
+  kind        = "function"
+  value       = "0x5c37480"
+  recipes     = 2
+  fingerprint = "6ade976f07663f44"
+}
+
 resolved "FillingContainer.mItems" {
   kind        = "field"
   value       = "0x198"
@@ -3572,6 +3614,11 @@ failed "CameraComponent.sizeShift" {
   reason      = "all recipes failed: no match; no match"
 }
 
+failed "Dimension.tickEntityChunkMoves" {
+  fingerprint = "9e470efbdfd40f26"
+  reason      = "all recipes failed: no match; no match"
+}
+
 failed "GameMode.getMaxPickRange" {
   fingerprint = "35d8a264cb8fe580"
   reason      = "all recipes failed: no match; no match"
@@ -3609,6 +3656,11 @@ failed "HIDControllerGameCoreDesktop.update" {
 
 failed "HIDControllerGameCoreDesktop.vtable" {
   fingerprint = "866fe0dd844d0553"
+  reason      = "all recipes failed: no match"
+}
+
+failed "LevelChunk.mReadOnly" {
+  fingerprint = "5be4bdc05571d4fb"
   reason      = "all recipes failed: no match"
 }
 

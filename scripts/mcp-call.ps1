@@ -1,5 +1,5 @@
 # Calls one tool of the headless-input MCP hub on 127.0.0.1 and prints the text of its result on one line, or
-# `error: <text>` (exit 1). Used by scripts/ingame-headless-input.sh. Each call is its own MCP session: initialize,
+# `error: <text>` (exit 1). Used by the in-game steps of the headless-input repo. Each call is its own MCP session: initialize,
 # the initialized notice, then tools/call. With -Pair it asks POST /pair for a token instead and prints the token.
 param(
     [Parameter(Mandatory = $true)][int]$Port,

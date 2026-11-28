@@ -91,3 +91,24 @@ entry "LevelChunk.getBiome" {
 
   check "function_start" {}
 }
+
+entry "LevelChunk.mReadOnly" {
+  kind  = "field"
+  notes = "Offset of the read-only flag (bool) in LevelChunk. BlockSource set block (BlockSource vtable slot 100h, body 0x32ce5f0 on 26.63) gets the chunk through BlockSource slot 148h and refuses the write when this byte is 1. By the LeviLamina header order (mLightingFixupDone at 80h, mLightingTaskActive, mReadOnly) it is mReadOnly. 82h on 26.63. The recipe reads the displacement of the `cmp byte [r15+disp],1` right after the chunk call (`mov r15,rax; test rax,rax; je; cmp byte [r15+disp],imm8; jne; xor r12d,r12d`), every field wildcarded. One recipe and a range check, as a field. Matches on 26.63 only."
+
+  recipe {
+    step "pattern" {
+      bytes  = "49 89 C7 48 85 C0 74 ?? 41 80 BF ?? ?? ?? ?? ?? 75 ?? 45 31 E4"
+      offset = 8
+    }
+    step "operand" {
+      index = 0
+      kind  = "displacement"
+    }
+  }
+
+  check "range" {
+    min = 128
+    max = 160
+  }
+}

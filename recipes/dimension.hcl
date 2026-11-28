@@ -141,3 +141,27 @@ entry "Dimension.mSkyDarken" {
     max = 512
   }
 }
+
+entry "Dimension.tickEntityChunkMoves" {
+  kind   = "function"
+  hooked = true
+  notes  = "void Dimension::_tickEntityChunkMoves(this): for each actor whose chunk position changed, when the old chunk is loaded and the new chunk is not, it saves the actor to a new CompoundTag (Actor save 0xbb7720 on 26.63), stores the tag for the new chunk position, sets actor+28Bh and removes the live actor. The stored actor is loaded again when that chunk loads. Called from the Dimension tick (0x2937e40 on 26.63, which also loads the scoped strings Dimension::tryGarbageCollectStructures and Dimension - Transfer debug chunks) and from one other function. 0x2939ff0 on 26.63. Recipe 0 anchors `mov byte [r12+28Bh],1` and the EnTT component lookup after it (`mov rdx,[rcx+..]; mov r8,[rcx+..]; sub r8,rdx; shr r8,..; dec r8d; and r8d,imm32`), every field wildcarded, then function_start_of. Recipe 1 is the direct call in the Dimension tick after an indirect call loop (`call [rip+guard]; add rbx,..; cmp rbx,r15; jne; mov rcx,rsi; call`), read as the branch target. Both match once on 26.63 only; on 26.70.26 the entry is not derived (the probe is for 26.63)."
+
+  recipe {
+    step "pattern" { bytes = "41 C6 84 24 ?? ?? ?? ?? ?? 48 8B 51 ?? 4C 8B 41 ?? 49 29 D0 49 C1 E8 ?? 41 FF C8 41 81 E0 ?? ?? ?? ??" }
+    step "function_start_of" {}
+  }
+
+  recipe {
+    step "pattern" {
+      bytes  = "FF 15 ?? ?? ?? ?? 48 83 C3 ?? 4C 39 FB 75 ?? 48 89 F1 E8"
+      offset = 18
+    }
+    step "operand" {
+      index = 0
+      kind  = "branch_target"
+    }
+  }
+
+  check "function_start" {}
+}
