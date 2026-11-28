@@ -187,7 +187,7 @@ msgid "SCENES"
 msgstr ""
 
 #. The head of a timeline row in the track list, written in capitals
-msgid "DIMENSIONS"
+msgid "DIMENSION"
 msgstr ""
 
 msgid "Add scene"

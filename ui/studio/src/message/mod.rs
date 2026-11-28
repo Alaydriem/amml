@@ -360,7 +360,7 @@ impl Message for StudioUiMessage {
             Self::CameraTrackHidden => "Camera track hidden",
             Self::Count => "{count}",
             Self::TimelineScenes => "SCENES",
-            Self::TimelineRealm => "DIMENSIONS",
+            Self::TimelineRealm => "DIMENSION",
             Self::AddScene => "Add scene",
             Self::AddTrack => "Add track",
             Self::ShowTrack => "Show track",
