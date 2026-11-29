@@ -157,6 +157,7 @@ impl LauncherCli {
                     name: name.clone(),
                     amml: amml.clone(),
                     amml_zip: amml_zip.clone(),
+                    mods: None,
                     data: self.services.data_choice(*own_data, &settings),
                 };
                 let mut manager = self.services.manager()?;

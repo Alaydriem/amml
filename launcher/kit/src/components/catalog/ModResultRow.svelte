@@ -21,7 +21,7 @@
     <span class="amml-result__check">
         <Checkbox
             {checked}
-            disabled={!selectable}
+            disabled={!selectable || card.lockedNote !== undefined}
             label={Template.fill(text.select, { title: card.title })}
             onchange={(next) => onchange?.(card.id, next)}
         />
@@ -50,7 +50,9 @@
     </button>
     <span class="amml-result__version">{card.version}</span>
     <span class="amml-result__state">
-        {#if card.state === "installed"}
+        {#if card.lockedNote !== undefined}
+            <span class="amml-result__locked">{card.lockedNote}</span>
+        {:else if card.state === "installed"}
             <span class="amml-result__installed">{text.installed}</span>
         {:else if card.state === "update"}
             <Pill size="sm">{#snippet children()}{text.update}{/snippet}</Pill>
@@ -159,6 +161,13 @@
         flex-shrink: 0;
         justify-content: flex-end;
         width: 84px;
+    }
+
+    .amml-result__locked {
+        color: var(--color-rad-faint);
+        font-size: var(--text-rad-label);
+        line-height: 14px;
+        text-align: right;
     }
 
     .amml-result__installed {

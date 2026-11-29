@@ -15,6 +15,7 @@ import { GameVersionsSettingsTextSet } from "#lib/text/GameVersionsSettingsTextS
 import { InstallProgressTextSet } from "#lib/text/InstallProgressTextSet.ts";
 import { InstanceDetailTextSet } from "#lib/text/InstanceDetailTextSet.ts";
 import { InstancesTextSet } from "#lib/text/InstancesTextSet.ts";
+import { NewInstanceModsTextSet } from "#lib/text/NewInstanceModsTextSet.ts";
 import { NewInstanceTextSet } from "#lib/text/NewInstanceTextSet.ts";
 import { RegistriesSettingsTextSet } from "#lib/text/RegistriesSettingsTextSet.ts";
 import { SharedDataSettingsTextSet } from "#lib/text/SharedDataSettingsTextSet.ts";
@@ -31,6 +32,7 @@ const BUILT: Record<string, () => unknown> = {
     instanceMenu: () => InstancesTextSet.instanceMenu(),
     instanceHeader: () => InstancesTextSet.instanceHeader(),
     newInstance: () => NewInstanceTextSet.build(),
+    newInstanceMods: () => NewInstanceModsTextSet.build(),
     installProgress: () => InstallProgressTextSet.build(),
     instanceDetail: () => InstanceDetailTextSet.build(),
     addModBrowse: () => AddModBrowseTextSet.build(),

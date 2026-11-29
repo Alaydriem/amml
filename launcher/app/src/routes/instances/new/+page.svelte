@@ -1,6 +1,6 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
-    import { NewInstanceScreen } from "@amml/launcher-kit";
+    import { NewInstanceModsScreen, NewInstanceScreen } from "@amml/launcher-kit";
     import { getContext, onMount } from "svelte";
     import { LauncherApi } from "#lib/api/LauncherApi.ts";
     import AppShell from "#lib/components/AppShell.svelte";
@@ -17,24 +17,38 @@
     onMount(() => store.load());
 </script>
 
-<AppShell {shell} {fault} onfault={() => store.fault && actions.run(store.fault, () => store.load())}>
-    <NewInstanceScreen
-        versions={store.gameVersions}
-        takenNames={store.kitTakenNames}
-        summary={store.summary}
-        text={store.text}
-        channel={store.channel}
-        showPreview={store.previewOn}
-        problem={store.problemText}
-        selectedVersion={store.selectedVersion}
-        name={store.name}
-        dataMode={store.dataMode}
-        onchannelchange={(channel) => store.setChannel(channel)}
-        onversionchange={(version) => store.setVersion(version)}
-        onnamechange={(name) => store.setName(name)}
-        ondatamodechange={(mode) => store.setDataMode(mode)}
-        onback={() => store.cancel()}
-        oncancel={() => store.cancel()}
-        oncreate={(submit) => store.create(submit)}
-    />
+<AppShell {shell} {fault} onfault={() => store.fault && actions.run(store.fault, () => store.retry())}>
+    {#if store.step === 1}
+        <NewInstanceScreen
+            versions={store.gameVersions}
+            takenNames={store.kitTakenNames}
+            summary={store.summary}
+            text={store.text}
+            channel={store.channel}
+            showPreview={store.previewOn}
+            problem={store.problemText}
+            loading={store.versionsLoading}
+            selectedVersion={store.selectedVersion}
+            name={store.name}
+            dataMode={store.dataMode}
+            onchannelchange={(channel) => store.setChannel(channel)}
+            onversionchange={(version) => store.setVersion(version)}
+            onnamechange={(name) => store.setName(name)}
+            ondatamodechange={(mode) => store.setDataMode(mode)}
+            onback={() => store.cancel()}
+            oncancel={() => store.cancel()}
+            oncreate={() => store.next()}
+        />
+    {:else}
+        <NewInstanceModsScreen
+            mods={store.mods}
+            selected={store.selected}
+            loading={store.modsLoading}
+            canCreate={store.canCreateMods}
+            text={store.modsText}
+            onback={() => store.back()}
+            ontoggle={(id, checked) => store.toggle(id, checked)}
+            oncreate={() => store.create()}
+        />
+    {/if}
 </AppShell>

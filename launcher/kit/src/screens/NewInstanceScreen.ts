@@ -8,11 +8,15 @@ export interface NewInstanceScreenText {
     back: string;
     /** Title with the bold part marked by `**…**`, for example "Create a new **instance**". */
     title: string;
+    /** Template with `{current}` and `{total}` slots, for example "Step {current} of {total}". */
+    step: string;
     versionLabel: string;
     release: string;
     preview: string;
     /** Accessible name of the version list. */
     versionsLabel: string;
+    /** Accessible name of the version list while the versions load. */
+    versionsLoading: string;
     versionRow: VersionRowText;
     form: NewInstanceFormText;
     /** Template with a `{name}` slot, for example "instances\{name}". */
@@ -38,6 +42,8 @@ export interface NewInstanceScreenProps {
     problem?: string;
     /** Shows the release and preview switch. Default true; the app turns it off when preview builds are off. */
     showPreview?: boolean;
+    /** True while the app reads the versions: the list shows placeholder rows, the summary is held back and Next is off. */
+    loading?: boolean;
     /** Version string of the chosen row. */
     selectedVersion?: string;
     name: string;

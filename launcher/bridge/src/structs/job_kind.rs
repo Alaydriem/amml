@@ -1,7 +1,7 @@
 // What a job does, with everything needed to run it again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobKind {
-    CreateInstance { name: String, game: String, preview: bool, own_data: bool },
+    CreateInstance { name: String, game: String, preview: bool, own_data: bool, mods: Vec<String> },
     UpdateAmml { name: String },
     InstallMods { name: String, ids: Vec<String> },
     InstallUrl { name: String, url: String, consent: bool },

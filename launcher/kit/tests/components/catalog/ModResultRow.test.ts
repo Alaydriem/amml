@@ -71,4 +71,14 @@ describe("ModResultRow", () => {
         await user.click(screen.getByRole("checkbox", { name: "Select Chunk Borders" }));
         expect(onchange).toHaveBeenCalledExactlyOnceWith("@kv/chunkborders", true);
     });
+
+    it("ticks a locked row, disables its checkbox and shows the note", () => {
+        const locked = { ...card, lockedNote: "Core, always installed" };
+        render(ModResultRow, { card: locked, text, checked: true });
+
+        const box = screen.getByRole("checkbox", { name: "Select Chunk Borders" });
+        expect(box).toBeChecked();
+        expect(box).toBeDisabled();
+        expect(screen.getByText("Core, always installed")).toBeInTheDocument();
+    });
 });

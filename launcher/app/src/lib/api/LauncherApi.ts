@@ -15,6 +15,7 @@ import type { JobSnapshot } from "#lib/bindings/JobSnapshot.ts";
 import type { ModDetailView } from "#lib/bindings/ModDetailView.ts";
 import type { ModView } from "#lib/bindings/ModView.ts";
 import type { NameProblemView } from "#lib/bindings/NameProblemView.ts";
+import type { NewInstanceModView } from "#lib/bindings/NewInstanceModView.ts";
 import type { RegistryView } from "#lib/bindings/RegistryView.ts";
 import type { SearchGroupView } from "#lib/bindings/SearchGroupView.ts";
 import type { SettingsView } from "#lib/bindings/SettingsView.ts";
@@ -43,8 +44,12 @@ export class LauncherApi {
         return LauncherApi.call("instance_get", { name });
     }
 
-    static instanceCreate(name: string, game: string, preview: boolean, ownData: boolean): Promise<number> {
-        return LauncherApi.call("instance_create", { name, game, preview, ownData });
+    static instanceCreate(name: string, game: string, preview: boolean, ownData: boolean, mods: string[]): Promise<number> {
+        return LauncherApi.call("instance_create", { name, game, preview, ownData, mods });
+    }
+
+    static newInstanceMods(game: string): Promise<NewInstanceModView[]> {
+        return LauncherApi.call("new_instance_mods", { game });
     }
 
     static instanceDelete(name: string, confirm: string): Promise<void> {

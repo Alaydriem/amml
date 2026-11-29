@@ -1,4 +1,5 @@
 import type { CardView } from "#lib/bindings/CardView.ts";
+import type { NewInstanceModView } from "#lib/bindings/NewInstanceModView.ts";
 import type { CatalogLayoutView } from "#lib/bindings/CatalogLayoutView.ts";
 import type { ModDetailView } from "#lib/bindings/ModDetailView.ts";
 import type { ModCard, ModDetail, ResultGroup } from "@amml/launcher-kit";
@@ -26,6 +27,25 @@ export class CatalogPresenter {
                 (view.state === "installed" || view.state === "available" || view.state === "update") && needs
                     ? NeedsAmmlNote.later(needs, notes)
                     : undefined,
+        };
+    }
+
+    // A row of the mod step of a new instance: a core mod is locked on, and a mod that needs a newer AMML is blocked.
+    static toNewInstanceCard(view: NewInstanceModView, coreNote: string, notes: ModNoteText = ModNoteTextSet.build()): ModCard {
+        const needs = view.needsAmml;
+        return {
+            id: view.id,
+            registryId: "",
+            title: view.title,
+            summary: view.summary,
+            tags: [],
+            version: view.version,
+            size: view.size,
+            icon: view.iconUrl ?? undefined,
+            swatch: SwatchRules.forName(view.id),
+            state: needs ? "needsAmml" : "available",
+            blockedNote: needs ? NeedsAmmlNote.blocked(needs, notes) : undefined,
+            lockedNote: view.core ? coreNote : undefined,
         };
     }
 

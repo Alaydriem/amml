@@ -100,6 +100,7 @@ impl ProofHarness {
             name: name.to_string(),
             amml: None,
             amml_zip: None,
+            mods: None,
             data: DataChoice::Shared(self.paths.default_data_dir()),
         };
         self.manager().create(&request, &mut |_| {})

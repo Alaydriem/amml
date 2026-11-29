@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { NewInstanceStore, type NewInstanceApi } from "#lib/stores/NewInstanceStore.svelte.ts";
+import type { VersionView } from "#lib/bindings/VersionView.ts";
 import { Samples } from "../support/Samples.ts";
 
 function api(overrides: Partial<NewInstanceApi> = {}): NewInstanceApi {
@@ -13,6 +14,11 @@ function api(overrides: Partial<NewInstanceApi> = {}): NewInstanceApi {
         instancesList: vi.fn(async () => [Samples.instance("taken")]),
         nameProblem: vi.fn(async () => null),
         instanceCreate: vi.fn(async () => 5),
+        newInstanceMods: vi.fn(async () => [
+            Samples.newInstanceMod("@amml/modmanager", true),
+            Samples.newInstanceMod("@a/one", false),
+            Samples.newInstanceMod("@a/new", false, { version: "26.62.0", game: null }),
+        ]),
         ...overrides,
     };
 }
@@ -36,6 +42,52 @@ describe("NewInstanceStore", () => {
         expect(on.selectedVersion).toBe("1.26.70.20");
     });
 
+    it("shows the versions as loading until they are read", async () => {
+        let answer: (views: VersionView[]) => void = () => {};
+        const versionsList = vi.fn(() => new Promise<VersionView[]>((resolve) => (answer = resolve)));
+        const store = new NewInstanceStore(api({ versionsList }), vi.fn());
+        expect(store.versionsLoading).toBe(true);
+
+        const loading = store.load();
+        await vi.waitFor(() => expect(versionsList).toHaveBeenCalled());
+        expect(store.versionsLoading).toBe(true);
+
+        answer([Samples.version("1.26.60.05", "release")]);
+        await loading;
+        expect(store.versionsLoading).toBe(false);
+        expect(store.selectedVersion).toBe("1.26.60.05");
+    });
+
+    it("stops loading when the settings cannot be read", async () => {
+        const store = new NewInstanceStore(api({ settingsGet: vi.fn(async () => Promise.reject(new Error("down"))) }), vi.fn());
+        await store.load();
+
+        expect(store.versionsLoading).toBe(false);
+        expect(store.fault).not.toBeNull();
+    });
+
+    it("drops the versions of a channel that come after a newer channel change", async () => {
+        const answers: Array<(views: VersionView[]) => void> = [];
+        const versionsList = vi.fn(() => new Promise<VersionView[]>((resolve) => answers.push(resolve)));
+        const store = new NewInstanceStore(
+            api({ versionsList, settingsGet: vi.fn(async () => ({ preview: true, dataDir: "d", logsDir: "l" })) }),
+            vi.fn(),
+        );
+        const first = store.load();
+        await vi.waitFor(() => expect(answers).toHaveLength(1));
+        const second = store.setChannel("preview");
+        await vi.waitFor(() => expect(answers).toHaveLength(2));
+
+        answers[1]!([Samples.version("1.26.70.20", "preview")]);
+        await second;
+        answers[0]!([Samples.version("1.26.60.05", "release")]);
+        await first;
+
+        expect(store.versions.map((view) => view.version)).toEqual(["1.26.70.20"]);
+        expect(store.selectedVersion).toBe("1.26.70.20");
+        expect(store.versionsLoading).toBe(false);
+    });
+
     it("picks the first version a build supports and reads the instance names", async () => {
         const store = new NewInstanceStore(api(), vi.fn());
         await store.load();
@@ -55,7 +107,8 @@ describe("NewInstanceStore", () => {
         await store.setName("taken");
         expect(store.canCreate).toBe(false);
         expect(store.kitTakenNames).toContain("taken");
-        await store.create({ name: "taken", version: "1.26.60.05", dataMode: "shared" });
+        await store.next();
+        await store.create();
         expect(instanceCreate).not.toHaveBeenCalled();
         expect(navigate).not.toHaveBeenCalled();
 
@@ -75,7 +128,8 @@ describe("NewInstanceStore", () => {
         expect(store.problemText).toContain("Use another name.");
         expect(store.problemText).toContain("Windows device name such as CON.");
         expect(store.canCreate).toBe(false);
-        await store.create({ name: "con", version: "1.26.60.05", dataMode: "shared" });
+        await store.next();
+        await store.create();
         expect(instanceCreate).not.toHaveBeenCalled();
 
         await store.setName("");
@@ -96,9 +150,11 @@ describe("NewInstanceStore", () => {
         await store.load();
         await store.setName("fresh");
 
-        await store.create({ name: "fresh", version: "1.26.60.05", dataMode: "own" });
+        store.setDataMode("own");
+        await store.next();
+        await store.create();
 
-        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, true);
+        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, true, ["@amml/modmanager", "@a/one"]);
         expect(navigate).toHaveBeenCalledWith("/instances/install");
     });
 
@@ -115,5 +171,174 @@ describe("NewInstanceStore", () => {
         await first;
 
         expect(store.problem).toBeNull();
+    });
+
+    it("loads the mods of the chosen version on next and ticks all but the blocked ones", async () => {
+        const newInstanceMods = vi.fn(api().newInstanceMods);
+        const store = new NewInstanceStore(api({ newInstanceMods }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+
+        await store.next();
+
+        expect(newInstanceMods).toHaveBeenCalledWith("1.26.60.05");
+        expect(store.step).toBe(2);
+        expect(store.selected).toEqual(["@amml/modmanager", "@a/one"]);
+        expect(store.canCreateMods).toBe(true);
+    });
+
+    it("does nothing on next while the name has a problem", async () => {
+        const newInstanceMods = vi.fn(api().newInstanceMods);
+        const store = new NewInstanceStore(api({ newInstanceMods, nameProblem: vi.fn(async () => "bad" as const) }), vi.fn());
+        await store.load();
+        await store.setName("con");
+
+        await store.next();
+
+        expect(store.step).toBe(1);
+        expect(newInstanceMods).not.toHaveBeenCalled();
+    });
+
+    it("reloads the list and resets the ticks after back and another version", async () => {
+        const newInstanceMods = vi.fn(api().newInstanceMods);
+        const versionsList = vi.fn(async () => [Samples.version("1.26.60.05", "release"), Samples.version("1.26.61.01", "release")]);
+        const store = new NewInstanceStore(api({ newInstanceMods, versionsList }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        await store.next();
+        store.toggle("@a/one", false);
+        expect(store.selected).toEqual(["@amml/modmanager"]);
+
+        store.back();
+        store.setVersion("1.26.61.01");
+        await store.next();
+
+        expect(store.step).toBe(2);
+        expect(newInstanceMods).toHaveBeenLastCalledWith("1.26.61.01");
+        expect(store.selected).toEqual(["@amml/modmanager", "@a/one"]);
+    });
+
+    it("drops a mod list that comes after back", async () => {
+        type Mods = ReturnType<typeof Samples.newInstanceMod>[];
+        let release: (value: Mods) => void = () => {};
+        const late = new Promise<Mods>((resolve) => (release = resolve));
+        const store = new NewInstanceStore(api({ newInstanceMods: vi.fn(() => late) }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+
+        const pending = store.next();
+        store.back();
+        release([Samples.newInstanceMod("@amml/modmanager", true)]);
+        await pending;
+
+        expect(store.step).toBe(1);
+        expect(store.mods).toEqual([]);
+        expect(store.selected).toEqual([]);
+    });
+
+    it("refuses to untick the core mod", async () => {
+        const store = new NewInstanceStore(api(), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        await store.next();
+
+        store.toggle("@amml/modmanager", false);
+
+        expect(store.selected).toContain("@amml/modmanager");
+    });
+
+    it("sends the ticked ids once when create is called twice", async () => {
+        const instanceCreate = vi.fn(async () => 5);
+        const navigate = vi.fn();
+        const store = new NewInstanceStore(api({ instanceCreate }), navigate);
+        await store.load();
+        await store.setName("fresh");
+        await store.next();
+        store.toggle("@a/one", false);
+
+        const first = store.create();
+        const second = store.create();
+        await Promise.all([first, second]);
+
+        expect(instanceCreate).toHaveBeenCalledTimes(1);
+        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, false, ["@amml/modmanager"]);
+        expect(navigate).toHaveBeenCalledWith("/instances/install");
+    });
+
+    it("holds create back when the mod list fails", async () => {
+        const store = new NewInstanceStore(api({ newInstanceMods: vi.fn(async () => Promise.reject(new Error("offline"))) }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+
+        await store.next();
+
+        expect(store.fault).not.toBeNull();
+        expect(store.canCreateMods).toBe(false);
+    });
+
+    it("clears an old fault of the first step when next moves to the mod step", async () => {
+        const store = new NewInstanceStore(api({ nameProblem: vi.fn(async () => Promise.reject(new Error("offline"))) }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        expect(store.fault).not.toBeNull();
+
+        await store.next();
+
+        expect(store.step).toBe(2);
+        expect(store.fault).toBeNull();
+    });
+
+    it("clears the fault and loads the mod list again on retry after a failed list", async () => {
+        const newInstanceMods = vi
+            .fn(api().newInstanceMods)
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockImplementation(api().newInstanceMods);
+        const store = new NewInstanceStore(api({ newInstanceMods }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        await store.next();
+        expect(store.canCreateMods).toBe(false);
+
+        await store.retry();
+
+        expect(store.fault).toBeNull();
+        expect(newInstanceMods).toHaveBeenCalledTimes(2);
+        expect(newInstanceMods).toHaveBeenLastCalledWith("1.26.60.05");
+        expect(store.canCreateMods).toBe(true);
+    });
+
+    it("keeps the ticks when retry follows a failed create", async () => {
+        const newInstanceMods = vi.fn(api().newInstanceMods);
+        const instanceCreate = vi.fn(async () => Promise.reject(new Error("busy")));
+        const store = new NewInstanceStore(api({ newInstanceMods, instanceCreate }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        await store.next();
+        store.toggle("@a/one", false);
+        await store.create();
+        expect(store.fault).not.toBeNull();
+
+        await store.retry();
+
+        expect(store.fault).toBeNull();
+        expect(store.selected).toEqual(["@amml/modmanager"]);
+        expect(newInstanceMods).toHaveBeenCalledTimes(1);
+        expect(store.canCreateMods).toBe(true);
+    });
+
+    it("ignores a mod list failure that comes after back", async () => {
+        let fail: (reason: Error) => void = () => {};
+        const late = new Promise<never>((_, reject) => (fail = reject));
+        const store = new NewInstanceStore(api({ newInstanceMods: vi.fn(() => late) }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+
+        const pending = store.next();
+        store.back();
+        fail(new Error("offline"));
+        await pending;
+
+        expect(store.fault).toBeNull();
+        expect(store.step).toBe(1);
     });
 });

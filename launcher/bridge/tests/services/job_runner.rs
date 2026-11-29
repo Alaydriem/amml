@@ -255,6 +255,7 @@ fn a_failed_create_names_the_game_version_it_was_making() {
         game: "1.26.60.5".to_string(),
         preview: false,
         own_data: false,
+        mods: Vec::new(),
     };
     runner
         .start(create, InstallSteps::new(true, Vec::new()), |_| {
@@ -367,6 +368,7 @@ fn a_launch_is_blocked_by_a_job_for_the_same_instance_and_by_an_app_wide_job_onl
                 game: "1.26.60.5".to_string(),
                 preview: false,
                 own_data: false,
+                mods: Vec::new(),
             },
             true,
             true,

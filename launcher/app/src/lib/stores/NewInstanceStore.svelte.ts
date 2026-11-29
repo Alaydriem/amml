@@ -6,15 +6,24 @@ import type { VersionView } from "#lib/bindings/VersionView.ts";
 import { VersionPresenter } from "#lib/present/VersionPresenter.ts";
 import { NameProblemTextSet } from "#lib/text/NameProblemTextSet.ts";
 import { NewInstanceTextSet } from "#lib/text/NewInstanceTextSet.ts";
-import type { Channel, DataMode, GameVersion, NewInstanceSubmit, NewInstanceSummary } from "@amml/launcher-kit";
+import { CatalogPresenter } from "#lib/present/CatalogPresenter.ts";
+import { NewInstanceModsTextSet } from "#lib/text/NewInstanceModsTextSet.ts";
+import {
+    NewInstanceModsScreenRules,
+    type Channel,
+    type DataMode,
+    type GameVersion,
+    type ModCard,
+    type NewInstanceSummary,
+} from "@amml/launcher-kit";
 import type { Navigate } from "./Navigate.ts";
 
 export type NewInstanceApi = Pick<
     typeof LauncherApi,
-    "versionsList" | "settingsGet" | "instancesList" | "nameProblem" | "instanceCreate"
+    "versionsList" | "settingsGet" | "instancesList" | "nameProblem" | "instanceCreate" | "newInstanceMods"
 >;
 
-// The new instance screen: the versions of a channel, the name and where the worlds live.
+// The new instance screen: step 1 holds the versions of a channel, the name and where the worlds live; step 2 the mods.
 export class NewInstanceStore {
     // the size on disk the summary shows for a version that is not in the store yet; the real size is known once it is
     static readonly TYPICAL_BYTES = 2_000_000_000;
@@ -22,14 +31,23 @@ export class NewInstanceStore {
     channel = $state<Channel>("release");
     previewOn = $state(false);
     versions = $state<VersionView[]>([]);
+    // true from the start until the versions of the current channel are read
+    versionsLoading = $state(true);
     selectedVersion = $state<string | undefined>(undefined);
     name = $state("");
     dataMode = $state<DataMode>("shared");
     takenNames = $state<string[]>([]);
     problem = $state<NameProblemView | null>(null);
     fault = $state<FaultView | null>(null);
+    step = $state<1 | 2>(1);
+    mods = $state<ModCard[]>([]);
+    selected = $state<string[]>([]);
+    modsLoading = $state(false);
+    creating = $state(false);
 
     readonly text = $derived(NewInstanceTextSet.build());
+    readonly modsText = $derived(NewInstanceModsTextSet.build());
+    readonly canCreateMods = $derived(this.step === 2 && !this.modsLoading && this.fault === null && !this.creating);
     readonly gameVersions = $derived<GameVersion[]>(this.versions.map((view) => VersionPresenter.toGameVersion(view)));
     // the kit form refuses a name that is taken; a name the bridge says is taken is passed on as taken
     readonly kitTakenNames = $derived(this.problem === "taken" ? [...this.takenNames, this.name.trim()] : this.takenNames);
@@ -50,6 +68,10 @@ export class NewInstanceStore {
 
     private readonly api: NewInstanceApi;
     private readonly navigate: Navigate;
+    // counts the mod list loads; a result that is not of the newest load is dropped
+    private modsLoad = 0;
+    // counts the version list loads, for the same reason
+    private versionsLoad = 0;
 
     constructor(api: NewInstanceApi, navigate: Navigate) {
         this.api = api;
@@ -64,6 +86,7 @@ export class NewInstanceStore {
             await this.loadVersions();
         } catch (error) {
             this.fault = ApiFault.of(error);
+            this.versionsLoading = false;
         }
     }
 
@@ -97,14 +120,55 @@ export class NewInstanceStore {
         }
     }
 
-    // Starts the install and shows its progress. Nothing starts while the name has a problem.
-    async create(submit: NewInstanceSubmit): Promise<void> {
-        if (!this.canCreate) return;
+    // Moves to the mod step and loads the mods of the chosen version, all ticked but those that need a newer AMML.
+    async next(): Promise<void> {
+        if (!this.canCreate || this.selectedVersion === undefined) return;
+        this.fault = null;
+        this.step = 2;
+        await this.loadMods(this.selectedVersion);
+    }
+
+    // The retry of the fault banner. On the mod step it clears the fault and loads the mod list again when the list is
+    // empty; a list that is there keeps its ticks. On the first step it loads the versions again.
+    async retry(): Promise<void> {
+        if (this.step === 1) {
+            await this.load();
+            return;
+        }
+        this.fault = null;
+        if (this.mods.length === 0 && this.selectedVersion !== undefined) await this.loadMods(this.selectedVersion);
+    }
+
+    // Returns to the first step; the mod list is dropped and loads again on the next Next.
+    back(): void {
+        this.modsLoad += 1;
+        this.step = 1;
+        this.mods = [];
+        this.selected = [];
+        this.modsLoading = false;
+        this.fault = null;
+    }
+
+    toggle(id: string, checked: boolean): void {
+        this.selected = NewInstanceModsScreenRules.toggle(this.mods, this.selected, id, checked);
+    }
+
+    // Starts the install of the ticked mods and shows its progress. Runs once while a start is under way.
+    async create(): Promise<void> {
+        if (!this.canCreateMods || !this.canCreate || this.selectedVersion === undefined) return;
+        this.creating = true;
         try {
-            await this.api.instanceCreate(submit.name, submit.version, this.channel === "preview", submit.dataMode === "own");
+            await this.api.instanceCreate(
+                this.name.trim(),
+                this.selectedVersion,
+                this.channel === "preview",
+                this.dataMode === "own",
+                [...this.selected],
+            );
             this.navigate("/instances/install");
         } catch (error) {
             this.fault = ApiFault.of(error);
+            this.creating = false;
         }
     }
 
@@ -112,11 +176,37 @@ export class NewInstanceStore {
         this.navigate("/instances");
     }
 
+    private async loadMods(version: string): Promise<void> {
+        const load = ++this.modsLoad;
+        this.modsLoading = true;
+        this.mods = [];
+        this.selected = [];
+        try {
+            const views = await this.api.newInstanceMods(version);
+            if (load !== this.modsLoad || this.step !== 2) return;
+            const coreNote = this.modsText.core;
+            this.mods = views.map((view) => CatalogPresenter.toNewInstanceCard(view, coreNote));
+            this.selected = NewInstanceModsScreenRules.initial(this.mods);
+        } catch (error) {
+            if (load === this.modsLoad && this.step === 2) this.fault = ApiFault.of(error);
+        } finally {
+            if (load === this.modsLoad) this.modsLoading = false;
+        }
+    }
+
     private async loadVersions(): Promise<void> {
-        this.versions = await this.api.versionsList(this.channel);
-        const usable = this.versions.filter((view) => view.state !== "unsupported");
-        if (!usable.some((view) => view.version === this.selectedVersion)) {
-            this.selectedVersion = usable[0]?.version;
+        const load = ++this.versionsLoad;
+        this.versionsLoading = true;
+        try {
+            const versions = await this.api.versionsList(this.channel);
+            if (load !== this.versionsLoad) return;
+            this.versions = versions;
+            const usable = this.versions.filter((view) => view.state !== "unsupported");
+            if (!usable.some((view) => view.version === this.selectedVersion)) {
+                this.selectedVersion = usable[0]?.version;
+            }
+        } finally {
+            if (load === this.versionsLoad) this.versionsLoading = false;
         }
     }
 }

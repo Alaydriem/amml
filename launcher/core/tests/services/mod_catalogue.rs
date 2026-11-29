@@ -249,6 +249,9 @@ fn defaults_for_skips_mod_with_no_fitting_release() {
     let old = AmmlLevel::Release(amml_registry::ReleaseVersion::parse("26.60.5").unwrap());
     let skipped = catalogue.defaults_for(2, &old).unwrap();
     assert!(skipped.mods.is_empty());
-    assert_eq!(skipped.skipped, vec![("@x/g".to_string(), "it needs AMML 26.62.0".to_string())]);
+    assert!(skipped.skipped.is_empty());
+    assert_eq!(skipped.blocked.len(), 1);
+    assert_eq!(skipped.blocked[0].document.id, "@x/g");
+    assert_eq!(skipped.blocked[0].needs.version, "26.62.0");
     assert_eq!(catalogue.defaults_for(2, &AmmlLevel::Local).unwrap().mods.len(), 1);
 }

@@ -8,8 +8,8 @@ use super::{
 use crate::{
     AboutView, AdoptCandidatesView, AdoptView, BridgeError, CardView, CatalogLayoutView, CatalogSortView, ChannelView,
     CheckView, DataModeView, DataOverviewView, DownloadsView, FaultKindView, FaultView, InstanceView, JobKind,
-    JobSnapshot, JobStateView, ModDetailView, ModView, NameProblemView, RegistryView, SearchGroupView, SettingsView,
-    SetupView, UrlCheckView, VersionView, WorldLocationView, WorldSourceView,
+    JobSnapshot, JobStateView, ModDetailView, ModView, NameProblemView, NewInstanceModView, RegistryView,
+    SearchGroupView, SettingsView, SetupView, UrlCheckView, VersionView, WorldLocationView, WorldSourceView,
 };
 use amml_gdk::{
     CancelFlag, CatalogueReader, Channel, DeveloperMode, DiskSpace, DownloadProgress, GameVersion, GdkError, Installer,
@@ -345,6 +345,15 @@ impl<S: JobSink> LauncherSession<S> {
         })
     }
 
+    // the mods a new instance of this game version would get; a catalogue the network cannot give is an error
+    pub fn new_instance_mods(&self, game: &str) -> Result<Vec<NewInstanceModView>, BridgeError> {
+        let game = GameVersion::parse(game)?;
+        self.state.try_manager(|manager| {
+            let found = manager.new_instance_mods(&game)?;
+            Ok(ViewMapper::new_instance_mods(&found))
+        })
+    }
+
     // the versions of one channel; a catalogue the network cannot give is an error
     pub fn version_list(&self, channel: ChannelView) -> Result<Vec<VersionView>, BridgeError> {
         let paths = self.state.services.paths().clone();
@@ -562,8 +571,15 @@ impl<S: JobSink> LauncherSession<S> {
 
     // ---- jobs: one at a time ----
 
-    pub fn create(&self, name: &str, game: &str, preview: bool, own_data: bool) -> Result<u64, BridgeError> {
-        self.start(JobKind::CreateInstance { name: name.to_string(), game: game.to_string(), preview, own_data })
+    pub fn create(
+        &self,
+        name: &str,
+        game: &str,
+        preview: bool,
+        own_data: bool,
+        mods: Vec<String>,
+    ) -> Result<u64, BridgeError> {
+        self.start(JobKind::CreateInstance { name: name.to_string(), game: game.to_string(), preview, own_data, mods })
     }
 
     pub fn update_amml(&self, name: &str) -> Result<u64, BridgeError> {
@@ -683,7 +699,7 @@ impl<S: JobSink> LauncherSession<S> {
         let services = &self.state.services;
         let paths = services.paths().clone();
         match kind.clone() {
-            JobKind::CreateInstance { name, game, preview, own_data } => {
+            JobKind::CreateInstance { name, game, preview, own_data, mods } => {
                 if let Some(problem) = self.name_problem(&name) {
                     return Err(BridgeError::NameProblem(problem));
                 }
@@ -696,6 +712,7 @@ impl<S: JobSink> LauncherSession<S> {
                     name,
                     amml: None,
                     amml_zip: None,
+                    mods: Some(mods),
                     data: services.data_choice(own_data, &settings),
                 };
                 let work: JobWork = Box::new(move |manager, progress| {

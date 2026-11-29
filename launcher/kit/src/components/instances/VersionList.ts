@@ -10,6 +10,8 @@ export interface VersionListProps {
     value?: string;
     /** Called with the version the user asks for, by click or arrow key. Never called for an unsupported version. */
     onchange?: (version: string) => void;
+    /** True while the app reads the versions. The list shows placeholder rows in place of `versions`. */
+    loading?: boolean;
 }
 
 export class VersionListRules {

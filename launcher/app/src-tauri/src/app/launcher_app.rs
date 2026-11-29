@@ -34,6 +34,7 @@ impl LauncherApp {
                 commands::instances::instances_list,
                 commands::instances::instance_get,
                 commands::instances::instance_create,
+                commands::instances::new_instance_mods,
                 commands::instances::instance_delete,
                 commands::instances::instance_launch,
                 commands::catalog::mods_list,
