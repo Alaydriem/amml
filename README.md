@@ -6,7 +6,12 @@
 
 </div>
 
-Alaydriem's Modded Minecraft Loader is a Rust based DLL injection toolkit for Minecraft Bedrock for Windows. AMML provides a loader, sdk, address derivitation toolkit, ui components, localiation, and more to enable modifications to Minecraft Bedrock edition through a memory safe Rust runtime.
+Alaydriem's Modded (Magical) Minecraft Loader is a Rust based DLL injection toolkit for Minecraft Bedrock for Windows. AMML provides a loader, sdk, address derivitation toolkit, ui components, localiation, and more to enable modifications to Minecraft Bedrock edition through a memory safe Rust runtime.
+
+## Installing
+
+- Download the latest launcher version from Github releases and run it
+- Run through the guided tutorial on installing a new Minecraft instance and selecting the default mods you want to have installed.
 
 ## Layout
 
