@@ -4,6 +4,7 @@ use amml_launcher_core::{
     AmmlLevel, CoreProgress, DataChoice, HclText, InstanceReader, LauncherBlockStore, LauncherError, LauncherModEntry,
     ModChange, ModId, ModSource, NewInstanceRequest, UrlInspector,
 };
+use std::collections::BTreeSet;
 
 fn game() -> GameVersion {
     GameVersion::parse("1.26.60.5").unwrap()
@@ -16,6 +17,7 @@ fn request(harness: &Harness, name: &str) -> NewInstanceRequest {
         name: name.to_string(),
         amml: None,
         amml_zip: None,
+        mods: None,
         data: DataChoice::Shared(harness.paths.default_data_dir()),
     }
 }
@@ -26,6 +28,17 @@ fn standard(harness: &Harness) {
         harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2),
         harness.mod_document("alaydriem", "zoom", false, true, "26.60.1", 2),
         harness.mod_document("alaydriem", "peek", false, false, "26.60.1", 2),
+    ];
+    harness.publish(vec![amml], &docs);
+}
+
+// the core mod and two default mods
+fn with_two_defaults(harness: &Harness) {
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let docs = [
+        harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2),
+        harness.mod_document("alaydriem", "zoom", false, true, "26.60.1", 2),
+        harness.mod_document("alaydriem", "peek", false, true, "26.60.1", 2),
     ];
     harness.publish(vec![amml], &docs);
 }
@@ -66,6 +79,91 @@ fn a_new_instance_gets_amml_core_and_default_mods() {
     assert!(harness.downloads_empty());
     assert!(steps.contains(&CoreProgress::CreatingInstance) && steps.contains(&CoreProgress::Done));
     assert!(steps.iter().any(|step| matches!(step, CoreProgress::InstallingMod { id } if id == "@amml/modmanager")));
+}
+
+fn picked_instance(harness: &Harness, mods: Option<Vec<String>>) -> (Vec<String>, Vec<CoreProgress>) {
+    let mut asked = request(harness, "test-1");
+    asked.mods = mods;
+    let mut steps = Vec::new();
+    let outcome = harness.manager().create(&asked, &mut |step| steps.push(step)).unwrap();
+    let ids = outcome.state.mods.iter().map(|installed| installed.id.as_str()).collect();
+    (ids, steps)
+}
+
+#[test]
+fn a_new_instance_installs_only_the_picked_default_mods() {
+    let harness = Harness::new();
+    with_two_defaults(&harness);
+    let (ids, _) = picked_instance(&harness, Some(vec!["@alaydriem/peek".into()]));
+    assert_eq!(ids, vec!["@alaydriem/peek", "@amml/modmanager"]);
+}
+
+#[test]
+fn a_new_instance_with_no_picked_mods_still_gets_the_core_mods() {
+    let harness = Harness::new();
+    with_two_defaults(&harness);
+    let (ids, _) = picked_instance(&harness, Some(vec![]));
+    assert_eq!(ids, vec!["@amml/modmanager"]);
+}
+
+#[test]
+fn a_picked_core_or_unknown_id_installs_nothing_extra() {
+    let harness = Harness::new();
+    with_two_defaults(&harness);
+    let (ids, steps) = picked_instance(&harness, Some(vec!["@amml/modmanager".into(), "@alaydriem/other".into()]));
+    assert_eq!(ids, vec!["@amml/modmanager"]);
+    let installing = steps
+        .iter()
+        .filter(|step| matches!(step, CoreProgress::InstallingMod { id } if id == "@amml/modmanager"))
+        .count();
+    assert_eq!(installing, 1);
+}
+
+#[test]
+fn new_instance_mods_lists_core_and_default_mods_for_the_game() {
+    let harness = Harness::new();
+    with_two_defaults(&harness);
+    let listed = harness.manager().new_instance_mods(&game()).unwrap();
+    let ids: BTreeSet<String> = listed.mods.iter().map(|resolved| resolved.document.id.clone()).collect();
+    let expected: BTreeSet<String> =
+        ["@amml/modmanager", "@alaydriem/zoom", "@alaydriem/peek"].into_iter().map(String::from).collect();
+    assert_eq!(ids, expected);
+    let core: Vec<&str> =
+        listed.mods.iter().filter(|resolved| resolved.core).map(|resolved| resolved.document.id.as_str()).collect();
+    assert_eq!(core, vec!["@amml/modmanager"]);
+    assert!(listed.blocked.is_empty());
+}
+
+#[test]
+fn new_instance_mods_lists_a_default_that_needs_a_newer_amml_as_blocked() {
+    let harness = Harness::new();
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let docs = [
+        harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2),
+        RegistryTree::document(
+            "alaydriem",
+            "gated",
+            false,
+            true,
+            vec![RegistryTree::release_min("1.0.0", 2, Some("26.62.0"))],
+        ),
+    ];
+    harness.publish(vec![amml], &docs);
+    let listed = harness.manager().new_instance_mods(&game()).unwrap();
+    let ids: Vec<&str> = listed.mods.iter().map(|resolved| resolved.document.id.as_str()).collect();
+    assert_eq!(ids, vec!["@amml/modmanager"]);
+    assert_eq!(listed.blocked.len(), 1);
+    assert_eq!(listed.blocked[0].document.id, "@alaydriem/gated");
+    assert_eq!(listed.blocked[0].needs.version, "26.62.0");
+}
+
+#[test]
+fn new_instance_mods_refuses_a_game_no_release_lists() {
+    let harness = Harness::new();
+    with_two_defaults(&harness);
+    let unlisted = GameVersion::parse("1.26.70.1").unwrap();
+    let result = harness.manager().new_instance_mods(&unlisted);
+    assert!(matches!(result, Err(LauncherError::NotSupported { game }) if game == "1.26.70.1"));
 }
 
 #[test]

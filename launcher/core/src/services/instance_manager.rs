@@ -1,8 +1,8 @@
 use crate::{
-    AmmlArchive, AmmlInstaller, AmmlLevel, AmmlState, Compatibility, CoreProgress, FileHash, HttpFetch, InstanceApi,
-    InstanceGuard, InstanceHclFile, InstanceReader, InstanceState, LauncherBlock, LauncherBlockStore, LauncherError,
-    LauncherPaths, ModCatalogue, ModChange, ModId, ModInstaller, ModSource, NewInstanceOutcome, NewInstanceRequest,
-    Patcher, ResolvedMod, UpdateChecker, UpdateRow, UrlInspection, VerifiedFile, VersionJsonFile,
+    AmmlArchive, AmmlInstaller, AmmlLevel, AmmlState, Compatibility, CoreProgress, DefaultMods, FileHash, HttpFetch,
+    InstanceApi, InstanceGuard, InstanceHclFile, InstanceReader, InstanceState, LauncherBlock, LauncherBlockStore,
+    LauncherError, LauncherPaths, ModCatalogue, ModChange, ModId, ModInstaller, ModSource, NewInstanceOutcome,
+    NewInstanceRequest, Patcher, ResolvedMod, UpdateChecker, UpdateRow, UrlInspection, VerifiedFile, VersionJsonFile,
 };
 use amml_gdk::{
     Channel, GameVersion, InstallRequest, Installer, InstanceFolder, InstanceService, ProcessInspector, TreeOps,
@@ -276,8 +276,7 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
                 let version = outcome?;
                 LauncherBlockStore::set_amml(&path, &version)?;
                 // the AMML of this instance is the release just installed
-                let level = ReleaseVersion::parse(&release.version).map_or(AmmlLevel::Unknown, AmmlLevel::Release);
-                (release.api_version, level)
+                (release.api_version, Self::level_of(release))
             }
             (None, Some(local)) => {
                 let api = AmmlArchive::open(local)?.api().ok_or_else(|| LauncherError::BadArchive {
@@ -300,10 +299,23 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         InstanceHclFile::write(&InstanceReader::instance_hcl(&path), &request.data)?;
 
         let defaults = self.catalogue.defaults_for(api, &level)?;
-        let mut wanted = defaults.mods;
+        // a default mod is kept when no list was given or the list names it; core mods are always kept
+        let mut wanted: Vec<ResolvedMod> = defaults
+            .mods
+            .into_iter()
+            .filter(|resolved| {
+                resolved.core || request.mods.as_ref().is_none_or(|picked| picked.contains(&resolved.document.id))
+            })
+            .collect();
         // core mods first; the sort keeps the registry order inside each group
         wanted.sort_by_key(|resolved| !resolved.core);
         let mut skipped = defaults.skipped;
+        skipped.extend(
+            defaults
+                .blocked
+                .iter()
+                .map(|row| (row.document.id.clone(), format!("it needs AMML {}", row.needs.version))),
+        );
         for resolved in wanted {
             let source = ModSource::Registry(resolved.registry.base.clone());
             match self.install_resolved(&path, &request.name, &resolved, source, api, progress) {
@@ -355,6 +367,18 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         })?;
         progress(CoreProgress::Verifying { file });
         Ok(zip)
+    }
+
+    // The core and default mods a new instance of the game would get, with the defaults that need a newer AMML.
+    pub fn new_instance_mods(&mut self, game: &GameVersion) -> Result<DefaultMods, LauncherError> {
+        let (_, release) = self.pick_release(game, None)?;
+        let level = Self::level_of(&release);
+        self.catalogue.defaults_for(release.api_version, &level)
+    }
+
+    // the AMML of an instance made from this release is the release itself
+    fn level_of(release: &AmmlRelease) -> AmmlLevel {
+        ReleaseVersion::parse(&release.version).map_or(AmmlLevel::Unknown, AmmlLevel::Release)
     }
 
     // The official registry's AMML release for the game: the requested version when given and listed, else the newest.

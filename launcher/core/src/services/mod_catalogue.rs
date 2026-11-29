@@ -1,6 +1,6 @@
 use crate::{
-    AmmlLevel, Asset, AssetFetcher, Cached, Compatibility, DefaultMods, HttpFetch, LauncherError, ModId, NeedsAmml,
-    RegistryClient, RegistrySet, ResolvedMod, VerifiedFile,
+    AmmlLevel, Asset, AssetFetcher, BlockedMod, Cached, Compatibility, DefaultMods, HttpFetch, LauncherError, ModId,
+    NeedsAmml, RegistryClient, RegistrySet, ResolvedMod, VerifiedFile,
 };
 use amml_gdk::DownloadProgress;
 use amml_registry::{AmmlRelease, ModDocument, RegistryRoot};
@@ -116,13 +116,18 @@ impl<H: HttpFetch> ModCatalogue<H> {
                         continue;
                     };
                     match client.document(&id) {
-                        Ok(cached) => match Self::pick(client, cached, api, level, official_root.as_ref()) {
-                            Ok(resolved) => found.mods.push(resolved),
-                            Err(Some(needs)) => {
-                                found.skipped.push((card.id.clone(), format!("it needs AMML {}", needs.version)))
+                        Ok(cached) => {
+                            let document = cached.value.clone();
+                            match Self::pick(client, cached, api, level, official_root.as_ref()) {
+                                Ok(resolved) => found.mods.push(resolved),
+                                Err(Some(needs)) => found.blocked.push(BlockedMod {
+                                    registry: client.registry().clone(),
+                                    document,
+                                    needs,
+                                }),
+                                Err(None) => {}
                             }
-                            Err(None) => {}
-                        },
+                        }
                         Err(error) if official && card.core => return Err(error),
                         Err(error) => found.skipped.push((card.id.clone(), error.to_string())),
                     }

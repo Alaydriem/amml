@@ -280,6 +280,35 @@ describe("CatalogPresenter", () => {
     });
 });
 
+describe("toNewInstanceCard", () => {
+    it("locks the core mod and blocks a mod that needs a newer AMML", () => {
+        const view = {
+            id: "@amml/modmanager",
+            title: "Mod manager",
+            summary: "s",
+            version: "1.0.0",
+            size: 5,
+            iconUrl: "https://r.test/i.png",
+            core: true,
+            needsAmml: null,
+        };
+        const core = CatalogPresenter.toNewInstanceCard(view, "Core, always installed");
+        expect(core.state).toBe("available");
+        expect(core.lockedNote).toBe("Core, always installed");
+        expect(core.blockedNote).toBeUndefined();
+        expect(core.icon).toBe("https://r.test/i.png");
+
+        const blocked = CatalogPresenter.toNewInstanceCard(
+            { ...view, id: "@a/b", core: false, iconUrl: null, needsAmml: { version: "26.62.0", game: null } },
+            "Core, always installed",
+        );
+        expect(blocked.state).toBe("needsAmml");
+        expect(blocked.blockedNote).toBe("Needs AMML 26.62.0");
+        expect(blocked.lockedNote).toBeUndefined();
+        expect(blocked.icon).toBeUndefined();
+    });
+});
+
 describe("CheckPresenter", () => {
     const check = (id: CheckView["id"], state: CheckView["state"]): CheckView => ({
         id,

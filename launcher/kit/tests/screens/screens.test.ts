@@ -7,6 +7,8 @@ import { InstancesScreenRules } from "../../src/screens/InstancesScreen";
 import FirstRunChecksScreen from "../../src/screens/FirstRunChecksScreen.svelte";
 import NewInstanceScreen from "../../src/screens/NewInstanceScreen.svelte";
 import { NewInstanceScreenRules } from "../../src/screens/NewInstanceScreen";
+import NewInstanceModsScreen from "../../src/screens/NewInstanceModsScreen.svelte";
+import { NewInstanceModsScreenRules } from "../../src/screens/NewInstanceModsScreen";
 import { InstallFixtures } from "../../src/fixtures/install";
 import { InstanceFixtures } from "../../src/fixtures/instances";
 import { SetupFixtures } from "../../src/fixtures/setup";
@@ -16,6 +18,7 @@ import { firstRunAdoptEn } from "../../src/text/en/firstRunAdopt";
 import { installProgressEn } from "../../src/text/en/installProgress";
 import { instanceMenuEn, instancesEn } from "../../src/text/en/instances";
 import { newInstanceEn } from "../../src/text/en/newInstance";
+import { newInstanceModsEn } from "../../src/text/en/newInstanceMods";
 
 describe("InstancesScreen", () => {
     it("totals the updates and the instances that have them", () => {
@@ -97,7 +100,7 @@ describe("NewInstanceScreen", () => {
         expect(screen.getByText("6 default mods")).toBeInTheDocument();
         expect(screen.getByText("About 1.9 GB on disk.")).toBeInTheDocument();
 
-        await fireEvent.click(screen.getByRole("button", { name: "Create" }));
+        await fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
         expect(oncreate).toHaveBeenCalledExactlyOnceWith({ name: "players", dataMode: "shared", version: "1.26.60.5" });
     });
@@ -113,7 +116,7 @@ describe("NewInstanceScreen", () => {
     it("shows the problem and keeps Create off", () => {
         render(NewInstanceScreen, { ...base, problem: "Use another name." });
         expect(screen.getByRole("alert")).toHaveTextContent("Use another name.");
-        expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     });
 
     it("hides the release and preview switch when preview builds are off", () => {
@@ -132,7 +135,84 @@ describe("NewInstanceScreen", () => {
     it("does not create without a chosen version", async () => {
         const oncreate = vi.fn();
         render(NewInstanceScreen, { ...base, selectedVersion: undefined, oncreate });
-        expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    });
+
+    it("shows placeholder rows, no summary and Next off while the versions load", () => {
+        const { container } = render(NewInstanceScreen, { ...base, loading: true });
+
+        const list = screen.getByRole("radiogroup", { name: "Loading game versions" });
+        expect(list).toHaveAttribute("aria-busy", "true");
+        expect(container.querySelectorAll(".amml-version-list__loading").length).toBeGreaterThan(0);
+        expect(screen.queryByRole("radio", { name: /1\.26\.60\.5/ })).toBeNull();
+        expect(screen.queryByText("AMML 26.60.5")).toBeNull();
+        expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    });
+});
+
+describe("NewInstanceModsScreen", () => {
+    const mods = InstanceFixtures.newInstanceMods;
+    const locked = mods.find((mod) => mod.lockedNote !== undefined)!.id;
+    const blocked = mods.find((mod) => mod.state === "needsAmml")!.id;
+    const defaults = NewInstanceModsScreenRules.initial(mods);
+    const base = { mods, selected: defaults, loading: false, canCreate: true, text: newInstanceModsEn };
+
+    it("ticks every row but the needs-AMML one", () => {
+        expect(defaults).toHaveLength(8);
+        expect(defaults).toContain(locked);
+        expect(defaults).not.toContain(blocked);
+    });
+
+    it("refuses a locked id and a needs-AMML id, and unticks a default", () => {
+        expect(NewInstanceModsScreenRules.toggle(mods, defaults, locked, false)).toEqual(defaults);
+        expect(NewInstanceModsScreenRules.toggle(mods, defaults, blocked, true)).toEqual(defaults);
+        const other = defaults.find((id) => id !== locked)!;
+        expect(NewInstanceModsScreenRules.toggle(mods, defaults, other, false)).toEqual(defaults.filter((id) => id !== other));
+    });
+
+    it("says the rows are the default AMML mods and that other mods can be added later", () => {
+        render(NewInstanceModsScreen, base);
+
+        expect(screen.getByRole("heading", { name: "Choose the default mods" })).toBeInTheDocument();
+        expect(screen.getByText("default AMML mods")).toBeInTheDocument();
+        expect(screen.getByText(/add other mods from the catalog after the instance is installed/)).toBeInTheDocument();
+    });
+
+    it("shows the count in Create and calls oncreate", async () => {
+        const oncreate = vi.fn();
+        render(NewInstanceModsScreen, { ...base, oncreate });
+
+        await fireEvent.click(screen.getByRole("button", { name: "Create · 8 mods" }));
+        expect(oncreate).toHaveBeenCalledOnce();
+    });
+
+    it("toggles a row with the opposite of its checked state when its name is clicked", async () => {
+        const ontoggle = vi.fn();
+        const mod = mods.find((entry) => entry.id !== locked && entry.state !== "needsAmml")!;
+        render(NewInstanceModsScreen, { ...base, ontoggle });
+
+        await fireEvent.click(screen.getByText(mod.title));
+
+        expect(ontoggle).toHaveBeenCalledWith(mod.id, false);
+    });
+
+    it("shows Create with no count while the mods load", () => {
+        render(NewInstanceModsScreen, { ...base, loading: true });
+
+        expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
+    });
+
+    it("holds Create back when canCreate is false", () => {
+        render(NewInstanceModsScreen, { ...base, canCreate: false });
+
+        expect(screen.getByRole("button", { name: "Create · 8 mods" })).toBeDisabled();
+    });
+
+    it("shows loading rows and no mod rows while loading", () => {
+        const { container } = render(NewInstanceModsScreen, { ...base, loading: true });
+
+        expect(container.querySelectorAll(".amml-loading-row").length).toBeGreaterThan(0);
+        expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     });
 });
 

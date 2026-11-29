@@ -6,8 +6,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/lib/text/NewInstanceTextSet.ts:33
-#: src/lib/text/NewInstanceTextSet.ts:34
+#: src/lib/text/NewInstanceTextSet.ts:35
+#: src/lib/text/NewInstanceTextSet.ts:36
 msgid "{count} default mod"
 msgid_plural "{count} default mods"
 msgstr[0] ""
@@ -237,7 +237,7 @@ msgstr ""
 msgid "+{count} more in {name}"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:17
+#: src/lib/text/NewInstanceTextSet.ts:19
 msgid "~{size} download"
 msgstr ""
 
@@ -249,7 +249,7 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:36
+#: src/lib/text/NewInstanceTextSet.ts:38
 msgid "About {size} on disk."
 msgstr ""
 
@@ -307,7 +307,7 @@ msgstr ""
 msgid "All registries"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:15
+#: src/lib/text/NewInstanceTextSet.ts:17
 msgid "Already in the version store · local copy only"
 msgstr ""
 
@@ -320,7 +320,7 @@ msgstr ""
 msgid "AMML {amml} · {mods}"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:31
+#: src/lib/text/NewInstanceTextSet.ts:33
 msgid "AMML {version}"
 msgstr ""
 
@@ -372,6 +372,7 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:10
 #: src/lib/text/FirstRunAdoptTextSet.ts:22
+#: src/lib/text/NewInstanceModsTextSet.ts:8
 msgid "Back"
 msgstr ""
 
@@ -398,7 +399,7 @@ msgstr ""
 #: src/lib/text/DialogsTextSet.ts:29
 #: src/lib/text/DialogsTextSet.ts:38
 #: src/lib/text/DialogsTextSet.ts:60
-#: src/lib/text/NewInstanceTextSet.ts:26
+#: src/lib/text/NewInstanceTextSet.ts:28
 msgid "Cancel"
 msgstr ""
 
@@ -441,6 +442,10 @@ msgstr ""
 
 #: src/lib/text/SetupProgressTextSet.ts:28
 msgid "Choose another source"
+msgstr ""
+
+#: src/lib/text/NewInstanceModsTextSet.ts:9
+msgid "Choose the default **mods**"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:72
@@ -525,6 +530,10 @@ msgstr ""
 msgid "Core · {core} · Mods · {mods}"
 msgstr ""
 
+#: src/lib/text/NewInstanceModsTextSet.ts:20
+msgid "Core, always installed"
+msgstr ""
+
 #: src/lib/text/ModNoteTextSet.ts:24
 msgid "core, always on"
 msgstr ""
@@ -537,9 +546,16 @@ msgstr ""
 msgid "Could not create **{name}**"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:27
+#: src/lib/text/NewInstanceModsTextSet.ts:25
 msgid "Create"
 msgstr ""
+
+#: src/lib/text/NewInstanceModsTextSet.ts:22
+#: src/lib/text/NewInstanceModsTextSet.ts:23
+msgid "Create · {count} mod"
+msgid_plural "Create · {count} mods"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/lib/text/NewInstanceTextSet.ts:9
 msgid "Create a new **instance**"
@@ -648,7 +664,7 @@ msgstr ""
 msgid "Finishing"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:22
+#: src/lib/text/NewInstanceTextSet.ts:24
 msgid "Folder: {folder}"
 msgstr ""
 
@@ -677,11 +693,11 @@ msgstr ""
 msgid "Game {game} · {data} · {folder}"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:10
+#: src/lib/text/NewInstanceTextSet.ts:11
 msgid "Game version"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:13
+#: src/lib/text/NewInstanceTextSet.ts:14
 #: src/lib/text/ShellTextSet.ts:30
 msgid "Game versions"
 msgstr ""
@@ -753,7 +769,8 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:49
 #: src/lib/text/InstanceDetailTextSet.ts:14
-#: src/lib/text/NewInstanceTextSet.ts:16
+#: src/lib/text/NewInstanceModsTextSet.ts:16
+#: src/lib/text/NewInstanceTextSet.ts:18
 msgid "Installed"
 msgstr ""
 
@@ -781,11 +798,11 @@ msgstr ""
 msgid "Installing the mod"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:30
+#: src/lib/text/NewInstanceTextSet.ts:32
 msgid "Installs **{amml}** and **{mods}**."
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:21
+#: src/lib/text/NewInstanceTextSet.ts:23
 msgid "Instance name"
 msgstr ""
 
@@ -805,7 +822,7 @@ msgstr ""
 msgid "Instances found · adopted as they are"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:29
+#: src/lib/text/NewInstanceTextSet.ts:31
 msgid "instances\\{name}"
 msgstr ""
 
@@ -867,6 +884,14 @@ msgstr ""
 msgid "loading {from}–{to}"
 msgstr ""
 
+#: src/lib/text/NewInstanceTextSet.ts:15
+msgid "Loading game versions"
+msgstr ""
+
+#: src/lib/text/NewInstanceModsTextSet.ts:26
+msgid "Loading mods"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:53
 msgid "Loading more mods"
 msgstr ""
@@ -911,6 +936,10 @@ msgstr ""
 #: src/lib/text/AddModBrowseTextSet.ts:48
 #: src/lib/text/InstancesTextSet.ts:36
 msgid "Mods"
+msgstr ""
+
+#: src/lib/text/NewInstanceModsTextSet.ts:14
+msgid "Mods for the new instance"
 msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:19
@@ -965,6 +994,7 @@ msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:23
 #: src/lib/text/FirstRunChecksTextSet.ts:19
+#: src/lib/text/NewInstanceTextSet.ts:29
 msgid "Next"
 msgstr ""
 
@@ -1029,7 +1059,7 @@ msgstr ""
 msgid "Not installed"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:18
+#: src/lib/text/NewInstanceTextSet.ts:20
 msgid "Not supported"
 msgstr ""
 
@@ -1103,7 +1133,7 @@ msgstr ""
 msgid "Own data folder"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:25
+#: src/lib/text/NewInstanceTextSet.ts:27
 #: src/lib/text/SharedDataSettingsTextSet.ts:22
 msgid "Own folder"
 msgstr ""
@@ -1116,7 +1146,7 @@ msgstr ""
 msgid "Paste a link to a mod's release zip. If the link is in a registry, it installs as that registry's mod."
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:12
+#: src/lib/text/NewInstanceTextSet.ts:13
 msgid "Preview"
 msgstr ""
 
@@ -1173,7 +1203,7 @@ msgstr ""
 msgid "Registry settings"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:11
+#: src/lib/text/NewInstanceTextSet.ts:12
 msgid "Release"
 msgstr ""
 
@@ -1263,6 +1293,7 @@ msgid "Search mods"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:51
+#: src/lib/text/NewInstanceModsTextSet.ts:18
 msgid "Select {title}"
 msgstr ""
 
@@ -1294,7 +1325,7 @@ msgstr ""
 msgid "Setup steps"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:24
+#: src/lib/text/NewInstanceTextSet.ts:26
 #: src/lib/text/SharedDataSettingsTextSet.ts:21
 msgid "Shared"
 msgstr ""
@@ -1365,6 +1396,8 @@ msgid "Status"
 msgstr ""
 
 #: src/lib/text/InstallProgressTextSet.ts:18
+#: src/lib/text/NewInstanceModsTextSet.ts:13
+#: src/lib/text/NewInstanceTextSet.ts:10
 msgid "Step {current} of {total}"
 msgstr ""
 
@@ -1428,6 +1461,10 @@ msgstr ""
 
 #: src/lib/text/UrlCheckTextSet.ts:14
 msgid "The link uses https"
+msgstr ""
+
+#: src/lib/text/NewInstanceModsTextSet.ts:10
+msgid "These are the **default AMML mods** for the new instance. Untick the ones you do not want. You can add other mods from the catalog after the instance is installed."
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:34
@@ -1501,6 +1538,7 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:50
 #: src/lib/text/InstanceDetailTextSet.ts:23
+#: src/lib/text/NewInstanceModsTextSet.ts:17
 msgid "Update"
 msgstr ""
 
@@ -1588,7 +1626,7 @@ msgstr ""
 msgid "Worlds"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:23
+#: src/lib/text/NewInstanceTextSet.ts:25
 msgid "Worlds and packs"
 msgstr ""
 

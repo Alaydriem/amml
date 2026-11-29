@@ -1,11 +1,11 @@
 use super::UnixMillis;
 use crate::{
-    DataModeView, InstanceView, ModOriginView, ModView, NeedsAmmlView, RegistryStatusView, RegistryView,
-    UpdateStatusView,
+    DataModeView, InstanceView, ModOriginView, ModView, NeedsAmmlView, NewInstanceModView, RegistryStatusView,
+    RegistryView, UpdateStatusView,
 };
 use amml_launcher_core::{
-    InstalledMod, InstanceState, LauncherPaths, LauncherSettings, ModSource, RegistryRef, RegistryStatus, RunningGame,
-    UpdateChecker, UpdateRow, UpdateStatus,
+    DefaultMods, InstalledMod, InstanceState, LauncherPaths, LauncherSettings, ModSource, RegistryRef, RegistryStatus,
+    RunningGame, UpdateChecker, UpdateRow, UpdateStatus,
 };
 use amml_registry::RegistryRoot;
 use std::time::SystemTime;
@@ -88,6 +88,35 @@ impl ViewMapper {
             });
         }
         views
+    }
+
+    // the mods found for a game, core first as the core sorted them, then the ones that need a newer AMML
+    pub fn new_instance_mods(found: &DefaultMods) -> Vec<NewInstanceModView> {
+        let resolved = found.mods.iter().map(|item| NewInstanceModView {
+            id: item.document.id.clone(),
+            title: item.document.listing.title.clone(),
+            summary: item.document.listing.summary.clone(),
+            version: item.release.version.clone(),
+            size: item.release.size,
+            icon_url: Self::icon_url(&item.registry, &item.document),
+            core: item.core,
+            needs_amml: None,
+        });
+        let blocked = found.blocked.iter().map(|item| NewInstanceModView {
+            id: item.document.id.clone(),
+            title: item.document.listing.title.clone(),
+            summary: item.document.listing.summary.clone(),
+            version: item.document.versions.first().map(|release| release.version.clone()).unwrap_or_default(),
+            size: item.document.versions.first().map_or(0, |release| release.size),
+            icon_url: Self::icon_url(&item.registry, &item.document),
+            core: item.document.core && item.registry.is_official(),
+            needs_amml: Some(NeedsAmmlView::from(&item.needs)),
+        });
+        resolved.chain(blocked).collect()
+    }
+
+    fn icon_url(registry: &RegistryRef, document: &amml_registry::ModDocument) -> Option<String> {
+        document.listing.icon.as_ref().map(|icon| format!("{}{icon}", registry.base))
     }
 
     pub fn registry(

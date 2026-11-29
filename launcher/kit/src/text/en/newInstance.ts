@@ -3,10 +3,12 @@ import type { NewInstanceScreenText } from "../../screens/NewInstanceScreen";
 export const newInstanceEn: NewInstanceScreenText = {
     back: "Instances",
     title: "Create a new **instance**",
+    step: "Step {current} of {total}",
     versionLabel: "Game version",
     release: "Release",
     preview: "Preview",
     versionsLabel: "Game versions",
+    versionsLoading: "Loading game versions",
     versionRow: {
         installedNote: "Already in the version store · local copy only",
         installed: "Installed",
@@ -20,7 +22,7 @@ export const newInstanceEn: NewInstanceScreenText = {
         shared: "Shared",
         own: "Own folder",
         cancel: "Cancel",
-        create: "Create",
+        create: "Next",
     },
     folderPath: "instances\\{name}",
     installs: "Installs **{amml}** and **{mods}**.",

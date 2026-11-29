@@ -4,9 +4,11 @@
     import VersionList from "../components/instances/VersionList.svelte";
     import Eyebrow from "../components/primitives/Eyebrow.svelte";
     import RichText from "../components/primitives/RichText.svelte";
+    import Skeleton from "../components/primitives/Skeleton.svelte";
     import Segmented from "../components/primitives/Segmented.svelte";
     import BackLink from "../components/shell/BackLink.svelte";
     import PageHeader from "../components/shell/PageHeader.svelte";
+    import StepIndicator from "../components/shell/StepIndicator.svelte";
     import { Template } from "../text/Template";
     import type { Channel } from "../model";
     import { NewInstanceScreenRules, type NewInstanceScreenProps } from "./NewInstanceScreen";
@@ -19,6 +21,7 @@
         channel,
         showPreview = true,
         problem,
+        loading = false,
         selectedVersion,
         name,
         dataMode,
@@ -47,6 +50,9 @@
     <div class="amml-screen__back">
         <BackLink label={text.back} onclick={onback} />
     </div>
+    <div class="amml-screen__step">
+        <StepIndicator total={2} current={1} template={text.step} />
+    </div>
     <div class="amml-screen__title">
         <PageHeader>
             {#snippet title()}<RichText parts={Template.parts(text.title)} />{/snippet}
@@ -72,7 +78,8 @@
                 <VersionList
                     versions={visible}
                     text={text.versionRow}
-                    label={text.versionsLabel}
+                    label={loading ? text.versionsLoading : text.versionsLabel}
+                    {loading}
                     value={selectedVersion}
                     onchange={onversionchange}
                 />
@@ -84,7 +91,7 @@
                 {dataMode}
                 {takenNames}
                 {folder}
-                canSubmit={selectable}
+                canSubmit={!loading && selectable}
                 {problem}
                 text={text.form}
                 {onnamechange}
@@ -95,8 +102,15 @@
                 }}
             >
                 {#snippet summary()}
-                    <p class="amml-screen__summary"><RichText parts={installs} /></p>
-                    <p class="amml-screen__disk">{disk}</p>
+                    {#if loading}
+                        <span class="amml-screen__summary-loading" aria-hidden="true">
+                            <Skeleton width="80%" height={12} />
+                            <Skeleton width="45%" height={10} tone="soft" />
+                        </span>
+                    {:else}
+                        <p class="amml-screen__summary"><RichText parts={installs} /></p>
+                        <p class="amml-screen__disk">{disk}</p>
+                    {/if}
                 {/snippet}
             </NewInstanceForm>
         </div>
@@ -114,6 +128,10 @@
 
     .amml-screen__back {
         padding-bottom: 14px;
+    }
+
+    .amml-screen__step {
+        padding-bottom: 12px;
     }
 
     .amml-screen__title {
@@ -150,6 +168,12 @@
     .amml-screen__form {
         align-self: flex-start;
         flex-shrink: 0;
+    }
+
+    .amml-screen__summary-loading {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
     }
 
     .amml-screen__summary,

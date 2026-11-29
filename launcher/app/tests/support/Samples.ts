@@ -1,6 +1,8 @@
 import type { CheckView } from "#lib/bindings/CheckView.ts";
 import type { InstanceView } from "#lib/bindings/InstanceView.ts";
 import type { JobSnapshot } from "#lib/bindings/JobSnapshot.ts";
+import type { NeedsAmmlView } from "#lib/bindings/NeedsAmmlView.ts";
+import type { NewInstanceModView } from "#lib/bindings/NewInstanceModView.ts";
 import type { VersionView } from "#lib/bindings/VersionView.ts";
 
 // Small facts for the store tests.
@@ -31,6 +33,10 @@ export class Samples {
 
     static version(version: string, channel: VersionView["channel"], state: VersionView["state"] = "download"): VersionView {
         return { version, channel, state, size: null, instanceCount: 0, amml: "26.60.1", defaultMods: 4 };
+    }
+
+    static newInstanceMod(id: string, core: boolean, needsAmml: NeedsAmmlView | null = null): NewInstanceModView {
+        return { id, title: id, summary: `${id} summary`, version: "1.0.0", size: 1000, iconUrl: null, core, needsAmml };
     }
 
     static job(id: number, state: JobSnapshot["state"], overrides: Partial<JobSnapshot> = {}): JobSnapshot {

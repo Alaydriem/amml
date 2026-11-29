@@ -8,6 +8,7 @@ export { default as GameVersionsSettingsScreen } from "./GameVersionsSettingsScr
 export { default as InstallProgressScreen } from "./InstallProgressScreen.svelte";
 export { default as InstanceDetailScreen } from "./InstanceDetailScreen.svelte";
 export { default as InstancesScreen } from "./InstancesScreen.svelte";
+export { default as NewInstanceModsScreen } from "./NewInstanceModsScreen.svelte";
 export { default as NewInstanceScreen } from "./NewInstanceScreen.svelte";
 export { default as RegistriesSettingsScreen } from "./RegistriesSettingsScreen.svelte";
 export { default as SharedDataSettingsScreen } from "./SharedDataSettingsScreen.svelte";
@@ -22,6 +23,7 @@ export type { GameVersionsSettingsScreenProps, GameVersionsSettingsScreenText } 
 export type { InstallProgressScreenProps, InstallProgressScreenText } from "./InstallProgressScreen";
 export type { InstanceDetailScreenProps, InstanceDetailScreenText } from "./InstanceDetailScreen";
 export type { InstancesScreenProps, InstancesScreenText } from "./InstancesScreen";
+export type { NewInstanceModsScreenProps, NewInstanceModsScreenText } from "./NewInstanceModsScreen";
 export type { NewInstanceScreenProps, NewInstanceScreenText } from "./NewInstanceScreen";
 export type { RegistriesSettingsScreenProps, RegistriesSettingsScreenText } from "./RegistriesSettingsScreen";
 export type { SharedDataSettingsScreenProps, SharedDataSettingsScreenText } from "./SharedDataSettingsScreen";
@@ -32,6 +34,7 @@ export { DownloadsSettingsScreenRules } from "./DownloadsSettingsScreen";
 export { GameVersionsSettingsScreenRules } from "./GameVersionsSettingsScreen";
 export { InstanceDetailScreenRules } from "./InstanceDetailScreen";
 export { InstancesScreenRules } from "./InstancesScreen";
+export { NewInstanceModsScreenRules } from "./NewInstanceModsScreen";
 export { NewInstanceScreenRules } from "./NewInstanceScreen";
 export { RegistriesSettingsScreenRules } from "./RegistriesSettingsScreen";
 export { SharedDataSettingsScreenRules } from "./SharedDataSettingsScreen";

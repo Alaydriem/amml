@@ -1,9 +1,10 @@
-use crate::support::Samples;
+use crate::support::{RegistryFixture, Samples};
 use amml_launcher_bridge::{
     DataModeView, ModOriginView, NeedsAmmlView, RegistryStatusView, UnixMillis, UpdateStatusView, ViewMapper,
 };
 use amml_launcher_core::{
-    LauncherSettings, ModSource, NeedsAmml, RegistryRef, RegistryStatus, RunningGame, UpdateRow, UpdateStatus,
+    BlockedMod, DefaultMods, LauncherSettings, ModSource, NeedsAmml, RegistryRef, RegistryStatus, ResolvedMod,
+    RunningGame, UpdateRow, UpdateStatus,
 };
 use amml_registry::{AmmlSection, ApiSummary, FileRef, IndexSummary, RegistryRoot};
 use std::collections::BTreeMap;
@@ -225,4 +226,53 @@ fn mod_view_carries_needs_amml() {
     );
     assert_eq!(views[2].update, UpdateStatusView::Available);
     assert_eq!(views[2].needs_amml, Some(NeedsAmmlView { version: "26.63.0".to_string(), game: None }));
+}
+
+#[test]
+fn new_instance_mods_puts_resolved_rows_first_and_marks_core_and_blocked() {
+    let registry = RegistryRef::new("https://r/".to_string());
+    let document = |name: &str, version: &str, size: u64| {
+        RegistryFixture::document("alaydriem", name, version, size, "2026-10-01T00:00:00Z", 2)
+    };
+    let resolved = |name: &str, core: bool, size: u64| {
+        let document = document(name, "1.2.0", size);
+        ResolvedMod { registry: registry.clone(), release: document.versions[0].clone(), document, stale: false, core }
+    };
+    let mut core_blocked = document("vault", "3.0.0", 40);
+    core_blocked.core = true;
+    let official = RegistryRef::official_at("https://o/".to_string());
+    let found = DefaultMods {
+        mods: vec![resolved("modmanager", true, 10), resolved("zoom", false, 20)],
+        skipped: Vec::new(),
+        blocked: vec![
+            BlockedMod {
+                registry: registry.clone(),
+                document: document("peek", "3.0.0", 30),
+                needs: NeedsAmml { version: "26.70.0".to_string(), game: Some("1.26.70".to_string()) },
+            },
+            BlockedMod {
+                registry: official,
+                document: core_blocked,
+                needs: NeedsAmml { version: "26.70.0".to_string(), game: None },
+            },
+        ],
+    };
+
+    let views = ViewMapper::new_instance_mods(&found);
+
+    let ids: Vec<&str> = views.iter().map(|view| view.id.as_str()).collect();
+    assert_eq!(ids, vec!["@alaydriem/modmanager", "@alaydriem/zoom", "@alaydriem/peek", "@alaydriem/vault"]);
+    assert_eq!(views.iter().map(|view| view.core).collect::<Vec<_>>(), vec![true, false, false, true]);
+    assert_eq!(views[0].needs_amml, None);
+    assert_eq!(views[1].needs_amml, None);
+    assert_eq!(
+        views[2].needs_amml,
+        Some(NeedsAmmlView { version: "26.70.0".to_string(), game: Some("1.26.70".to_string()) })
+    );
+    assert_eq!(views[1].version, "1.2.0");
+    assert_eq!(views[1].size, 20);
+    assert_eq!(views[2].version, "3.0.0");
+    assert_eq!(views[2].size, 30);
+    assert_eq!(views[1].title, "zoom");
+    assert_eq!(views[1].icon_url.as_deref(), Some("https://r/icons/zoom.png"));
 }

@@ -14,5 +14,7 @@ pub struct NewInstanceRequest {
     // AMML. The instance is then a local build: its version ends in `+local`, so every mod minimum is met. It is the
     // way to make an instance for a game version that no registry release lists.
     pub amml_zip: Option<PathBuf>,
+    // The default mod ids to install; `None` means every default. Core mods are always installed.
+    pub mods: Option<Vec<String>>,
     pub data: DataChoice,
 }

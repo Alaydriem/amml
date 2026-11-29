@@ -1,5 +1,5 @@
 use crate::app::{Blocking, Session};
-use amml_launcher_bridge::{FaultView, InstanceView};
+use amml_launcher_bridge::{FaultView, InstanceView, NewInstanceModView};
 use std::sync::Arc;
 use tauri::State;
 
@@ -22,8 +22,17 @@ pub async fn instance_create(
     game: String,
     preview: bool,
     own_data: bool,
+    mods: Vec<String>,
 ) -> Result<u64, FaultView> {
-    Blocking::run(&session, move |s| s.create(&name, &game, preview, own_data)).await
+    Blocking::run(&session, move |s| s.create(&name, &game, preview, own_data, mods)).await
+}
+
+#[tauri::command]
+pub async fn new_instance_mods(
+    session: State<'_, Arc<Session>>,
+    game: String,
+) -> Result<Vec<NewInstanceModView>, FaultView> {
+    Blocking::run(&session, move |s| s.new_instance_mods(&game)).await
 }
 
 #[tauri::command]

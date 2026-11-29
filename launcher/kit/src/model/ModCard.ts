@@ -22,4 +22,6 @@ export interface ModCard {
     blockedNote?: string;
     /** Note on a row that stays usable, for example "Later release needs AMML 26.62.0". */
     laterNote?: string;
+    /** Marks a row the user cannot untick, for example "Core, always installed". Shown in the state column. */
+    lockedNote?: string;
 }

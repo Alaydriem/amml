@@ -11,6 +11,7 @@ import { installProgressEn } from "./en/installProgress";
 import { instanceDetailEn } from "./en/instanceDetail";
 import { instanceHeaderEn, instanceMenuEn, instanceRowEn, instancesEn } from "./en/instances";
 import { newInstanceEn } from "./en/newInstance";
+import { newInstanceModsEn } from "./en/newInstanceMods";
 import { registriesSettingsEn } from "./en/registriesSettings";
 import { sharedDataSettingsEn } from "./en/sharedDataSettings";
 import { shellEn } from "./en/shell";
@@ -30,6 +31,7 @@ export const en = {
     instanceMenu: instanceMenuEn,
     instanceHeader: instanceHeaderEn,
     newInstance: newInstanceEn,
+    newInstanceMods: newInstanceModsEn,
     installProgress: installProgressEn,
     instanceDetail: instanceDetailEn,
     addModBrowse: addModBrowseEn,

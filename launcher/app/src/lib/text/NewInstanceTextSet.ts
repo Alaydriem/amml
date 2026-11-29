@@ -7,10 +7,12 @@ export class NewInstanceTextSet {
         return {
             back: I18n.t("Instances"),
             title: I18n.t("Create a new **instance**"),
+            step: I18n.t("Step {current} of {total}"),
             versionLabel: I18n.t("Game version"),
             release: I18n.t("Release"),
             preview: I18n.t("Preview"),
             versionsLabel: I18n.t("Game versions"),
+            versionsLoading: I18n.t("Loading game versions"),
             versionRow: {
                 installedNote: I18n.t("Already in the version store · local copy only"),
                 installed: I18n.t("Installed"),
@@ -24,7 +26,7 @@ export class NewInstanceTextSet {
                 shared: I18n.t("Shared"),
                 own: I18n.t("Own folder"),
                 cancel: I18n.t("Cancel"),
-                create: I18n.t("Create"),
+                create: I18n.t("Next"),
             },
             folderPath: I18n.t("instances\\{name}"),
             installs: I18n.t("Installs **{amml}** and **{mods}**."),
