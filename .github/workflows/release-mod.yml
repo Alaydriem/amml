@@ -37,7 +37,7 @@ on:
         type: string
         default: ""
       amml_ref:
-        description: amml branch, tag or commit to build against; empty means the highest amml tag in the release's MAJOR.MINOR series
+        description: amml branch, tag or commit to build against; empty means the amml tag that amml-modmanager pins for amml-api, or the highest amml tag in the release's MAJOR.MINOR series when modmanager is off
         required: false
         type: string
         default: ""
@@ -96,8 +96,10 @@ jobs:
         with:
           path: ${{ inputs.path }}
 
-      # A mod release 26.60.x builds against the highest amml and amml-modmanager tags 26.60.N. Pre-release tags are
-      # not candidates. A ref the caller passes is used as given.
+      # A mod release 26.60.x builds against the highest amml-modmanager tag 26.60.N and the amml tag that
+      # amml-modmanager release pins for amml-api, so the build holds one amml-api crate. Without amml-modmanager, it
+      # builds against the highest amml tag 26.60.N. Pre-release tags are not candidates. A ref the caller passes is
+      # used as given, and an amml_ref that differs from the amml-modmanager pin stops the release.
       - name: Pick the amml and amml-modmanager refs
         id: refs
         working-directory: ${{ github.workspace }}
@@ -127,14 +129,31 @@ jobs:
             fi
             printf '%s\n' "$ref"
           }
-          amml=$(pick amml "$AMML_REF" amml_ref)
-          echo "amml ref: $amml"
-          echo "amml=$amml" >> "$GITHUB_OUTPUT"
           if [ "$MODMANAGER" = "true" ]; then
             modmanager=$(pick amml-modmanager "$MODMANAGER_REF" modmanager_ref)
             echo "amml-modmanager ref: $modmanager"
             echo "modmanager=$modmanager" >> "$GITHUB_OUTPUT"
+            manifest=$(curl -fsSL "https://raw.githubusercontent.com/alaydriem/amml-modmanager/$modmanager/Cargo.toml" || true)
+            pinned=$(printf '%s\n' "$manifest" \
+              | sed -nE 's#^amml-api[[:space:]]*=.*github\.com/[Aa]laydriem/amml\.git".*tag[[:space:]]*=[[:space:]]*"([^"]+)".*#\1#p' \
+              | head -n 1)
+            if [ -z "$pinned" ]; then
+              if [ -z "$AMML_REF" ]; then
+                echo "::error::cannot read the amml tag that amml-modmanager $modmanager pins for amml-api; pass amml_ref" >&2
+                exit 1
+              fi
+              echo "::notice::amml-modmanager $modmanager pins no amml tag for amml-api; using amml_ref $AMML_REF"
+            elif [ -z "$AMML_REF" ]; then
+              AMML_REF="$pinned"
+              echo "amml ref from amml-modmanager $modmanager: $AMML_REF"
+            elif [ "$AMML_REF" != "$pinned" ]; then
+              echo "::error::amml_ref $AMML_REF is not amml $pinned, which amml-modmanager $modmanager is built on; the build would hold two amml-api crates" >&2
+              exit 1
+            fi
           fi
+          amml=$(pick amml "$AMML_REF" amml_ref)
+          echo "amml ref: $amml"
+          echo "amml=$amml" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         with:
