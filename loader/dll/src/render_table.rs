@@ -6,10 +6,10 @@ use amml_abi::{
 
 use crate::{BlockEntityAdapter, Boundary, LoaderState, WorldRenderAdapter};
 
-const TABLE_VERSION: u32 = 6;
+const TABLE_VERSION: u32 = 7;
 
 pub(crate) static RENDER: AmmlRenderTable = AmmlRenderTable {
-    size: AmmlRenderTable::SIZE_V6,
+    size: AmmlRenderTable::SIZE_V7,
     version: TABLE_VERSION,
     canvas_camera_position: RenderTable::canvas_camera_position,
     mesh_free: RenderTable::mesh_free,
@@ -24,6 +24,7 @@ pub(crate) static RENDER: AmmlRenderTable = AmmlRenderTable {
     block_entity_free: Some(RenderTable::block_entity_free),
     block_entity_draw: Some(RenderTable::block_entity_draw),
     mesher_group_discard: Some(RenderTable::mesher_group_discard),
+    mesher_build_states: Some(RenderTable::mesher_build_states),
 };
 
 /// The render table behind `AmmlServices::render`, and its `extern "C"` functions. Each function checks its pointers
@@ -160,8 +161,47 @@ impl RenderTable {
         skipped: *mut u32,
         skipped_cap: u32,
     ) -> AmmlStatus {
+        // SAFETY: the caller's pointers are those of `mesher_build_states`, with no states buffer.
+        unsafe {
+            Self::build_checked(module, frame, grid, options, out, (skipped, skipped_cap), (std::ptr::null_mut(), 0))
+        }
+    }
+
+    unsafe extern "C" fn mesher_build_states(
+        module: AmmlStr,
+        frame: u64,
+        grid: *const AmmlBlockGrid,
+        options: *const AmmlMesherOptions,
+        out: *mut AmmlMeshBuilt,
+        skipped: *mut u32,
+        skipped_cap: u32,
+        states: *mut u8,
+        states_cap: u32,
+    ) -> AmmlStatus {
+        // SAFETY: the caller promises what `RenderMesherBuildStatesFn` states about each pointer.
+        unsafe { Self::build_checked(module, frame, grid, options, out, (skipped, skipped_cap), (states, states_cap)) }
+    }
+
+    // The body of `mesher_build` and `mesher_build_states`: the checks, the build, and the outputs written.
+    //
+    // Safety: each non-null pointer is readable (the inputs) or writable for its cap (the outputs) for the call.
+    unsafe fn build_checked(
+        module: AmmlStr,
+        frame: u64,
+        grid: *const AmmlBlockGrid,
+        options: *const AmmlMesherOptions,
+        out: *mut AmmlMeshBuilt,
+        skipped: (*mut u32, u32),
+        states: (*mut u8, u32),
+    ) -> AmmlStatus {
+        let ((skipped, skipped_cap), (states, states_cap)) = (skipped, states);
         Boundary::guard(|| {
-            if grid.is_null() || options.is_null() || out.is_null() || (skipped.is_null() && skipped_cap > 0) {
+            if grid.is_null()
+                || options.is_null()
+                || out.is_null()
+                || (skipped.is_null() && skipped_cap > 0)
+                || (states.is_null() && states_cap > 0)
+            {
                 return AmmlStatus::INVALID_ARGUMENT;
             }
             let owner = match Self::owner(module) {
@@ -182,7 +222,15 @@ impl RenderTable {
                 Err(status) => return status,
             };
             let origin = [grid.origin.x, grid.origin.y, grid.origin.z];
-            match adapter.mesher_build(owner, frame, grid.dims, origin, cells, palette, &options) {
+            let wanted = states_cap.min(grid.cell_count) as usize;
+            let view = if wanted == 0 {
+                None
+            } else {
+                // SAFETY: `states` is non-null (checked) and the caller promises `states_cap` writable bytes at it
+                // for the call; `wanted` is at most the cap, and nothing else reads them meanwhile.
+                Some(unsafe { std::slice::from_raw_parts_mut(states, wanted) })
+            };
+            match adapter.mesher_build_states(owner, frame, grid.dims, origin, cells, palette, &options, view) {
                 Ok((built, indices)) => {
                     let written = indices.len().min(skipped_cap as usize);
                     // SAFETY: `out` is non-null and writable; `skipped` holds `skipped_cap` writable values when the

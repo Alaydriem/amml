@@ -1,10 +1,11 @@
 use std::marker::PhantomData;
 
 use amml_abi::{
-    AmmlBlockGrid, AmmlBlockHandle, AmmlBlockPos, AmmlMeshBuilt, AmmlMesherOptions, AmmlRenderTable, AmmlStr,
+    AmmlBlockGrid, AmmlBlockHandle, AmmlBlockPos, AmmlMeshBuilt, AmmlMesherOptions, AmmlRenderTable, AmmlStatus,
+    AmmlStr,
 };
 
-use crate::{ApiError, BlockGrid, BlockPos, MeshBuilt, MeshGroup, MeshId, MesherOptions};
+use crate::{ApiError, BlockGrid, BlockPos, CellState, MeshBuilt, MeshGroup, MeshId, MesherOptions};
 
 /// The block mesher of one `WorldRendered` dispatch: builds a grid of blocks into a mesh with the game's own block
 /// tessellator, so a ghost looks like the blocks it stands for (connected fences, stairs, plants). It is built only from
@@ -41,26 +42,93 @@ impl<'f> BlockMesher<'f> {
     #[allow(unsafe_code)]
     pub fn build(&self, grid: &BlockGrid<'_>, options: &MesherOptions) -> Result<MeshBuilt, ApiError> {
         let build = self.table.mesher_build.ok_or(ApiError::NotAvailable)?;
+        self.run(grid, options, |module, raw, options, out, skipped, skipped_cap| {
+            // SAFETY: the table function is the loader's; the module id, the grid with its cells and palette, and the
+            // options live for the call; `out` is writable and `skipped` holds `skipped_cap` writable values (null with a
+            // cap of 0 is allowed).
+            unsafe { build(module, self.frame, raw, options, out, skipped, skipped_cap) }
+        })
+    }
+
+    /// Builds `grid` as `build` does, and fills `states` with one `CellState` per cell of `grid`, in the grid's cell order:
+    /// `CellState::Match` for a cell whose world block is the same block (the cell is also in `MeshBuilt::skipped`),
+    /// `CellState::Empty` for a cell whose world block is air, `CellState::Wrong` for any other world block, and
+    /// `CellState::None` for the border cells, the empty cells and the air cells. Every cell is `None` unless
+    /// `MesherOptions::skip_matching_world` is on. `states` is cleared and refilled, and its capacity is reused, so a
+    /// caller that keeps the vector makes no allocation after the first build of a grid of that size. Errors as `build`;
+    /// `Err(NotAvailable)` from a loader without `Area::RENDER_MESHER_CELL_STATES` (render table version 7).
+    #[allow(unsafe_code)]
+    pub fn build_with_states(
+        &self,
+        grid: &BlockGrid<'_>,
+        options: &MesherOptions,
+        states: &mut Vec<CellState>,
+    ) -> Result<MeshBuilt, ApiError> {
+        let build = self.table.mesher_build_states.ok_or(ApiError::NotAvailable)?;
+        states.clear();
+        states.resize(grid.cells.len(), CellState::None);
+        let count = u32::try_from(states.len()).map_err(|_| ApiError::Refused)?;
+        // SAFETY: `CellState` is `repr(u8)`, so the vector's `count` elements are `count` bytes; the view is dropped
+        // before `states` is used again.
+        let bytes = unsafe { std::slice::from_raw_parts_mut(states.as_mut_ptr().cast::<u8>(), states.len()) };
+        let built = self.run(grid, options, |module, raw, options, out, skipped, skipped_cap| {
+            // SAFETY: the table function is the loader's; the module id, the grid with its cells and palette, and the
+            // options live for the call; `out` is writable, `skipped` holds `skipped_cap` writable values (null with a
+            // cap of 0 is allowed) and `bytes` holds `count` writable bytes (null with a count of 0).
+            let status = unsafe {
+                build(
+                    module,
+                    self.frame,
+                    raw,
+                    options,
+                    out,
+                    skipped,
+                    skipped_cap,
+                    if bytes.is_empty() { std::ptr::null_mut() } else { bytes.as_mut_ptr() },
+                    count,
+                )
+            };
+            // The loader's bytes are mapped in place, so a byte it does not define never stands as a `CellState`.
+            for byte in bytes.iter_mut() {
+                *byte = CellState::from_byte(*byte) as u8;
+            }
+            status
+        });
+        if built.is_err() {
+            states.clear();
+        }
+        built
+    }
+
+    // The shared part of `build` and `build_with_states`: the ABI grid, the options, the skipped buffer (made only with
+    // `skip_matching_world`), the status check and the result. `call` makes the table call with the module id, the grid,
+    // the options, the output, and the skipped buffer and its cap.
+    fn run(
+        &self,
+        grid: &BlockGrid<'_>,
+        options: &MesherOptions,
+        call: impl FnOnce(
+            AmmlStr,
+            *const AmmlBlockGrid,
+            *const AmmlMesherOptions,
+            *mut AmmlMeshBuilt,
+            *mut u32,
+            u32,
+        ) -> AmmlStatus,
+    ) -> Result<MeshBuilt, ApiError> {
         let (raw, _palette) = Self::raw_grid(grid)?;
         let options = AmmlMesherOptions::from(options);
         let mut out = AmmlMeshBuilt::default();
-        // The skipped cells are listed only with the option: no buffer is made for a build without it.
         let mut skipped = if options.skip_matching_world != 0 { vec![0u32; grid.cells.len()] } else { Vec::new() };
         let skipped_cap = u32::try_from(skipped.len()).map_err(|_| ApiError::Refused)?;
-        // SAFETY: the table function is the loader's; the module id, the grid with its cells and palette (kept alive by
-        // `_palette`), and the options live for the call; `out` is writable and `skipped` holds `skipped_cap` writable
-        // values (null with a cap of 0 is allowed).
-        let status = unsafe {
-            build(
-                AmmlStr::from_str(self.module),
-                self.frame,
-                &raw const raw,
-                &raw const options,
-                &raw mut out,
-                if skipped.is_empty() { std::ptr::null_mut() } else { skipped.as_mut_ptr() },
-                skipped_cap,
-            )
-        };
+        let status = call(
+            AmmlStr::from_str(self.module),
+            &raw const raw,
+            &raw const options,
+            &raw mut out,
+            if skipped.is_empty() { std::ptr::null_mut() } else { skipped.as_mut_ptr() },
+            skipped_cap,
+        );
         ApiError::check(status)?;
         skipped.truncate(out.skipped_count as usize);
         Ok(MeshBuilt { mesh: MeshId::from(out.mesh), quads: out.quads, skipped })

@@ -7,18 +7,60 @@ pub struct ColourValue {
 }
 
 impl ColourValue {
-    /// Reads `#RRGGBB` or `#RRGGBBAA`, in either case. Anything else is `None`.
-    pub fn parse(text: &str) -> Option<Self> {
-        let digits = text.trim().strip_prefix('#')?;
+    /// Reads hex digits with an optional `#`, spaces around, in either case. Without alpha: `RRGGBB` or
+    /// `RGB`, and the result is opaque. With alpha: also `RRGGBBAA`. Short and six digit forms are
+    /// opaque. The field's `alpha` is the mode of the result, whatever was typed.
+    pub fn parse(text: &str, alpha: bool) -> Option<Self> {
+        let trimmed = text.trim();
+        let digits = Self::strip_prefix(trimmed).unwrap_or(trimmed);
         if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
             return None;
         }
         let byte = |index: usize| u8::from_str_radix(digits.get(index * 2..index * 2 + 2)?, 16).ok();
-        match digits.len() {
-            6 => Some(Self { rgba: [byte(0)?, byte(1)?, byte(2)?, u8::MAX], alpha: false }),
-            8 => Some(Self { rgba: [byte(0)?, byte(1)?, byte(2)?, byte(3)?], alpha: true }),
-            _ => None,
+        let nibble = |index: usize| {
+            let n = digits.get(index..index + 1).and_then(|d| u8::from_str_radix(d, 16).ok())?;
+            Some(n * 17)
+        };
+        let rgba = match digits.len() {
+            3 => [nibble(0)?, nibble(1)?, nibble(2)?, u8::MAX],
+            6 => [byte(0)?, byte(1)?, byte(2)?, u8::MAX],
+            8 if alpha => [byte(0)?, byte(1)?, byte(2)?, byte(3)?],
+            _ => return None,
+        };
+        Some(Self { rgba, alpha })
+    }
+
+    // the most digits the field takes: 6, or 8 with alpha
+    fn max_digits(alpha: bool) -> usize {
+        if alpha { 8 } else { 6 }
+    }
+
+    // `#`, `0x` or `0X` at the start
+    fn strip_prefix(text: &str) -> Option<&str> {
+        text.strip_prefix('#').or_else(|| text.strip_prefix("0x")).or_else(|| text.strip_prefix("0X"))
+    }
+
+    /// Keeps what a colour field takes while typing: hex digits, one leading `#` (a leading `0x`
+    /// counts as `#`), at most 6 digits, or 8 with alpha.
+    pub fn filter_typing(text: &str, alpha: bool) -> String {
+        let mut out = String::new();
+        let mut digits = 0;
+        let rest = match Self::strip_prefix(text) {
+            Some(rest) if !text.starts_with('#') => {
+                out.push('#');
+                rest
+            }
+            _ => text,
+        };
+        for c in rest.chars() {
+            if c == '#' && out.is_empty() {
+                out.push(c);
+            } else if c.is_ascii_hexdigit() && digits < Self::max_digits(alpha) {
+                out.push(c);
+                digits += 1;
+            }
         }
+        out
     }
 
     /// `#RRGGBB` or `#RRGGBBAA`, upper case.

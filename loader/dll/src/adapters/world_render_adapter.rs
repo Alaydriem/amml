@@ -59,6 +59,7 @@ pub struct WorldRenderAdapter {
 impl WorldRenderAdapter {
     pub const WORLD_CANVAS: &'static str = "render.world_canvas";
     pub const BLOCK_MESHER: &'static str = "render.block_mesher";
+    pub const MESHER_CELL_STATES: &'static str = "render.mesher_cell_states";
     /// The most quads one mesh holds: two windings of 4 vertices each stay under the 16-bit index limit.
     pub const MAX_QUADS: u32 = 8191;
     // `camera_position` came with version 1, `build` and `draw` with version 2, `clip_matrix` and the draw of a block
@@ -96,6 +97,7 @@ impl WorldRenderAdapter {
             None
         };
         let mesher = Self::mesher_for(state, &mut rows, calls.is_some());
+        Self::states_for(&mut rows, mesher.as_ref());
         Self::water_for(&mut rows, mesher.as_ref());
         let hooked = rows.iter().any(|row| row.shape.is_some()) && RenderLevelDetours::install(state);
         let adapter = Self {
@@ -158,7 +160,10 @@ impl WorldRenderAdapter {
         match row.kind {
             NeedKind::Event => row.id == WorldRendered::ID,
             NeedKind::Area => {
-                row.id == Self::WORLD_CANVAS || row.id == Self::BLOCK_MESHER || row.id == Self::WATER_TINT
+                row.id == Self::WORLD_CANVAS
+                    || row.id == Self::BLOCK_MESHER
+                    || row.id == Self::MESHER_CELL_STATES
+                    || row.id == Self::WATER_TINT
             }
         }
     }
@@ -186,6 +191,18 @@ impl WorldRenderAdapter {
                 row.missing = vec![entry];
                 None
             }
+        }
+    }
+
+    // The cell states row keeps its shape only with the block mesher; else it loses it and names the mesher.
+    fn states_for(rows: &mut [Availability], mesher: Option<&BlockMesher>) {
+        let Some(row) = rows.iter_mut().find(|row| row.kind == NeedKind::Area && row.id == Self::MESHER_CELL_STATES)
+        else {
+            return;
+        };
+        if row.shape.is_some() && mesher.is_none() {
+            row.shape = None;
+            row.missing = vec![Self::BLOCK_MESHER];
         }
     }
 
@@ -447,6 +464,23 @@ impl WorldRenderAdapter {
         palette: &[AmmlBlockHandle],
         options: &AmmlMesherOptions,
     ) -> Result<(AmmlMeshBuilt, Vec<u32>), AmmlStatus> {
+        self.mesher_build_states(owner, frame, dims, origin, cells, palette, options, None)
+    }
+
+    /// As `mesher_build`, and also writes the state byte of each cell `states` covers, from the first cell (zeros without
+    /// `skip_matching_world`). See `RenderMesherBuildStatesFn`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn mesher_build_states(
+        &self,
+        owner: usize,
+        frame: u64,
+        dims: [u32; 3],
+        origin: [i32; 3],
+        cells: &[u16],
+        palette: &[AmmlBlockHandle],
+        options: &AmmlMesherOptions,
+        states: Option<&mut [u8]>,
+    ) -> Result<(AmmlMeshBuilt, Vec<u32>), AmmlStatus> {
         self.check_mesher(frame, dims, cells.len())?;
         if cells.iter().any(|cell| *cell != CacheWindow::EMPTY && usize::from(*cell) >= palette.len()) {
             return Err(AmmlStatus::INVALID_ARGUMENT);
@@ -476,6 +510,7 @@ impl WorldRenderAdapter {
                 &blocks,
                 self.look(options),
                 world_block,
+                states.filter(|states| !states.is_empty()),
                 &heap,
             )
         }?;

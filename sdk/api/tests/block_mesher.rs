@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use amml_abi::{AmmlStatus, WorldRendered};
 use amml_api::testing::{FakeCanvas, FakeGame};
 use amml_api::{
-    ApiError, Area, BlockGrid, BlockHandle, BlockMesher, BlockPos, HookOrder, MeshBuilt, MesherOptions,
+    ApiError, Area, BlockGrid, BlockHandle, BlockMesher, BlockPos, CellState, HookOrder, MeshBuilt, MesherOptions,
     WorldRenderedExt,
 };
 
@@ -249,4 +249,108 @@ fn a_dropped_group_gives_its_slot_back() {
     assert_eq!(fake.open_groups(), 0);
     let discards = canvas.calls.borrow().iter().filter(|line| *line == "mesher group discard").count();
     assert_eq!(discards, 65);
+}
+
+// The states each build of the listener gave, one entry per dispatch, and the capacity of the buffer after each build.
+type Stated = Arc<Mutex<Vec<(Result<MeshBuilt, ApiError>, Vec<CellState>, usize)>>>;
+
+// Listens for `WorldRendered` and builds the grid with `build_with_states` into one buffer kept across dispatches.
+fn listening_states(fake: &FakeGame, cells: Vec<u16>, dims: [u32; 3], palette: Vec<BlockHandle>) -> Stated {
+    let results: Stated = Arc::new(Mutex::new(Vec::new()));
+    let record = results.clone();
+    let mut states = Vec::new();
+    let listener = fake
+        .ctx()
+        .events()
+        .listen::<WorldRendered>(HookOrder::NORMAL, move |event, _| {
+            let Some(mesher) = event.mesher() else {
+                record.lock().unwrap().push((Err(ApiError::NotAvailable), Vec::new(), 0));
+                return;
+            };
+            let grid = BlockGrid { dims, origin: BlockPos { x: 4, y: 64, z: -2 }, cells: &cells, palette: &palette };
+            let options = MesherOptions { alpha: 0x80, skip_matching_world: true, water_tint: false };
+            let built = mesher.build_with_states(&grid, &options, &mut states);
+            record.lock().unwrap().push((built, states.clone(), states.capacity()));
+        })
+        .unwrap();
+    std::mem::forget(listener);
+    results
+}
+
+fn mesher_fake(fake: &FakeGame) {
+    fake.offer::<WorldRendered>();
+    fake.offer_area(Area::RENDER_WORLD_CANVAS.at(3));
+    fake.offer_area(Area::RENDER_BLOCK_MESHER);
+    fake.offer_area(Area::RENDER_MESHER_CELL_STATES);
+}
+
+#[test]
+fn build_with_states_fills_one_state_per_cell() {
+    let fake = FakeGame::new();
+    mesher_fake(&fake);
+    let mut cells = vec![BlockGrid::EMPTY; 27];
+    cells[13] = 0;
+    let results = listening_states(&fake, cells, [3, 3, 3], vec![BlockHandle::for_test(5)]);
+
+    fake.raise_world_rendered(&FakeCanvas::default());
+
+    let results = results.lock().unwrap();
+    let (built, states, _) = &results[0];
+    assert!(built.is_ok(), "{built:?}");
+    // The fake writes the byte of each cell's index; a byte the loader does not define is `None`.
+    assert_eq!(states.len(), 27);
+    assert_eq!(
+        &states[..6],
+        &[CellState::None, CellState::Match, CellState::Empty, CellState::Wrong, CellState::None, CellState::None]
+    );
+    assert!(states[4..].iter().all(|state| *state == CellState::None));
+}
+
+#[test]
+fn build_with_states_not_available_on_v6_table() {
+    let fake = FakeGame::with_v6_render();
+    mesher_fake(&fake);
+    let results = listening_states(&fake, vec![BlockGrid::EMPTY; 27], [3, 3, 3], vec![BlockHandle::for_test(5)]);
+
+    fake.raise_world_rendered(&FakeCanvas::default());
+
+    let results = results.lock().unwrap();
+    assert_eq!(results[0].0.as_ref().unwrap_err(), &ApiError::NotAvailable);
+}
+
+#[test]
+fn build_still_works_on_a_v6_table() {
+    let fake = FakeGame::with_v6_render();
+    mesher_fake(&fake);
+    let mut cells = vec![BlockGrid::EMPTY; 27];
+    cells[13] = 0;
+    let results = listening(&fake, (cells, [3, 3, 3]), vec![BlockHandle::for_test(5)]);
+
+    fake.raise_world_rendered(&FakeCanvas::default());
+
+    assert_eq!(results.lock().unwrap()[0].as_ref().unwrap().quads, 6);
+}
+
+#[test]
+fn build_with_states_reuses_buffer_capacity() {
+    let fake = FakeGame::new();
+    mesher_fake(&fake);
+    let mut cells = vec![BlockGrid::EMPTY; 27];
+    cells[13] = 0;
+    let results = listening_states(&fake, cells, [3, 3, 3], vec![BlockHandle::for_test(5)]);
+    let canvas = FakeCanvas::default();
+
+    fake.raise_world_rendered(&canvas);
+    fake.raise_world_rendered(&canvas);
+
+    let results = results.lock().unwrap();
+    assert!(results[0].2 >= 27);
+    assert_eq!(results[0].2, results[1].2);
+    assert_eq!(results[0].1, results[1].1);
+}
+
+#[test]
+fn cell_state_unknown_byte_is_none() {
+    assert_eq!(CellState::from_byte(9), CellState::None);
+    assert_eq!(CellState::from_byte(3), CellState::Wrong);
 }

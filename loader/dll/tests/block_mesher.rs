@@ -40,6 +40,8 @@ struct Plan {
     cells: Vec<u16>,
     palette: Vec<AmmlBlockHandle>,
     options: AmmlMesherOptions,
+    // Whether the build asks for the states of the cells (`mesher_build_states`) and not only the skipped list.
+    states: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -47,6 +49,8 @@ struct Built {
     status: AmmlStatus,
     out: AmmlMeshBuilt,
     skipped: Vec<u32>,
+    // The state byte of each cell; empty when the build did not ask.
+    states: Vec<u8>,
     // What a draw of the mesh id of an empty build in the same dispatch answered.
     draw: AmmlStatus,
 }
@@ -67,21 +71,39 @@ fn mesher_build(frame: u64, plan: &Plan) -> Built {
     };
     let mut out = AmmlMeshBuilt::default();
     let mut skipped = vec![u32::MAX; plan.cells.len()];
-    // SAFETY: the table is live; the module, the grid, its cells and palette, the options and the outputs live for the
-    // call.
-    let status = unsafe {
-        (table().mesher_build.unwrap())(
-            AmmlStr::from_str(MODULE),
-            frame,
-            &raw const grid,
-            &raw const plan.options,
-            &raw mut out,
-            skipped.as_mut_ptr(),
-            skipped.len() as u32,
-        )
+    let mut states = vec![0xEE_u8; if plan.states { plan.cells.len() } else { 0 }];
+    let status = if plan.states {
+        // SAFETY: the table is live; the module, the grid, its cells and palette, the options and the outputs live for
+        // the call.
+        unsafe {
+            (table().mesher_build_states.unwrap())(
+                AmmlStr::from_str(MODULE),
+                frame,
+                &raw const grid,
+                &raw const plan.options,
+                &raw mut out,
+                skipped.as_mut_ptr(),
+                skipped.len() as u32,
+                states.as_mut_ptr(),
+                states.len() as u32,
+            )
+        }
+    } else {
+        // SAFETY: as above.
+        unsafe {
+            (table().mesher_build.unwrap())(
+                AmmlStr::from_str(MODULE),
+                frame,
+                &raw const grid,
+                &raw const plan.options,
+                &raw mut out,
+                skipped.as_mut_ptr(),
+                skipped.len() as u32,
+            )
+        }
     };
     skipped.truncate(out.skipped_count as usize);
-    Built { status, out, skipped, draw: AmmlStatus::OK }
+    Built { status, out, skipped, states, draw: AmmlStatus::OK }
 }
 
 fn draw(frame: u64, mesh: amml_abi::AmmlMeshId) -> AmmlStatus {
@@ -183,7 +205,7 @@ fn plan(harness: &Harness, options: AmmlMesherOptions) -> Plan {
     cells[cell(DIMS, 1, 1, 1)] = 0;
     cells[cell(DIMS, 1, 1, 2)] = 2;
     cells[cell(DIMS, 1, 2, 1)] = 1;
-    Plan { dims: DIMS, origin: ORIGIN, cells, palette, options }
+    Plan { dims: DIMS, origin: ORIGIN, cells, palette, options, states: false }
 }
 
 fn options(alpha: u8, skip: bool) -> AmmlMesherOptions {
@@ -413,7 +435,14 @@ fn outside_the_dispatch_is_refused() {
 fn single(harness: &Harness, kind: ChunkKind, options: AmmlMesherOptions) -> Plan {
     let mut cells = vec![u16::MAX; 36];
     cells[cell(DIMS, 1, 1, 1)] = 0;
-    Plan { dims: DIMS, origin: ORIGIN, cells, palette: vec![handle(harness, ChunkGame::block(kind))], options }
+    Plan {
+        dims: DIMS,
+        origin: ORIGIN,
+        cells,
+        palette: vec![handle(harness, ChunkGame::block(kind))],
+        options,
+        states: false,
+    }
 }
 
 fn with_water_tint(alpha: u8) -> AmmlMesherOptions {
@@ -791,4 +820,109 @@ fn a_discarded_group_gives_its_slot_back_and_its_buffer_is_destroyed_once() {
     assert_eq!(dtors.iter().filter(|line| *line == "mesh data dtor vertices=12").count(), 1, "{dtors:?}");
     RenderGame::render();
     assert_eq!(data_lines("mesh data dtor").len(), 66);
+}
+
+const STATE_NONE: u8 = 0;
+const STATE_MATCH: u8 = 1;
+const STATE_EMPTY: u8 = 2;
+const STATE_WRONG: u8 = 3;
+
+// A plan of `single` with the states asked for.
+fn single_states(harness: &Harness, kind: ChunkKind, skip: bool) -> Plan {
+    let mut plan = single(harness, kind, options(0xFF, skip));
+    plan.states = true;
+    plan
+}
+
+#[test]
+fn states_mark_matching_cell_as_match() {
+    let harness = start();
+    join(&harness);
+    // The cell (1, 1, 1) is the world position (3, 11, 4).
+    ChunkGame::set_block(3, 4, 11, ChunkKind::Stone);
+
+    render_with(single_states(&harness, ChunkKind::Stone, true));
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    assert_eq!(built[0].states[cell(DIMS, 1, 1, 1)], STATE_MATCH);
+    assert_eq!(built[0].skipped, vec![cell(DIMS, 1, 1, 1) as u32]);
+}
+
+#[test]
+fn states_mark_air_world_cell_as_empty() {
+    let harness = start();
+    join(&harness);
+
+    render_with(single_states(&harness, ChunkKind::Stone, true));
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    assert_eq!(built[0].states[cell(DIMS, 1, 1, 1)], STATE_EMPTY);
+    assert!(built[0].skipped.is_empty());
+}
+
+#[test]
+fn states_mark_other_world_block_as_wrong() {
+    let harness = start();
+    join(&harness);
+    ChunkGame::set_block(3, 4, 11, ChunkKind::Dirt);
+
+    render_with(single_states(&harness, ChunkKind::Stone, true));
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    assert_eq!(built[0].states[cell(DIMS, 1, 1, 1)], STATE_WRONG);
+    assert!(built[0].skipped.is_empty());
+}
+
+#[test]
+fn states_mark_stair_of_other_facing_as_wrong() {
+    let harness = start();
+    join(&harness);
+    ChunkGame::set_block(3, 4, 11, ChunkKind::StairWest);
+
+    render_with(single_states(&harness, ChunkKind::StairEast, true));
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    assert_eq!(built[0].states[cell(DIMS, 1, 1, 1)], STATE_WRONG);
+    assert!(built[0].skipped.is_empty());
+}
+
+#[test]
+fn states_leave_padding_and_empty_grid_cells_zero() {
+    let harness = start();
+    join(&harness);
+    // The world has a block above the stone cell, where the grid has a border cell of dirt.
+    ChunkGame::set_block(3, 4, 12, ChunkKind::Slab);
+    let mut plan = plan(&harness, options(0xFF, true));
+    plan.states = true;
+
+    render_with(plan);
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    let states = &built[0].states;
+    assert_eq!(states.len(), 36);
+    // Only the two inner cells carry a state; the border cell with dirt and every empty cell stay 0.
+    for (index, state) in states.iter().enumerate() {
+        let inner = index == cell(DIMS, 1, 1, 1) || index == cell(DIMS, 1, 1, 2);
+        assert_eq!(*state != STATE_NONE, inner, "cell {index}: {states:?}");
+    }
+}
+
+#[test]
+fn states_all_zero_without_skip_matching() {
+    let harness = start();
+    join(&harness);
+    ChunkGame::set_block(3, 4, 11, ChunkKind::Dirt);
+    let mut plan = plan(&harness, options(0xFF, false));
+    plan.states = true;
+
+    render_with(plan);
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    assert_eq!(built[0].states, vec![STATE_NONE; 36]);
 }

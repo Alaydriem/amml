@@ -40,6 +40,8 @@ type Made = (usize, u64, usize, usize);
 // What a grid left in the frame's open list: the list and its vertex count (`None` when nothing was drawn), the grid
 // indices of the skipped cells and the number of cells drawn.
 type Drawn = (Option<(*mut TessellatorLayout, usize)>, Vec<u32>, usize);
+// What a draw compares with: the world block at a position (`None` when it compares nothing), and the state buffer.
+type Compare<'a> = (Option<&'a dyn Fn([i32; 3]) -> usize>, Option<&'a mut [u8]>);
 
 /// The tessellator of the block mesher: one game `BlockTessellator` per world, made on the game heap with the game's
 /// constructor at the first build of a world and destroyed at the world leave, on the `renderLevel` thread (the game thread
@@ -86,6 +88,12 @@ pub struct BlockMesher {
 }
 
 impl BlockMesher {
+    /// The state of a cell whose world block is the same game block.
+    pub const STATE_MATCH: u8 = 1;
+    /// The state of a cell whose world block is air.
+    pub const STATE_EMPTY: u8 = 2;
+    /// The state of a cell whose world block is another block.
+    pub const STATE_WRONG: u8 = 3;
     /// The light value of every window cell: sky and block light 0Fh, at or below FEFFh, so `getLightColor` takes it as
     /// computed on both gate builds (`cmp eax,0FEFFh; jbe`).
     const FULL_LIGHT: u16 = 0x0F0F;
@@ -150,8 +158,11 @@ impl BlockMesher {
     /// Builds the grid `cells` of `dims` at the block position `origin` (palette `blocks`, live game blocks of this world)
     /// into the frame's tessellator of `screen` and ends it into a mesh; gives the mesh handle (`None` when nothing was
     /// drawn), its quads and the grid indices of the cells left out because `world_block` gave the same block. `look` is
-    /// the alpha of every vertex and whether water takes the biome colour. `FAILED` when the game heap or the game gave
-    /// no object.
+    /// the alpha of every vertex and whether water takes the biome colour. With `states`, the buffer is zeroed and then
+    /// holds, at the grid index of each cell it covers, `Self::STATE_MATCH` for a cell left out, `Self::STATE_EMPTY` for
+    /// a cell whose world block is air and `Self::STATE_WRONG` for any other world block; it stays zero for the border
+    /// cells, the empty cells, the air cells and without `world_block`. `FAILED` when the game heap or the game gave no
+    /// object.
     ///
     /// # Safety
     /// Called inside the `renderLevel` call whose screen context is `screen`, on the game thread; `source` is the live
@@ -168,13 +179,15 @@ impl BlockMesher {
         blocks: &[usize],
         look: (u8, bool),
         world_block: Option<&dyn Fn([i32; 3]) -> usize>,
+        states: Option<&mut [u8]>,
         heap: &MsvcHeap,
     ) -> Result<(Option<usize>, u32, Vec<u32>), AmmlStatus> {
         let started = Instant::now();
         let origin = grid.1;
         // SAFETY: the caller's contract; the grid stays where it is.
-        let (list, skipped, cells) =
-            unsafe { self.draw(builder, screen, source, epoch, grid, origin, blocks, look, world_block, heap) }?;
+        let (list, skipped, cells) = unsafe {
+            self.draw(builder, screen, source, epoch, grid, origin, blocks, look, (world_block, states), heap)
+        }?;
         let Some((list, vertices)) = list else { return Ok((None, 0, skipped)) };
         // SAFETY: the list is open and holds the vertices of the build.
         let handle = unsafe { builder.close(list) }?;
@@ -231,8 +244,9 @@ impl BlockMesher {
         let origin = grid.1;
         let anchor = std::array::from_fn(|axis| origin[axis].wrapping_sub(offset[axis]));
         // SAFETY: the caller's contract; the cells move to `anchor` in the output.
-        let (list, _, _) =
-            unsafe { self.draw(builder, screen, source, epoch, grid, anchor, blocks, look, world_block, heap) }?;
+        let (list, _, _) = unsafe {
+            self.draw(builder, screen, source, epoch, grid, anchor, blocks, look, (world_block, None), heap)
+        }?;
         let Some((list, vertices)) = list else { return Ok(()) };
         // SAFETY: the group is open, so its buffer is live, on the game thread.
         let held = unsafe { MeshDataBuffer::layout(handle) }.positions.len();
@@ -360,9 +374,13 @@ impl BlockMesher {
         anchor: [i32; 3],
         blocks: &[usize],
         look: (u8, bool),
-        world_block: Option<&dyn Fn([i32; 3]) -> usize>,
+        compare: Compare<'_>,
         heap: &MsvcHeap,
     ) -> Result<Drawn, AmmlStatus> {
+        let (world_block, mut states) = compare;
+        if let Some(states) = states.as_deref_mut() {
+            states.fill(0);
+        }
         let (dims, origin, cells) = grid;
         let window = CacheWindow::place(dims, cells).ok_or(AmmlStatus::INVALID_ARGUMENT)?;
         // SAFETY: the caller's contract: the game thread, a live block source of this world.
@@ -378,9 +396,22 @@ impl BlockMesher {
                 continue;
             };
             let pos = [origin[0] + x as i32, origin[1] + y as i32, origin[2] + z as i32];
-            if world_block.is_some_and(|world| world(pos) == block) {
-                skipped.push(index as u32);
-                continue;
+            if let Some(world) = world_block {
+                let found = world(pos);
+                let state = if found == block {
+                    Self::STATE_MATCH
+                } else if found == air {
+                    Self::STATE_EMPTY
+                } else {
+                    Self::STATE_WRONG
+                };
+                if let Some(slot) = states.as_deref_mut().and_then(|states| states.get_mut(index)) {
+                    *slot = state;
+                }
+                if found == block {
+                    skipped.push(index as u32);
+                    continue;
+                }
             }
             // SAFETY: a live block of this world, on the game thread.
             let (passes, two_sided) = unsafe { self.describe(block) };

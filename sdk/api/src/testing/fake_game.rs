@@ -176,6 +176,15 @@ impl FakeGame {
         Self::with_tables(FakeTables::with_inventory(AmmlServices::SIZE_V9, amml_abi::AmmlInventoryTable::SIZE_V4))
     }
 
+    /// A fake whose render table is v6: no `mesher_build_states`, as a loader before `render.mesher_cell_states`. Its
+    /// `BlockMesher::build_with_states` gives `NotAvailable`.
+    ///
+    /// # Panics
+    /// When this thread already holds a live `FakeGame`.
+    pub fn with_v6_render() -> Self {
+        Self::with_tables(FakeTables::with_render(AmmlServices::SIZE_V13, amml_abi::AmmlRenderTable::SIZE_V6))
+    }
+
     fn with_services(size: u32) -> Self {
         Self::with_tables(FakeTables::new(size))
     }

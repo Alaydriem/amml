@@ -143,6 +143,25 @@ pub type RenderBlockEntityDrawFn = unsafe extern "C" fn(
 /// another mod. Area `render.block_mesher` (group calls), render table version 6.
 pub type RenderMesherGroupDiscardFn = unsafe extern "C" fn(module: AmmlStr, group: AmmlMeshGroup) -> AmmlStatus;
 
+/// As `mesher_build`, and also gives one state byte per cell of the grid in `states`, for what the cell is against the
+/// world block at its position. With `options.skip_matching_world` on, it writes `min(states_cap, cell_count)` bytes at
+/// the grid index of each cell: `0` for a border cell, an empty cell and a cell of the air block (nothing to compare), `1`
+/// when the world block is the same game block (the cell is also in `skipped`), `2` when the world block is air, `3` for
+/// any other world block (including the same block type in another state). With the option off it writes zeros. `states`
+/// may be null when `states_cap` is 0. The checks and the refusals are those of `mesher_build`. Area
+/// `render.mesher_cell_states` version 1, render table version 7.
+pub type RenderMesherBuildStatesFn = unsafe extern "C" fn(
+    module: AmmlStr,
+    frame: u64,
+    grid: *const AmmlBlockGrid,
+    options: *const AmmlMesherOptions,
+    out: *mut AmmlMeshBuilt,
+    skipped: *mut u32,
+    skipped_cap: u32,
+    states: *mut u8,
+    states_cap: u32,
+) -> AmmlStatus;
+
 /// The render functions of `AmmlServices` (areas `render.*`). The table only grows: a function added later is
 /// appended, `size` and `version` grow, and a reader calls a function only when `size` covers it.
 #[repr(C)]
@@ -163,6 +182,7 @@ pub struct AmmlRenderTable {
     pub block_entity_free: Option<RenderBlockEntityFreeFn>,
     pub block_entity_draw: Option<RenderBlockEntityDrawFn>,
     pub mesher_group_discard: Option<RenderMesherGroupDiscardFn>,
+    pub mesher_build_states: Option<RenderMesherBuildStatesFn>,
 }
 
 impl AmmlRenderTable {
@@ -178,6 +198,8 @@ impl AmmlRenderTable {
     pub const SIZE_V5: u32 = 104;
     /// `size` of a v6 render table: v5 plus `mesher_group_discard`.
     pub const SIZE_V6: u32 = 112;
+    /// `size` of a v7 render table: v6 plus `mesher_build_states`.
+    pub const SIZE_V7: u32 = 120;
 
     /// A copy of the table at `table`, read as far as its own `size` covers; a later field is `None`. A null table, or
     /// one shorter than v1, gives `None`.
@@ -205,4 +227,4 @@ impl AmmlRenderTable {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<AmmlRenderTable>() == AmmlRenderTable::SIZE_V6 as usize);
+const _: () = assert!(core::mem::size_of::<AmmlRenderTable>() == AmmlRenderTable::SIZE_V7 as usize);

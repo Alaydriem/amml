@@ -435,6 +435,7 @@ impl AreaTables {
                 block_entity_free: None,
                 block_entity_draw: None,
                 mesher_group_discard: None,
+                mesher_build_states: None,
             },
             camera: AmmlCameraTable {
                 size: AmmlCameraTable::SIZE_V1,
@@ -1035,6 +1036,42 @@ fn a_v5_render_table_reads_the_group_discard_as_none() {
     assert_eq!(AmmlRenderTable::SIZE_V6, AmmlRenderTable::SIZE_V5 + 8);
     assert!(v5.mesher_group_discard.is_none());
     assert!(v6.mesher_group_discard.is_some());
+}
+
+unsafe extern "C" fn mesher_build_states(
+    _: AmmlStr,
+    _: u64,
+    _: *const AmmlBlockGrid,
+    _: *const AmmlMesherOptions,
+    _: *mut AmmlMeshBuilt,
+    _: *mut u32,
+    _: u32,
+    _: *mut u8,
+    _: u32,
+) -> AmmlStatus {
+    AmmlStatus::OK
+}
+
+#[test]
+fn v6_table_reads_no_mesher_build_states() {
+    let mut areas = AreaTables::new();
+    areas.render.mesher_build_states = Some(mesher_build_states);
+    areas.render.size = AmmlRenderTable::SIZE_V6;
+
+    // SAFETY: the table is live and its `size` is covered; the bytes past v6 are ignored by the reader.
+    let v6 = unsafe { AmmlRenderTable::read(&raw const areas.render) }.unwrap();
+    areas.render.size = AmmlRenderTable::SIZE_V7;
+    // SAFETY: as above, now with the v7 field covered.
+    let v7 = unsafe { AmmlRenderTable::read(&raw const areas.render) }.unwrap();
+
+    assert!(v6.mesher_build_states.is_none());
+    assert!(v7.mesher_build_states.is_some());
+}
+
+#[test]
+fn v7_table_size_matches_struct() {
+    assert_eq!(AmmlRenderTable::SIZE_V7, AmmlRenderTable::SIZE_V6 + 8);
+    assert_eq!(AmmlRenderTable::SIZE_V7 as usize, core::mem::size_of::<AmmlRenderTable>());
 }
 
 fn world_of(table: &AmmlServices) -> Option<*const AmmlWorldTable> {

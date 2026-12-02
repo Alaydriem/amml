@@ -42,9 +42,11 @@ static NAMES: [&[u8]; KINDS] = [
     b"minecraft:dirt",
     b"minecraft:red_flower",
     b"minecraft:stone_slab",
+    b"minecraft:oak_stairs",
+    b"minecraft:oak_stairs",
 ];
 // The block kinds, and the slots of the stand-in block type vtable (the highest slot a stand-in uses is 81h).
-const KINDS: usize = 7;
+const KINDS: usize = 9;
 const TYPE_SLOTS: usize = 0x82;
 // The block kind placed at a column and y relative to the lowest block y.
 type Placed = HashMap<(u8, u8, i16), usize>;
@@ -65,6 +67,10 @@ pub enum ChunkKind {
     Flower = 5,
     /// A solid block that does not give full support on its top face.
     Slab = 6,
+    /// A stair facing east; `StairWest` is the block of the same name in another state.
+    StairEast = 7,
+    /// A stair facing west.
+    StairWest = 8,
 }
 
 /// A stand-in `LevelChunk` for the chunk adapter: a byte buffer laid out as the layout selected by the

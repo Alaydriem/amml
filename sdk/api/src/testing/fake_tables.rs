@@ -71,9 +71,18 @@ impl FakeTables {
         Self::with_inventory(services_size, AmmlInventoryTable::SIZE_V7)
     }
 
+    /// `new` with a render table of `render_size`: `SIZE_V6` has no `mesher_build_states`, as a loader before it.
+    pub(crate) fn with_render(services_size: u32, render_size: u32) -> Self {
+        Self::with_sizes(services_size, AmmlInventoryTable::SIZE_V7, render_size)
+    }
+
     /// `new` with an inventory table of `inventory_size`: `SIZE_V4` has no `request_moves`, `SIZE_V5` no
     /// `item_change_stamp` and `SIZE_V6` no `request_pick`, as a loader before them.
     pub(crate) fn with_inventory(services_size: u32, inventory_size: u32) -> Self {
+        Self::with_sizes(services_size, inventory_size, AmmlRenderTable::SIZE_V7)
+    }
+
+    fn with_sizes(services_size: u32, inventory_size: u32, render_size: u32) -> Self {
         let events = Box::new(AmmlEventsTable {
             size: std::mem::size_of::<AmmlEventsTable>() as u32,
             version: Self::TABLE_VERSION,
@@ -293,8 +302,8 @@ impl FakeTables {
             biome_at: Some(Self::world_biome_at),
         });
         let render = Box::new(AmmlRenderTable {
-            size: AmmlRenderTable::SIZE_V6,
-            version: 6,
+            size: render_size,
+            version: if render_size >= AmmlRenderTable::SIZE_V7 { 7 } else { 6 },
             canvas_camera_position: Self::render_canvas_camera_position,
             mesh_free: Self::render_mesh_free,
             mesh_build: Some(Self::render_mesh_build),
@@ -308,6 +317,7 @@ impl FakeTables {
             block_entity_free: Some(Self::render_block_entity_free),
             block_entity_draw: Some(Self::render_block_entity_draw),
             mesher_group_discard: Some(Self::render_mesher_group_discard),
+            mesher_build_states: (render_size >= AmmlRenderTable::SIZE_V7).then_some(Self::render_mesher_build_states),
         });
         let camera = Box::new(AmmlCameraTable {
             size: AmmlCameraTable::SIZE_V4,
@@ -2102,6 +2112,33 @@ impl FakeTables {
             }
             Err(status) => status,
         }
+    }
+
+    // As `render_mesher_build`, and writes the byte of the cell's index (as a byte) to each of the first `states_cap`
+    // cells of `states`, so a test sees each cell of a grid get its own state byte.
+    unsafe extern "C" fn render_mesher_build_states(
+        module: AmmlStr,
+        frame: u64,
+        grid: *const AmmlBlockGrid,
+        options: *const AmmlMesherOptions,
+        out: *mut AmmlMeshBuilt,
+        skipped: *mut u32,
+        skipped_cap: u32,
+        states: *mut u8,
+        states_cap: u32,
+    ) -> AmmlStatus {
+        if states.is_null() && states_cap > 0 {
+            return AmmlStatus::INVALID_ARGUMENT;
+        }
+        // SAFETY: the caller promises what `RenderMesherBuildFn` states about each pointer.
+        let status = unsafe { Self::render_mesher_build(module, frame, grid, options, out, skipped, skipped_cap) };
+        if status == AmmlStatus::OK {
+            for index in 0..states_cap as usize {
+                // SAFETY: the caller promises `states_cap` writable bytes at `states`.
+                unsafe { states.add(index).write(index as u8) };
+            }
+        }
+        status
     }
 
     // Opens a group of the fake mod in the running dispatch of `frame`, with the loader's checks (area

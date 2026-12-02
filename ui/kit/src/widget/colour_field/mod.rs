@@ -71,7 +71,8 @@ impl<'a> ColourField<'a> {
             pos2(rect.left() + Self::PADDING_LEFT, rect.top()),
             pos2(self.swatch_rect(rect).left(), rect.bottom()),
         );
-        match InlineEdit::show(
+        let alpha = self.value.alpha;
+        match InlineEdit::show_filtered(
             ui,
             self.id,
             text_rect,
@@ -79,8 +80,9 @@ impl<'a> ColourField<'a> {
             <color::Text as ColorToken>::VALUE,
             Align2::LEFT_CENTER,
             self.value.hex(),
+            Some(&|text| ColourValue::filter_typing(text, alpha)),
         ) {
-            InlineOutcome::Commit(typed) => match ColourValue::parse(&typed) {
+            InlineOutcome::Commit(typed) => match ColourValue::parse(&typed, alpha) {
                 Some(value) => {
                     if value != *self.value {
                         *self.value = value;
@@ -95,6 +97,10 @@ impl<'a> ColourField<'a> {
             InlineOutcome::Idle => self.paint_hex(&painter, rect, None),
             InlineOutcome::Editing | InlineOutcome::Cancel => {}
         }
+        // read after the edit, so the frame that stops typing shows the stored value
+        let shown =
+            InlineEdit::typed(ui, self.id).and_then(|typed| ColourValue::parse(&typed, alpha)).unwrap_or(*self.value);
+        self.paint_swatch(&painter, self.swatch_rect(rect), shown);
         let response = if enabled && !editing { response.on_hover_cursor(CursorIcon::Text) } else { response };
         match &self.disabled {
             None => response,
@@ -106,6 +112,7 @@ impl<'a> ColourField<'a> {
     pub fn paint(&self, painter: &Painter, rect: Rect, state: InteractionState, look: &FieldLook) {
         let painter = state.painter(painter);
         self.paint_frame(&painter, rect, state, look);
+        self.paint_swatch(&painter, self.swatch_rect(rect), *self.value);
         self.paint_hex(&painter, rect, look.selection.clone());
     }
 
@@ -122,7 +129,6 @@ impl<'a> ColourField<'a> {
             (None, InteractionState::Rest | InteractionState::Disabled) => (Color32::TRANSPARENT, None),
         };
         FieldBox::paint(painter, rect, fill, border, state == InteractionState::Focused);
-        self.paint_swatch(painter, self.swatch_rect(rect));
         if let Some(reason) = &look.invalid {
             FieldBox::paint_reason(
                 painter,
@@ -143,12 +149,12 @@ impl<'a> ColourField<'a> {
     }
 
     // with alpha: checker under the colour on the left half, the solid colour on the right half
-    fn paint_swatch(&self, painter: &Painter, swatch: Rect) {
-        let colour = self.value.color32();
+    fn paint_swatch(&self, painter: &Painter, swatch: Rect, value: ColourValue) {
+        let colour = value.color32();
         // from the stored bytes: Color32 is premultiplied, so its r/g/b are darkened by the alpha
-        let [r, g, b, _] = self.value.rgba;
+        let [r, g, b, _] = value.rgba;
         let solid = Color32::from_rgb(r, g, b);
-        if self.value.alpha {
+        if value.alpha {
             let half = Rect::from_min_size(swatch.min, vec2(swatch.width() / 2.0, swatch.height()));
             self.paint_checker(painter, half);
             painter.rect_filled(half, 0, colour);

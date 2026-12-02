@@ -38,6 +38,26 @@ impl InlineEdit {
         align: Align2,
         current: String,
     ) -> InlineOutcome {
+        Self::show_filtered(ui, id, rect, style, color, align, current, None)
+    }
+
+    /// The text being typed, while typing.
+    pub fn typed(ui: &Ui, id: Id) -> Option<String> {
+        ui.data(|data| data.get_temp::<String>(Self::buffer_id(id)))
+    }
+
+    /// As `show`, with `filter`, when given, applied to the text after each edit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show_filtered(
+        ui: &mut Ui,
+        id: Id,
+        rect: Rect,
+        style: TextStyle,
+        color: Color32,
+        align: Align2,
+        current: String,
+        filter: Option<&dyn Fn(&str) -> String>,
+    ) -> InlineOutcome {
         let Some(mut buffer) = ui.data(|data| data.get_temp::<String>(Self::buffer_id(id))) else {
             return InlineOutcome::Idle;
         };
@@ -60,6 +80,9 @@ impl InlineEdit {
         // a child ui, not `put`: `put` moves the parent cursor, which shifts the widgets after the field
         let layout = Layout::centered_and_justified(Direction::TopDown);
         let response = ui.new_child(UiBuilder::new().max_rect(rect).layout(layout)).add(edit);
+        if let Some(filter) = filter.filter(|_| response.changed()) {
+            buffer = filter(&buffer);
+        }
         // Escape, or leaving the field without typing, keeps the value
         if escape || (response.lost_focus() && buffer.trim().is_empty()) {
             Self::stop(ui, id);

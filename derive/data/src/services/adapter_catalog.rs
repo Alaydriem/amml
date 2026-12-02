@@ -264,6 +264,8 @@ static RENDER_WORLD_CANVAS: [AdapterShape; 1] = [AdapterShape {
 // keep a game `MeshData` buffer (`MeshData.clear` builds it, `moveAssign` hands it to the frame tessellator at the
 // finish, `dtor` frees it, also for a group the mod discards, on the `renderLevel` thread); the biome tint takes the tessellation policy of the block type's tint method
 // (`getTessellationPolicy`, the virtual `get`).
+// `render.mesher_cell_states` shares this shape: the states come from the comparison with the world block the mesher
+// already makes.
 static RENDER_BLOCK_MESHER: [AdapterShape; 1] = AdapterShape::single(
     "default",
     &[
@@ -1409,7 +1411,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 155] = [
+static NEEDS: [AdapterNeed; 156] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1483,6 +1485,7 @@ static NEEDS: [AdapterNeed; 155] = [
     AdapterNeed::event("render.world_rendered", &RENDER_WORLD_RENDERED),
     AdapterNeed::area_at("render.world_canvas", 3, &RENDER_WORLD_CANVAS),
     AdapterNeed::area("render.block_mesher", &RENDER_BLOCK_MESHER),
+    AdapterNeed::area("render.mesher_cell_states", &RENDER_BLOCK_MESHER),
     AdapterNeed::area("render.water_tint", &RENDER_WATER_TINT),
     AdapterNeed::event("render.block_entity_pass", &RENDER_BLOCK_ENTITY_PASS),
     AdapterNeed::area("render.block_entities", &RENDER_BLOCK_ENTITIES),

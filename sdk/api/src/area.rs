@@ -124,6 +124,10 @@ impl Area {
     /// `MesherOptions::water_tint`: water cells of a block mesh take the biome colour of their chunk. Offered only with
     /// `RENDER_BLOCK_MESHER`; without it water stays the texture's grey.
     pub const RENDER_WATER_TINT: Self = Self::v1("render.water_tint");
+    /// `BlockMesher::build_with_states`: one `CellState` per cell of a build, from the comparison with the world block
+    /// that `MesherOptions::skip_matching_world` makes. Offered with `RENDER_BLOCK_MESHER`, by a loader with render table
+    /// version 7.
+    pub const RENDER_MESHER_CELL_STATES: Self = Self::v1("render.mesher_cell_states");
     /// `Ctx::block_entities` and `BlockEntityPassExt::draw_block_entity`: block entity ghosts, the game's own block
     /// actors drawn in the `BlockEntityPass`.
     pub const RENDER_BLOCK_ENTITIES: Self = Self::v1("render.block_entities");
