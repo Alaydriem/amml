@@ -1164,7 +1164,12 @@ static UI_DRAW: [AdapterShape; 1] = [AdapterShape {
         "ClientInstance.getMinecraftGame",
         "Item.getAnimationFrameFor",
     ],
-    optional: &["MinecraftUIRenderContext.mQueuedImages"],
+    // The flush after an item draw of a component tessellated block, as the flying-item draw does it.
+    optional: &[
+        "MinecraftUIRenderContext.mQueuedImages",
+        "ItemRenderer.isComponentTessellatedItem",
+        "FlyingItemRenderer.flushTessellator",
+    ],
 }];
 // The texture requests: the render context asks the game for a texture by its resource location; an upload goes
 // through the texture group of the client (the image buffer is filled in the loader, the group takes it).

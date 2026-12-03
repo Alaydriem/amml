@@ -502,7 +502,11 @@ impl FakeContext {
 }
 
 fn start_drawing() -> Harness {
-    let harness = Harness::start_with_entries(&draw_entries());
+    start_drawing_with(&draw_entries())
+}
+
+fn start_drawing_with(entries: &[(&'static str, Resolved)]) -> Harness {
+    let harness = Harness::start_with_entries(entries);
     SessionAdapter::install(harness.state);
     InventoryAdapter::install(harness.state);
     let calls = DrawCalls {
@@ -571,6 +575,57 @@ fn item_draws_share_one_render_context_for_a_dispatch_and_pass_the_game_argument
     let _next = UiScope::enter_with_context(UiScopeKind::ScreenRender { view: 8 }, context.address());
     assert_eq!(draw_item(ui, 8, first.draw, AmmlItemDrawFlags::NONE), AmmlStatus::OK);
     assert_eq!(CONTEXTS_BUILT.load(Ordering::SeqCst), 2);
+}
+
+// The stand-in component tessellation test: it writes the flag byte 5 for every stack.
+extern "C" fn fake_component_test(out: *mut u8, stack: usize) -> *mut u8 {
+    RENDERS.lock().unwrap().push(format!("test {}", stack != 0));
+    // SAFETY: the loader gives a writable flag byte.
+    unsafe { out.write(5) };
+    out
+}
+
+// The stand-in flush of the tessellator: it records the UI render context, whether the render context is live and the
+// flag byte it was given.
+extern "C" fn fake_flush(ui: usize, context: usize, flag: *const u8) {
+    // SAFETY: the loader gives a readable flag byte.
+    let flag = unsafe { flag.read() };
+    let ui = if ui == FLUSH_UI.load(Ordering::SeqCst) { "ui" } else { "other" };
+    RENDERS.lock().unwrap().push(format!("flush {ui} {} {flag}", context != 0));
+}
+
+// The `MinecraftUIRenderContext` the flush must be given.
+static FLUSH_UI: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn a_draw_with_the_flush_entries_tests_the_stack_draws_it_then_flushes_the_tessellator_with_the_flag() {
+    let _items = Items::new();
+    let function = |address: usize| Resolved {
+        kind: EntryKind::Function,
+        value: address as u64 - Harness::BASE,
+        recipes_agreeing: 2,
+    };
+    let mut entries = draw_entries();
+    entries.extend([
+        ("ItemRenderer.isComponentTessellatedItem", function(fake_component_test as *const () as usize)),
+        ("FlyingItemRenderer.flushTessellator", function(fake_flush as *const () as usize)),
+    ]);
+    let harness = start_drawing_with(&entries);
+    let (inventory, ui) = (table(&harness), ui_table(&harness));
+    let tag = box_of(vec![item_entry(0)]);
+    let shulker = FakeStack::new("minecraft:shulker_box", tag.ptr().addr());
+    let context = FakeContext::new();
+    FLUSH_UI.store(context.address(), Ordering::SeqCst);
+    let _scope = UiScope::enter_with_context(UiScopeKind::ScreenRender { view: 7 }, context.address());
+    let (_, contents, _) = open(inventory, lend(&shulker));
+    let (_, entry) = read(inventory, contents, 0);
+
+    assert_eq!(draw_item(ui, 7, entry.draw, AmmlItemDrawFlags::NONE), AmmlStatus::OK);
+
+    assert_eq!(
+        RENDERS.lock().unwrap().clone(),
+        vec!["test true".to_string(), "0xaaaa true 0 4 5 0 0.5 1 1 3".to_string(), "flush ui true 5".to_string()]
+    );
 }
 
 #[test]
