@@ -20,3 +20,25 @@ entry "ItemRenderer.renderGuiItemNew" {
   check "function_start" {}
 
 }
+
+entry "ItemRenderer.isComponentTessellatedItem" {
+  kind     = "function"
+  notes    = "byte* (byte* out, ItemStack const* stack): the game's test of whether a stack holds a block that tessellates through its components (Block+0A1h == 1, not in the data-driven legacy set, not minecraft:flower_pot or minecraft:snow_layer). For such a block it writes the render layer flags (from a 19-byte table indexed by Block::getRenderLayer - 3) in out; for any other stack it writes 0. Returns out. rcx out, rdx the stack. The name is the loader's; the symbol is stripped. Its only caller is the flying-item draw (the helper that calls ItemRenderer.renderGuiItemNew twice), which gives the flag byte to FlyingItemRenderer.flushTessellator after each draw. Recipe 0 is the prologue (`push rsi; push rdi; sub rsp,..; mov rdi,rdx; mov rsi,rcx; mov rax,[rdx+..]; test rax,rax; je; mov rcx,[rax]`). Recipe 1 is the call site in the flying-item draw: `lea rcx,[rbp+..]; mov rdx,rdi; call; mov rax,[r14]; mov rax,[rax+..]; mov rcx,r14; call [guard]`, read as the call target. Every displacement, immediate and branch byte is a wildcard. Check function_start. Value 5757B30h on 6afa31ec-6f4b2f38c1f772e3 (1.26.65.01)."
+
+  recipe {
+    step "pattern" { bytes = "56 57 48 83 EC ?? 48 89 D7 48 89 CE 48 8B 42 ?? 48 85 C0 74 ?? 48 8B 08" }
+  }
+
+  recipe {
+    step "pattern" {
+      bytes  = "48 8D 8D ?? ?? ?? ?? 48 89 FA E8 ?? ?? ?? ?? 49 8B 06 48 8B 80 ?? ?? ?? ?? 4C 89 F1 FF 15"
+      offset = 10
+    }
+    step "operand" {
+      index = 0
+      kind  = "branch_target"
+    }
+  }
+
+  check "function_start" {}
+}
