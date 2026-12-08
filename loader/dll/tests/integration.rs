@@ -67,6 +67,7 @@ mod render_table;
 mod request_adapter;
 mod router_adapter;
 mod screen_adapter;
+mod server_list_redirect;
 mod services_table;
 mod session_actions;
 mod session_adapter;

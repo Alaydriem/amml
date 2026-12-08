@@ -1351,3 +1351,12 @@ fn the_hit_result_row_needs_the_level_of_the_player_and_its_hit_result_slot() {
     let need = AdapterCatalog::needs().iter().find(|need| need.id == "player.hit_result").unwrap();
     assert_eq!((need.kind, need.version), (NeedKind::Area, 1));
 }
+
+#[test]
+fn the_server_list_row_needs_no_entries() {
+    assert!(entries_of("network.server_list").is_empty());
+    let row = availability_of(&[], "network.server_list");
+    assert_eq!(row.kind, NeedKind::Area);
+    assert_eq!(row.shape, Some("loader"));
+    assert_eq!(AdapterCatalog::served_version(NeedKind::Area, "network.server_list"), Some(1));
+}

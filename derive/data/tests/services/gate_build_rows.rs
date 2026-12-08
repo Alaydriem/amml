@@ -46,6 +46,7 @@ const AREAS: &[(&str, u32)] = &[
     ("network.skin_details", 1),
     ("network.chunk_cache", 1),
     ("network.protocol", 1),
+    ("network.server_list", 1),
     ("time.control", 1),
     ("camera.hide_actor", 1),
 ];

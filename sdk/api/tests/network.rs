@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use amml_abi::{PlayerListUpdate, PlayerSkinChanged};
+use amml_abi::{AmmlStatus, PlayerListUpdate, PlayerSkinChanged};
 use amml_api::testing::{FakeGame, FakePlayerEntry, FakePlayerList, FakeSkin};
 use amml_api::{
     ActorUniqueId, AmmlMod, AnimatedKind, ApiError, Area, Ctx, DisableCtx, HookOrder, PixelFormat, PlayerListAction,
@@ -370,4 +370,67 @@ fn protocol_version_reads_the_fake_value_and_needs_its_area() {
     fake.offer_area(Area::NETWORK_PROTOCOL);
     fake.set_protocol_version(2259);
     assert_eq!(network.protocol_version(), Some(2259));
+}
+
+struct ServerListMod;
+
+impl AmmlMod for ServerListMod {
+    const NAMESPACE: &'static str = "acme";
+    const NAME: &'static str = "servers";
+
+    fn enable(_ctx: &Ctx) -> Result<(), ApiError> {
+        Ok(())
+    }
+
+    fn disable(_ctx: &Ctx, _how: &DisableCtx) {}
+}
+
+#[test]
+fn set_server_list_source_needs_its_area() {
+    let fake = FakeGame::new();
+    fake.open_gate();
+    let network = fake.ctx().network();
+
+    assert_eq!(network.set_server_list_source("http://127.0.0.1:9000"), Err(ApiError::NotAvailable));
+    assert_eq!(fake.server_list_source(), None);
+
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    assert_eq!(network.set_server_list_source("http://127.0.0.1:9000"), Ok(()));
+    assert_eq!(fake.server_list_source(), Some("http://127.0.0.1:9000".to_string()));
+}
+
+#[test]
+fn set_server_list_source_works_before_the_gate() {
+    let fake = FakeGame::new();
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    let network = fake.ctx().network();
+
+    assert_eq!(network.set_server_list_source("http://localhost:8080"), Ok(()));
+    assert_eq!(fake.server_list_source(), Some("http://localhost:8080".to_string()));
+}
+
+#[test]
+fn set_server_list_source_refuses_a_bad_base_and_an_empty_base_withdraws() {
+    let fake = FakeGame::new();
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    let network = fake.ctx().network();
+
+    assert_eq!(
+        network.set_server_list_source("http://example.com"),
+        Err(ApiError::Loader(AmmlStatus::INVALID_ARGUMENT))
+    );
+    assert_eq!(network.set_server_list_source("https://example.com/base"), Ok(()));
+    assert_eq!(network.set_server_list_source(""), Ok(()));
+    assert_eq!(fake.server_list_source(), None);
+}
+
+#[test]
+fn the_server_list_source_ends_with_the_mod() {
+    let fake = FakeGame::new();
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    let network = fake.ctx().network();
+    assert_eq!(network.set_server_list_source("http://127.0.0.1:9000"), Ok(()));
+
+    fake.disable::<ServerListMod>();
+    assert_eq!(fake.server_list_source(), None);
 }

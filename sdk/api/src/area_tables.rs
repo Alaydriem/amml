@@ -113,6 +113,7 @@ impl AreaTables {
         } else if area.is_network() {
             match area.id {
                 "network.chunk_cache" => self.network.is_some_and(|table| table.set_client_chunk_cache.is_some()),
+                "network.server_list" => self.network.is_some_and(|table| table.set_server_list_source.is_some()),
                 "network.protocol" => self.network.is_some_and(|table| table.protocol_version.is_some()),
                 _ => self.network.is_some(),
             }

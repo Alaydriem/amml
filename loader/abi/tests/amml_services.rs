@@ -857,6 +857,7 @@ fn network_table() -> AmmlNetworkTable {
         skin_resource_patch: string,
         protocol_version: None,
         set_client_chunk_cache: None,
+        set_server_list_source: None,
     }
 }
 
@@ -1214,6 +1215,26 @@ fn a_v1_network_table_reads_with_no_v2_function() {
     let read = unsafe { AmmlNetworkTable::read(bytes.as_ptr().cast()) }.unwrap();
     assert!(read.protocol_version.is_none());
     assert!(read.set_client_chunk_cache.is_none());
+}
+
+#[test]
+fn a_v2_network_table_has_no_server_list_source() {
+    let areas = AreaTables::new();
+    let mut bytes = vec![0xFFu8; core::mem::size_of::<AmmlNetworkTable>()];
+    // SAFETY: `bytes` is as long as the table; the copy writes its first `SIZE_V2` bytes.
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            (&raw const areas.network).cast::<u8>(),
+            bytes.as_mut_ptr(),
+            AmmlNetworkTable::SIZE_V2 as usize,
+        );
+    }
+    bytes[..4].copy_from_slice(&AmmlNetworkTable::SIZE_V2.to_le_bytes());
+
+    // SAFETY: the buffer holds a whole table; bytes past the claimed size are never read.
+    let read = unsafe { AmmlNetworkTable::read(bytes.as_ptr().cast()) }.unwrap();
+    assert_eq!(AmmlNetworkTable::SIZE_V3, 120);
+    assert!(read.set_server_list_source.is_none());
 }
 
 #[test]

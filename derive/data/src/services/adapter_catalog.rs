@@ -1411,7 +1411,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 156] = [
+static NEEDS: [AdapterNeed; 157] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1559,6 +1559,7 @@ static NEEDS: [AdapterNeed; 156] = [
     AdapterNeed::area("network.skin_details", &NETWORK_SKIN_DETAILS),
     AdapterNeed::area("network.chunk_cache", &NETWORK_CHUNK_CACHE),
     AdapterNeed::area("network.protocol", &NETWORK_PROTOCOL),
+    AdapterNeed::area("network.server_list", &LOADER_ONLY),
     AdapterNeed::event("network.packet_wire", &NETWORK_PACKET_WIRE),
     AdapterNeed::event("network.connection_started", &NETWORK_PACKET_WIRE),
     AdapterNeed::area("time.control", &TIME_CONTROL),
