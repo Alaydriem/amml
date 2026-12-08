@@ -2,6 +2,8 @@
 
 use amml_abi::{AmmlImageView, AmmlNetworkTable, AmmlPlayerListEntry, AmmlStatus, AmmlStr};
 
+use amml_runtime::SourceRefusal;
+
 use crate::Area;
 use crate::testing::{FakeNetwork, FakeState};
 
@@ -12,8 +14,8 @@ pub(crate) struct FakeNetworkTable;
 impl FakeNetworkTable {
     pub(crate) fn table() -> AmmlNetworkTable {
         AmmlNetworkTable {
-            size: AmmlNetworkTable::SIZE_V2,
-            version: 2,
+            size: AmmlNetworkTable::SIZE_V3,
+            version: 3,
             player_list_entry: Self::player_list_entry,
             player_list_text: Self::player_list_text,
             player_skin: Self::player_skin,
@@ -27,6 +29,7 @@ impl FakeNetworkTable {
             skin_resource_patch: Self::skin_resource_patch,
             protocol_version: Some(Self::protocol_version),
             set_client_chunk_cache: Some(Self::set_client_chunk_cache),
+            set_server_list_source: Some(Self::set_server_list_source),
         }
     }
 
@@ -47,6 +50,25 @@ impl FakeNetworkTable {
         }
         state.network().set_chunk_cache_wish(enabled != 0);
         AmmlStatus::OK
+    }
+
+    // Any thread and no gate: only the offer of the area, then the rules of the source.
+    unsafe extern "C" fn set_server_list_source(_module: AmmlStr, base: AmmlStr) -> AmmlStatus {
+        let Some(state) = FakeState::current() else {
+            return AmmlStatus::FAILED;
+        };
+        if !state.area_offered(Area::NETWORK_SERVER_LIST.id, Area::NETWORK_SERVER_LIST.version) {
+            return AmmlStatus::NOT_AVAILABLE;
+        }
+        // SAFETY: the caller passes a string that lives for the call.
+        let Ok(base) = (unsafe { base.as_str() }) else {
+            return AmmlStatus::INVALID_ARGUMENT;
+        };
+        match state.network().set_server_list(base) {
+            Ok(()) => AmmlStatus::OK,
+            Err(SourceRefusal::HeldByOther) => AmmlStatus::REFUSED,
+            Err(SourceRefusal::BadBase) => AmmlStatus::INVALID_ARGUMENT,
+        }
     }
 
     unsafe extern "C" fn player_list_entry(index: u32, out: *mut AmmlPlayerListEntry) -> AmmlStatus {

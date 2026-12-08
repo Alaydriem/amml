@@ -2727,6 +2727,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-stub"
+version = "0.1.0"
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5313,6 +5317,10 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "server-list-probe"
+version = "0.1.0"
 
 [[package]]
 name = "servo_arc"

@@ -84,6 +84,13 @@ fn start_processor() -> Harness {
     harness
 }
 
+// `install` over the 1.26.70.3 key interceptor entries, after one frame.
+fn start_filter() -> Harness {
+    let (harness, _) = install(&InputGame::filter_entries());
+    SessionGame::frame();
+    harness
+}
+
 fn lease(harness: &Harness, blocks: AmmlInputBlocks, passthrough: Vec<u16>) -> ResourceId {
     let terms = LeaseTerms { mode: AmmlLeaseMode::SHARED, blocks, passthrough, preempt: false };
     harness.state.input().acquire(0, "@test/mod0", terms).unwrap()
@@ -553,4 +560,168 @@ fn a_focus_loss_then_the_70x_reset_loop_raises_one_up_and_every_up_reaches_the_g
     );
     assert_eq!(InputGame::calls().len(), 256);
     assert!(harness.state.input().keys().real_down_keys().is_empty());
+}
+
+#[test]
+fn the_key_filter_shape_is_picked_on_1_26_70_3() {
+    let (harness, rows) = install(&InputGame::filter_entries());
+
+    assert_eq!(shape_of(&rows, "input.key"), Some("key_filter"));
+    assert_eq!(shape_of(&rows, "input.key_inject"), Some("key_filter"));
+    assert!(harness.state.areas().is_available("input.key_inject", 1));
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "input feed bound");
+    assert!(log.contains("area adapter") && log.contains(r#""shape":"key_filter""#), "{log}");
+}
+
+#[test]
+fn a_real_key_through_the_filter_reaches_listeners_and_the_game() {
+    let _harness = start_filter();
+
+    assert_eq!(InputGame::filter(i32::from(W), 1), 0);
+    assert_eq!(InputGame::filter(i32::from(W), 1), 0);
+    assert_eq!(InputGame::filter(i32::from(W), 0), 0);
+
+    assert_eq!(
+        keys_seen(),
+        [
+            "key=0x57 down=1 repeat=0 cancelled=0 injected=0 thread=0",
+            "key=0x57 down=1 repeat=1 cancelled=0 injected=0 thread=0",
+            "key=0x57 down=0 repeat=0 cancelled=0 injected=0 thread=0",
+        ]
+    );
+    assert_eq!(InputGame::calls(), ["filter key=0x57 down=1", "filter key=0x57 down=1", "filter key=0x57 down=0"]);
+}
+
+#[test]
+fn a_key_the_game_interceptor_takes_raises_no_event() {
+    let _harness = start_filter();
+    InputGame::set_interceptor_takes(true);
+
+    assert_eq!(InputGame::filter(i32::from(W), 1), 1);
+
+    assert!(keys_seen().is_empty());
+    assert_eq!(InputGame::calls(), ["filter key=0x57 down=1"]);
+}
+
+#[test]
+fn a_cancelled_key_down_and_its_up_are_held_back_on_1_26_70_3() {
+    let _harness = start_filter();
+    CANCEL_DOWNS.store(true, Ordering::SeqCst);
+
+    assert_eq!(InputGame::filter(i32::from(W), 1), 1);
+    assert_eq!(InputGame::filter(i32::from(W), 0), 1);
+
+    assert_eq!(keys_seen().len(), 2);
+}
+
+#[test]
+fn a_blocking_lease_holds_back_keys_except_passthrough_on_1_26_70_3() {
+    let harness = start_filter();
+    lease(&harness, AmmlInputBlocks::FULL, vec![ESCAPE]);
+
+    assert_eq!(InputGame::filter(i32::from(W), 1), 1);
+    assert_eq!(InputGame::filter(i32::from(ESCAPE), 1), 0);
+}
+
+#[test]
+fn the_filter_reads_only_the_low_bit_of_down() {
+    let _harness = start_filter();
+
+    assert_eq!(InputGame::filter_raw(0x57, 0xABCD_EF01), 0);
+    assert_eq!(InputGame::filter_raw(0x57, 0xABCD_EF00), 0);
+
+    assert_eq!(
+        keys_seen(),
+        [
+            "key=0x57 down=1 repeat=0 cancelled=0 injected=0 thread=0",
+            "key=0x57 down=0 repeat=0 cancelled=0 injected=0 thread=0",
+        ]
+    );
+}
+
+#[test]
+fn the_filter_feed_injects_with_the_key_functions() {
+    let harness = start_filter();
+    let input = harness.state.input();
+    InputGame::filter(0x41, 1);
+    InputGame::filter(0x41, 0);
+    InputGame::clear();
+    let lease = lease(&harness, AmmlInputBlocks(0), Vec::new());
+
+    let hold = input.key_down(lease, W).unwrap();
+    SessionGame::frame();
+    assert_eq!(InputGame::calls(), ["pdown this=0x0 key=0x57"]);
+    input.release_hold(hold).unwrap();
+    SessionGame::frame();
+
+    assert_eq!(InputGame::calls(), ["pdown this=0x0 key=0x57", "pup this=0x0 key=0x57"]);
+}
+
+#[test]
+fn an_injected_key_above_ff_never_reaches_the_key_functions() {
+    let harness = start_filter();
+    InputGame::filter(0x41, 1);
+    InputGame::filter(0x41, 0);
+    InputGame::clear();
+    let lease = lease(&harness, AmmlInputBlocks(0), Vec::new());
+
+    assert_eq!(harness.state.input().key_down(lease, 0x100), Err(AmmlStatus::INVALID_ARGUMENT));
+    SessionGame::frame();
+
+    assert!(InputGame::calls().iter().all(|call| !call.starts_with("pdown")), "{:?}", InputGame::calls());
+}
+
+#[test]
+fn on_1_26_70_3_the_window_procedure_on_the_game_thread_makes_injection_ready() {
+    let harness = start_filter();
+    let input = harness.state.input();
+    let lease = lease(&harness, AmmlInputBlocks(0), Vec::new());
+    let window = attach_window(&harness);
+    assert_eq!(input.key_down(lease, W), Err(AmmlStatus::NOT_READY));
+
+    window.send(WM_NULL, 0, 0);
+
+    assert!(input.key_down(lease, W).is_ok());
+    SessionGame::frame();
+    assert_eq!(InputGame::calls(), ["pdown this=0x0 key=0x57"]);
+}
+
+#[test]
+fn a_real_key_down_off_the_game_thread_withdraws_injection_on_1_26_70_3() {
+    let harness = start_filter();
+    let input = harness.state.input();
+    let lease = lease(&harness, AmmlInputBlocks(0), Vec::new());
+    let window = attach_window(&harness);
+    window.send(WM_NULL, 0, 0);
+    assert!(input.key_down(lease, W).is_ok());
+
+    std::thread::spawn(|| InputGame::filter(0x41, 1)).join().unwrap();
+
+    assert_eq!(input.key_down(lease, W), Err(AmmlStatus::NOT_AVAILABLE));
+    assert!(!harness.state.areas().is_available("input.key_inject", 1));
+}
+
+#[test]
+fn the_processor_reset_releases_held_real_keys_and_reaches_the_game() {
+    let harness = start_filter();
+    InputGame::filter(i32::from(ALT), 1);
+    InputGame::clear();
+
+    InputGame::processor_reset_keys();
+
+    assert_eq!(keys_seen().last().unwrap(), "key=0x12 down=0 repeat=0 cancelled=0 injected=0 thread=0");
+    assert!(harness.state.input().keys().real_down_keys().is_empty());
+    assert_eq!(InputGame::calls(), ["preset this=0x7c0000"]);
+}
+
+#[test]
+fn without_the_processor_reset_entry_the_filter_shape_still_binds_and_logs_it() {
+    let (harness, rows) = install(&InputGame::filter_entries_without_reset());
+    SessionGame::frame();
+
+    assert_eq!(shape_of(&rows, "input.key"), Some("key_filter"));
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "key reset hook not installed");
+    assert!(log.contains(r#""entry":"KeyboardEventProcessor.resetKeys""#), "{log}");
+    InputGame::filter(i32::from(W), 1);
+    assert_eq!(keys_seen(), ["key=0x57 down=1 repeat=0 cancelled=0 injected=0 thread=0"]);
 }

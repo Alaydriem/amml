@@ -1255,6 +1255,12 @@ impl FakeGame {
         self.state.network().chunk_cache_wish()
     }
 
+    /// The Servers tab source of the fake mod from `Network::set_server_list_source`; `None` when the mod set none,
+    /// withdrew it or was disabled.
+    pub fn server_list_source(&self) -> Option<String> {
+        self.state.network().server_list()
+    }
+
     /// The option writes of the fake mod that went out, in order: `set_int vsync=0 transient` and `release vsync
     /// restored=1` (`kept=<value>` when the user changed the option meanwhile). The disable of the fake mod releases
     /// its transient values like `release_transient`. A release with no transient value held writes nothing.

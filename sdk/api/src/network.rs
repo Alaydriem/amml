@@ -43,4 +43,19 @@ impl Network {
         let status = unsafe { set(AmmlStr::from_str(self.module), u8::from(enabled)) };
         ApiError::check(status)
     }
+
+    /// Sets the base URL the Servers tab's data comes from: the loader sends the tab's calls to Microsoft's server
+    /// list services to `base` (`http://127.0.0.1:<port>`, `http://localhost:<port>` or `https://<host>[:<port>][/<path>]`).
+    /// An empty `base` withdraws it. One mod holds the source at a time; this mod's disable ends it. Works on any thread,
+    /// also before the first frame. `Err(Loader(INVALID_ARGUMENT))` for a base that is not accepted; `Err(Refused)` when another mod
+    /// holds the source; `Err(NotAvailable)` without the area `network.server_list`.
+    #[allow(unsafe_code)]
+    pub fn set_server_list_source(&self, base: &str) -> Result<(), ApiError> {
+        let Some(set) = self.table.and_then(|table| table.set_server_list_source) else {
+            return Err(ApiError::NotAvailable);
+        };
+        // SAFETY: the table function is the loader's; both strings live for the call.
+        let status = unsafe { set(AmmlStr::from_str(self.module), AmmlStr::from_str(base)) };
+        ApiError::check(status)
+    }
 }

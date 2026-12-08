@@ -1,0 +1,63 @@
+use amml_runtime::ServerListRoute;
+
+const BASE: &str = "http://127.0.0.1:9000/";
+
+#[test]
+fn rewrites_each_servers_tab_path() {
+    let paths = [
+        "/api/v2.0/discovery/blob/client",
+        "/api/v2.0/join/experience",
+        "/api/v2.0/dataquery/playercounts",
+        "/api/v1.0/layout/ServerTab",
+        "/api/v1.0/layout/fabs",
+        "/api/v1.0/layout/mcd_experiencepdp_abc",
+    ];
+    let hosts = ["layout.mktpl.minecraft-services.net", "gatherings.franchise.minecraft-services.net"];
+    for host in hosts {
+        for path in paths {
+            let url = format!("https://{host}{path}?x=1");
+            assert_eq!(ServerListRoute::rewrite(&url, BASE), Some(format!("http://127.0.0.1:9000{path}?x=1")), "{url}");
+        }
+    }
+    assert_eq!(
+        ServerListRoute::rewrite(
+            "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/fabs",
+            "http://localhost:1"
+        ),
+        Some("http://localhost:1/api/v1.0/layout/fabs".to_string())
+    );
+}
+
+#[test]
+fn leaves_other_hosts_and_paths() {
+    for url in [
+        "https://layout.mktpl.minecraft-services.net/api/v1.0/session/start",
+        "https://authorization.franchise.minecraft-services.net/api/v1.0/layout/fabs",
+        "http://gatherings.franchise.minecraft-services.net/api/v2.0/join/experience",
+        "https://evilminecraft-services.net/api/v1.0/layout/fabs",
+        "https://layout.mktpl.minecraft-services.net.example.com/api/v1.0/layout/fabs",
+        "",
+    ] {
+        assert_eq!(ServerListRoute::rewrite(url, BASE), None, "{url}");
+    }
+}
+
+#[test]
+fn drops_token_headers_in_any_case() {
+    assert!(ServerListRoute::drops_header("authorization"));
+    assert!(ServerListRoute::drops_header("Authorization"));
+    assert!(ServerListRoute::drops_header("SESSION-ID"));
+    assert!(!ServerListRoute::drops_header("client-version"));
+}
+
+#[test]
+fn accepts_only_loopback_http_or_https() {
+    for base in ["http://127.0.0.1:1", "http://localhost:8787", "https://example.net/x"] {
+        assert!(ServerListRoute::accepts_base(base), "{base}");
+    }
+    for base in
+        ["http://example.net", "ftp://127.0.0.1", "", "http://127.0.0.1", "http://127.0.0.1:", "http://127.0.0.1:x"]
+    {
+        assert!(!ServerListRoute::accepts_base(base), "{base}");
+    }
+}

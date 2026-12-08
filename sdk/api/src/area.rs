@@ -191,6 +191,8 @@ impl Area {
     pub const NETWORK_CHUNK_CACHE: Self = Self::v1("network.chunk_cache");
     /// `Network::protocol_version`: the network protocol number of the build.
     pub const NETWORK_PROTOCOL: Self = Self::v1("network.protocol");
+    /// `Network::set_server_list_source`: the base URL the Servers tab's data comes from.
+    pub const NETWORK_SERVER_LIST: Self = Self::v1("network.server_list");
 
     /// The same area at table version `version`: the lowest version that serves every call the mod makes. A call
     /// appended to an area's table in a later loader names its version; a mod that makes it declares

@@ -9,12 +9,12 @@ use amml_abi::{
 };
 use amml_data::{AdapterCatalog, Availability, NeedKind};
 use amml_msvc::MsvcHeap;
-use amml_runtime::ChunkCacheSwitch;
+use amml_runtime::{ChunkCacheSwitch, ServerListSource, SourceRefusal};
 
 use crate::{
-    ChunkCacheDetours, ClientAdapter, EventHub, LoaderState, NetworkEvent, NetworkEventKind, NetworkListLayout,
-    NetworkScope, ObjectRead, PacketDetours, SessionAdapter, SkinAnimatedLayout, SkinDetailsLayout, SkinGeometryLayout,
-    SkinPacketLayout, SkinReader, ThreadNote, WireDetours,
+    ChunkCacheDetours, ClientAdapter, EventHub, HostProcess, LoaderState, NetworkEvent, NetworkEventKind,
+    NetworkListLayout, NetworkScope, ObjectRead, PacketDetours, ServerListRedirect, SessionAdapter, SkinAnimatedLayout,
+    SkinDetailsLayout, SkinGeometryLayout, SkinPacketLayout, SkinReader, ThreadNote, WireDetours,
 };
 
 static ADAPTER: OnceLock<NetworkAdapter> = OnceLock::new();
@@ -50,6 +50,10 @@ pub struct NetworkAdapter {
     cache: Option<(usize, usize)>,
     protocol: Option<u32>,
     wishes: Mutex<ChunkCacheSwitch>,
+    // Held while `ServerListRedirect` has a base set, so the holder and the base change together.
+    server_list: Mutex<ServerListSource>,
+    // The rewritten imports; `Some` once the Servers tab calls are routed.
+    redirect: Option<ServerListRedirect>,
 }
 
 impl NetworkAdapter {
@@ -61,6 +65,7 @@ impl NetworkAdapter {
     pub const SKIN_DETAILS: &'static str = "network.skin_details";
     pub const CHUNK_CACHE: &'static str = "network.chunk_cache";
     pub const PROTOCOL: &'static str = "network.protocol";
+    pub const SERVER_LIST: &'static str = "network.server_list";
     const AREA_VERSION: u32 = 1;
     // Loader hooks run before every mod hook on the same function.
     const PRIORITY: i32 = i32::MAX;
@@ -70,6 +75,12 @@ impl NetworkAdapter {
     /// Hooks the two packet handlers whose catalog rows resolved, offers the events and the areas, and logs one line per
     /// row. Works once per process: a second call hooks nothing and gives the catalog rows.
     pub fn install(state: &'static LoaderState) -> Vec<Availability> {
+        Self::install_on(state, HostProcess::module_base() as usize)
+    }
+
+    /// As `install`, with the Servers tab imports of the module at `module_base` rewritten for `network.server_list`.
+    /// A zero base routes nothing.
+    pub fn install_on(state: &'static LoaderState, module_base: usize) -> Vec<Availability> {
         let resolved = |name: &str| state.table().get(&amml_data::EntryId(name.to_string())).is_some();
         let mut rows: Vec<Availability> =
             AdapterCatalog::availability(&resolved).into_iter().filter(Self::is_own_row).collect();
@@ -124,6 +135,23 @@ impl NetworkAdapter {
         let protocol = shaped(Self::PROTOCOL)
             .then(|| field("SharedConstants.NetworkProtocolVersion").and_then(|value| u32::try_from(value).ok()))
             .flatten();
+        let redirect = (shaped(Self::SERVER_LIST) && module_base != 0)
+            .then(|| {
+                // SAFETY: `module_base` is the running game module, which stays mapped for the life of the process.
+                match unsafe { ServerListRedirect::install(module_base) } {
+                    Ok(redirect) => Some(redirect),
+                    Err(error) => {
+                        curia::warn!("the servers tab calls are not routed", { reason: error.to_string() });
+                        None
+                    }
+                }
+            })
+            .flatten()
+            .filter(|redirect| !redirect.slots().is_empty());
+        // The area book offers loader-shaped areas from the start; this one needs the routed imports.
+        if redirect.is_none() {
+            state.areas().withdraw(Self::SERVER_LIST);
+        }
         let offered = |row: &Availability| match row.id {
             Self::PLAYER_LIST => list.is_some(),
             Self::PLAYER_SKIN => packet.is_some(),
@@ -133,6 +161,7 @@ impl NetworkAdapter {
             Self::SKIN_DETAILS => reader.has_details(),
             Self::CHUNK_CACHE => cache.is_some(),
             Self::PROTOCOL => protocol.is_some(),
+            Self::SERVER_LIST => redirect.is_some(),
             _ => false,
         };
         for row in &mut rows {
@@ -153,6 +182,8 @@ impl NetworkAdapter {
             cache,
             protocol,
             wishes: Mutex::new(ChunkCacheSwitch::new()),
+            server_list: Mutex::new(ServerListSource::new()),
+            redirect,
         };
         if ADAPTER.set(adapter).is_err() {
             curia::warn!("the network adapter is already installed");
@@ -224,8 +255,37 @@ impl NetworkAdapter {
         Ok(())
     }
 
-    /// The mod at `owner` is disabled: its chunk cache wish ends.
+    /// The mod at `owner` sets the base URL of the Servers tab's data, or withdraws it with an empty `base`. Any
+    /// thread, at any time. `NOT_AVAILABLE` when the area is not offered, `REFUSED` while another mod holds the
+    /// source, `INVALID_ARGUMENT` for a base `ServerListRoute` does not accept.
+    pub fn set_server_list_source(&self, owner: usize, base: &str) -> Result<(), AmmlStatus> {
+        if self.redirect.is_none() || !self.state.areas().is_available(Self::SERVER_LIST, Self::AREA_VERSION) {
+            return Err(AmmlStatus::NOT_AVAILABLE);
+        }
+        let mut source = self.server_list();
+        match source.set(owner, base) {
+            Ok(()) => {}
+            Err(SourceRefusal::HeldByOther) => return Err(AmmlStatus::REFUSED),
+            Err(SourceRefusal::BadBase) => return Err(AmmlStatus::INVALID_ARGUMENT),
+        }
+        let held = source.base().map(str::to_string);
+        let routed = held.is_some();
+        ServerListRedirect::set_base(held);
+        drop(source);
+        curia::info!("servers tab source", { routed: routed });
+        Ok(())
+    }
+
+    /// The mod at `owner` is disabled: its Servers tab source and its chunk cache wish end.
     pub fn disable_owner(&self, owner: usize) {
+        let mut source = self.server_list();
+        if source.clear(owner) {
+            ServerListRedirect::set_base(None);
+            drop(source);
+            curia::info!("servers tab source ended");
+        } else {
+            drop(source);
+        }
         let mut wishes = self.wishes();
         if !wishes.clear(owner) {
             return;
@@ -258,6 +318,10 @@ impl NetworkAdapter {
         }
     }
 
+    fn server_list(&self) -> MutexGuard<'_, ServerListSource> {
+        self.server_list.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     fn wishes(&self) -> MutexGuard<'_, ChunkCacheSwitch> {
         self.wishes.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -272,6 +336,7 @@ impl NetworkAdapter {
             Self::SKIN_DETAILS,
             Self::CHUNK_CACHE,
             Self::PROTOCOL,
+            Self::SERVER_LIST,
         ]
         .contains(&row.id)
     }

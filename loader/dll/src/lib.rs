@@ -61,6 +61,7 @@ pub mod overlay_table;
 pub mod owner_event;
 pub mod owner_events;
 pub mod render_table;
+pub mod server_list_redirect;
 pub mod services_table;
 pub mod settings_error;
 pub mod shutdown_latch;
@@ -93,8 +94,8 @@ pub use adapters::{
     ColumnExtras, ContainerAdapter, ContainerCalls, ContainerSlotData, ContainerTransferAmount, ContentsEntry,
     ContentsList, CoordinatorWalk, CreativeItemEntryLayout, CreativePick, CreativeRegistry, CursorClipAdapter,
     DirectNote, DispatchFinish, DrawBatch, DrawCalls, EightArgMouseFeed, EmitterPush, EnttLookup, EnttPoolNodeLayout,
-    EnttRegistryLayout, EnttStorageLayout, ExternalJoinDetours, FocusAdapter, FocusGainedDetours, FontFrame,
-    FreeCameraAdapter, FreeCameraCalls, FreeCameraHeld, GameAnswers, GameConnectionInfoLayout,
+    EnttRegistryLayout, EnttStorageLayout, ExternalJoinDetours, FilterKeyFeed, FocusAdapter, FocusGainedDetours,
+    FontFrame, FreeCameraAdapter, FreeCameraCalls, FreeCameraHeld, GameAnswers, GameConnectionInfoLayout,
     GameConnectionInfoLayout2663, GameConnectionInfoLayout2670, GameConnectionRead, GameJoinDetours, GameModeAdapter,
     GameRequestPort, GameVector, GamepadAdapter, GetIfValidFn, GhostMaterial, GuiMessageLayout, HandleStamp,
     HandlerDetours, HashedStringLayout30, HashedStringLayout38, HidKeyFeed, HitResultLayout, HovertextDetours,
@@ -187,6 +188,7 @@ pub use overlay_table::OverlayTable;
 pub use owner_event::OwnerEvent;
 pub use owner_events::OwnerEvents;
 pub use render_table::RenderTable;
+pub use server_list_redirect::ServerListRedirect;
 pub use services_table::ServicesTable;
 pub use settings_error::SettingsError;
 pub use shutdown_latch::ShutdownLatch;

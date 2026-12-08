@@ -70,6 +70,38 @@ fn the_key_event_takes_the_key_processor_shape_on_70x() {
     assert!(row.missing.is_empty());
 }
 
+const KEY_FILTER: [&str; 3] =
+    ["KeyInterceptor.filterKey", "KeyboardEventProcessor.onKeyDown", "KeyboardEventProcessor.onKeyUp"];
+
+#[test]
+fn the_key_event_takes_the_key_filter_shape_on_1_26_70_3() {
+    for id in ["input.key", "input.key_inject"] {
+        let row = availability_of(&KEY_FILTER, id);
+        assert_eq!(row.shape, Some("key_filter"), "{id}");
+        assert!(row.missing.is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn the_key_filter_shape_names_the_key_reset_as_optional() {
+    let need = AdapterCatalog::needs().iter().find(|need| need.id == "input.key").unwrap();
+    let shape = need.shapes.iter().find(|shape| shape.name == "key_filter").unwrap();
+
+    assert_eq!(shape.optional, ["KeyboardEventProcessor.resetKeys"]);
+    assert!(!shape.entries.contains(&"KeyboardEventProcessor.resetKeys"));
+}
+
+#[test]
+fn the_hid_shape_still_wins_when_the_interceptor_also_resolves() {
+    let resolved = [
+        "HIDControllerGameCoreDesktop.onKeyDown",
+        "HIDControllerGameCoreDesktop.onKeyUp",
+        "HIDControllerGameCoreDesktop.update",
+        "KeyInterceptor.filterKey",
+    ];
+    assert_eq!(availability_of(&resolved, "input.key").shape, Some("hid"));
+}
+
 #[test]
 fn the_mouse_event_names_the_first_shape_when_neither_resolves() {
     let row = availability_of(&[], "input.mouse");
@@ -1358,4 +1390,13 @@ fn the_hit_result_row_needs_the_level_of_the_player_and_its_hit_result_slot() {
     assert_eq!(entries_of("player.hit_result"), ["Actor.mLevel", "Level.getHitResult"]);
     let need = AdapterCatalog::needs().iter().find(|need| need.id == "player.hit_result").unwrap();
     assert_eq!((need.kind, need.version), (NeedKind::Area, 1));
+}
+
+#[test]
+fn the_server_list_row_needs_no_entries() {
+    assert!(entries_of("network.server_list").is_empty());
+    let row = availability_of(&[], "network.server_list");
+    assert_eq!(row.kind, NeedKind::Area);
+    assert_eq!(row.shape, Some("loader"));
+    assert_eq!(AdapterCatalog::served_version(NeedKind::Area, "network.server_list"), Some(1));
 }

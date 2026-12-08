@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 
 use amml_abi::{AmmlImageView, AmmlPlayerListEntry, AmmlStatus, AmmlStr, NETWORK_TEXT_NAME, NETWORK_TEXT_XUID};
+use amml_runtime::{ServerListSource, SourceRefusal};
 
 use crate::testing::fake_skin::FakeImage;
 use crate::testing::{FakeNetworkRun, FakePlayerEntry, FakeSkin};
@@ -15,10 +16,13 @@ pub(crate) struct FakeNetwork {
     running: RefCell<Option<FakeNetworkRun>>,
     protocol: Cell<u32>,
     chunk_cache_wish: Cell<Option<bool>>,
+    server_list: RefCell<ServerListSource>,
 }
 
 impl FakeNetwork {
     const INDEX_BITS: u32 = 16;
+    // The one fake mod.
+    const OWNER: usize = 0;
     // The most animated images the loader gives for one skin.
     const MAX_ANIMATED: usize = 16;
 
@@ -40,9 +44,19 @@ impl FakeNetwork {
         self.chunk_cache_wish.get()
     }
 
-    /// The fake mod is disabled: its wish ends.
+    /// The fake mod sets the Servers tab source; the rules of the loader's `ServerListSource` apply.
+    pub(crate) fn set_server_list(&self, base: &str) -> Result<(), SourceRefusal> {
+        self.server_list.borrow_mut().set(Self::OWNER, base)
+    }
+
+    pub(crate) fn server_list(&self) -> Option<String> {
+        self.server_list.borrow().base().map(str::to_string)
+    }
+
+    /// The fake mod is disabled: its wish and its source end.
     pub(crate) fn disable_owner(&self) {
         self.chunk_cache_wish.set(None);
+        self.server_list.borrow_mut().clear(Self::OWNER);
     }
 
     /// A player list dispatch starts. At most 4096 entries are given.

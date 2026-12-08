@@ -10,7 +10,7 @@ use amml_abi::{
 
 use amml_runtime::ModRegistry;
 
-use crate::support::{EventsMod, Harness, HeapProbe, NetworkGame, SkinSpec};
+use crate::support::{EventsMod, Harness, HeapProbe, NetworkGame, ServerListProbe, SkinSpec};
 
 const UUID_A: [u8; 16] = [0xa1; 16];
 const UUID_B: [u8; 16] = [0xb2; 16];
@@ -550,7 +550,8 @@ fn start_cache() -> (Harness, ModLoader) {
 fn protocol_reads_the_derived_value() {
     let harness = start();
     let table = table(&harness);
-    assert_eq!(table.size, AmmlNetworkTable::SIZE_V2);
+    assert_eq!(table.size, AmmlNetworkTable::SIZE_V3);
+    assert_eq!(table.version, 3);
 
     assert_eq!(protocol(&table), (AmmlStatus::OK, NetworkGame::PROTOCOL as u32));
     // Any thread, with the gate shut.
@@ -613,4 +614,107 @@ fn the_disable_of_a_mod_ends_its_wish_and_the_calls_check_their_conditions() {
     assert_eq!(NetworkGame::send(NetworkGame::packet(true, 1)), 0);
     loader.disable_one(0);
     assert_eq!(NetworkGame::send(NetworkGame::packet(true, 1)), 1);
+}
+
+const SERVER_LIST: &str = "network.server_list";
+const BLOB: &str = "https://gatherings.franchise.minecraft-services.net/api/v2.0/discovery/blob/client";
+
+// The harness with the redirect installed on the probe module and two enabled mods.
+fn start_server_list(probe: &ServerListProbe) -> (Harness, ModLoader) {
+    let harness = Harness::start_with_entries(&NetworkGame::entries());
+    NetworkAdapter::install_on(harness.state, probe.base());
+    let loader = enable_mods(&harness);
+    (harness, loader)
+}
+
+fn source(table: &AmmlNetworkTable, module: &str, base: &str) -> AmmlStatus {
+    // SAFETY: the table is live; the views live for the call.
+    unsafe { (table.set_server_list_source.unwrap())(AmmlStr::from_str(module), AmmlStr::from_str(base)) }
+}
+
+#[test]
+fn server_list_area_is_offered_when_the_imports_exist() {
+    let probe = ServerListProbe::load();
+    let (harness, _loader) = start_server_list(&probe);
+
+    assert!(harness.state.areas().is_available(SERVER_LIST, 1));
+    assert_eq!(table(&harness).size, AmmlNetworkTable::SIZE_V3);
+}
+
+#[test]
+fn server_list_area_is_not_offered_without_the_imports() {
+    let harness = start();
+    let _loader = enable_mods(&harness);
+    let table = table(&harness);
+
+    assert!(!harness.state.areas().is_available(SERVER_LIST, 1));
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4001"), AmmlStatus::NOT_AVAILABLE);
+}
+
+#[test]
+fn server_list_source_works_on_any_thread_before_the_first_frame() {
+    let probe = ServerListProbe::load();
+    let (harness, _loader) = start_server_list(&probe);
+    let table = table(&harness);
+
+    let status = std::thread::spawn(move || source(&table, EVENTS, "http://127.0.0.1:4001")).join().unwrap();
+
+    assert_eq!(status, AmmlStatus::OK);
+    probe.set_url(3, &format!("{BLOB}?a=1"));
+    assert_eq!(probe.take(), ["url|3|GET|http://127.0.0.1:4001/api/v2.0/discovery/blob/client?a=1"]);
+}
+
+#[test]
+fn server_list_a_second_mod_is_refused() {
+    let probe = ServerListProbe::load();
+    let (harness, _loader) = start_server_list(&probe);
+    let table = table(&harness);
+
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4001"), AmmlStatus::OK);
+    assert_eq!(source(&table, PROVIDER, "http://127.0.0.1:4002"), AmmlStatus::REFUSED);
+    // The holder changes its base; an empty base from the other mod changes nothing.
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4003"), AmmlStatus::OK);
+    assert_eq!(source(&table, PROVIDER, ""), AmmlStatus::REFUSED);
+    probe.set_url(3, BLOB);
+    assert_eq!(probe.take(), ["url|3|GET|http://127.0.0.1:4003/api/v2.0/discovery/blob/client"]);
+}
+
+#[test]
+fn server_list_a_bad_base_or_module_is_invalid() {
+    let probe = ServerListProbe::load();
+    let (harness, _loader) = start_server_list(&probe);
+    let table = table(&harness);
+
+    assert_eq!(source(&table, EVENTS, "http://example.com"), AmmlStatus::INVALID_ARGUMENT);
+    assert_eq!(source(&table, "@nobody/nothing", "http://127.0.0.1:4001"), AmmlStatus::INVALID_ARGUMENT);
+    probe.set_url(3, BLOB);
+    assert_eq!(probe.take(), [format!("url|3|GET|{BLOB}")]);
+}
+
+#[test]
+fn server_list_an_empty_base_from_the_holder_withdraws_it() {
+    let probe = ServerListProbe::load();
+    let (harness, _loader) = start_server_list(&probe);
+    let table = table(&harness);
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4001"), AmmlStatus::OK);
+
+    assert_eq!(source(&table, EVENTS, ""), AmmlStatus::OK);
+
+    probe.set_url(3, BLOB);
+    assert_eq!(probe.take(), [format!("url|3|GET|{BLOB}")]);
+    assert_eq!(source(&table, PROVIDER, "http://127.0.0.1:4002"), AmmlStatus::OK);
+}
+
+#[test]
+fn server_list_disable_withdraws_the_source() {
+    let probe = ServerListProbe::load();
+    let (harness, loader) = start_server_list(&probe);
+    let table = table(&harness);
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4001"), AmmlStatus::OK);
+
+    loader.disable_one(0);
+
+    probe.set_url(3, BLOB);
+    assert_eq!(probe.take(), [format!("url|3|GET|{BLOB}")]);
+    assert_eq!(source(&table, PROVIDER, "http://127.0.0.1:4002"), AmmlStatus::OK);
 }

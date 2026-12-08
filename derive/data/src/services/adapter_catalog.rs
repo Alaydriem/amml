@@ -144,7 +144,7 @@ static HUD_SELECT_HOTBAR: [AdapterShape; 1] = AdapterShape::single(
         "ScreenController.dtor",
     ],
 );
-static INPUT_KEY: [AdapterShape; 2] = [
+static INPUT_KEY: [AdapterShape; 3] = [
     AdapterShape {
         name: "hid",
         entries: &[
@@ -157,6 +157,14 @@ static INPUT_KEY: [AdapterShape; 2] = [
         optional: &["HIDController.resetKeys"],
     },
     AdapterShape { name: "key_processor", entries: &["KeyboardEventProcessor.feedKeyState"], optional: &[] },
+    // The window key-message handler asks the game's key interceptor first, then writes the key table inline;
+    // the loader hooks the interceptor and injects through the key down and key up functions. The key reset of a
+    // focus loss writes the table directly.
+    AdapterShape {
+        name: "key_filter",
+        entries: &["KeyInterceptor.filterKey", "KeyboardEventProcessor.onKeyDown", "KeyboardEventProcessor.onKeyUp"],
+        optional: &["KeyboardEventProcessor.resetKeys"],
+    },
 ];
 static INPUT_MOUSE: [AdapterShape; 2] = [
     AdapterShape { name: "seven_arg_feed", entries: &["MouseDevice.feed", "MouseDevice.instance"], optional: &[] },
@@ -1416,7 +1424,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 156] = [
+static NEEDS: [AdapterNeed; 157] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1564,6 +1572,7 @@ static NEEDS: [AdapterNeed; 156] = [
     AdapterNeed::area("network.skin_details", &NETWORK_SKIN_DETAILS),
     AdapterNeed::area("network.chunk_cache", &NETWORK_CHUNK_CACHE),
     AdapterNeed::area("network.protocol", &NETWORK_PROTOCOL),
+    AdapterNeed::area("network.server_list", &LOADER_ONLY),
     AdapterNeed::event("network.packet_wire", &NETWORK_PACKET_WIRE),
     AdapterNeed::event("network.connection_started", &NETWORK_PACKET_WIRE),
     AdapterNeed::area("time.control", &TIME_CONTROL),

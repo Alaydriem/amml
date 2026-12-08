@@ -4,8 +4,9 @@ use amml_abi::{AmmlEvent, GamepadPoll, KeyInput, LookDelta, MouseInput, PlayerMo
 use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
 
 use crate::{
-    EightArgMouseFeed, GamepadAdapter, HidKeyFeed, KeyDetours, KeyFeed, LoaderState, LookAdapter, LookMoveDetours,
-    MouseDetours, MouseFeed, MoveAdapter, MoveLayout, ProcessorKeyFeed, SessionHook, SevenArgMouseFeed, TurnFeed,
+    EightArgMouseFeed, FilterKeyFeed, GamepadAdapter, HidKeyFeed, KeyDetours, KeyFeed, LoaderState, LookAdapter,
+    LookMoveDetours, MouseDetours, MouseFeed, MoveAdapter, MoveLayout, ProcessorKeyFeed, SessionHook,
+    SevenArgMouseFeed, TurnFeed,
 };
 
 // The outcome of one shape install: `Err(Some(refused))` names the refused entries; `Err(None)` when the
@@ -23,13 +24,14 @@ impl InputAdapter {
     const MOVE: &'static str = "input.move";
     const HID: &'static str = "hid";
     const KEY_PROCESSOR: &'static str = "key_processor";
+    const KEY_FILTER: &'static str = "key_filter";
     const SEVEN_ARG_FEED: &'static str = "seven_arg_feed";
     const EIGHT_ARG_FEED: &'static str = "eight_arg_feed";
     const MOUSE_INSTANCE: &'static str = "MouseDevice.instance";
     // Loader hooks run before every mod hook on the same function.
     const PRIORITY: i32 = i32::MAX;
 
-    /// Hooks the key functions of the shape that resolved (`hid` or `key_processor`), the mouse feed of
+    /// Hooks the key functions of the shape that resolved (`hid`, `key_processor` or `key_filter`), the mouse feed of
     /// the shape that resolved (`seven_arg_feed` or `eight_arg_feed`), `LocalPlayer._applyTurnDelta`,
     /// `ClientInputUpdateSystem.extractRawHIDInput` and `GameControllerHandler_GameCore.refresh`, binds
     /// their feeds, offers `input.key`, `input.key_inject`, `input.mouse`, `input.mouse_inject`,
@@ -81,6 +83,7 @@ impl InputAdapter {
         match shape {
             Self::HID => Self::install_hid(state),
             Self::KEY_PROCESSOR => Self::install_processor(state),
+            Self::KEY_FILTER => Self::install_filter(state),
             _ => Ok(()),
         }
     }
@@ -89,18 +92,32 @@ impl InputAdapter {
     fn install_hid(state: &'static LoaderState) -> ShapeInstall {
         let feed = HidKeyFeed::create(state).ok_or(None)?;
         Self::hook_all(state, &KeyDetours::hid_hooks())?;
-        Self::install_reset(state);
+        Self::install_reset(state, KeyDetours::reset_hook());
         feed.bind();
         state.input().bind_keys(feed as Arc<dyn KeyFeed>);
         Ok(())
     }
 
-    // Hooks the key reset when its entry resolved. Without it real keys still work, but a key held at a
+    // Resolves the key down and key up functions (called, not hooked), hooks the game's key interceptor and the
+    // optional key reset, and binds the feed. An address that does not resolve refuses the shape with its name.
+    fn install_filter(state: &'static LoaderState) -> ShapeInstall {
+        let address = |entry: &'static str| state.resolve(entry).map_err(|_| Some(vec![entry]));
+        let key_down = address(KeyDetours::PROCESSOR_KEY_DOWN)?;
+        let key_up = address(KeyDetours::PROCESSOR_KEY_UP)?;
+        let feed = FilterKeyFeed::create(state, key_down, key_up).ok_or(None)?;
+        Self::hook_all(state, &[KeyDetours::filter_hook()])?;
+        Self::install_reset(state, KeyDetours::processor_reset_hook());
+        feed.bind();
+        state.input().bind_keys(feed as Arc<dyn KeyFeed>);
+        Ok(())
+    }
+
+    // Hooks the key reset `hook` when its entry resolved. Without it real keys still work, but a key held at a
     // focus loss is released only from the loader's window procedure.
-    fn install_reset(state: &'static LoaderState) {
-        let entry = KeyDetours::RESET_KEYS;
+    fn install_reset(state: &'static LoaderState, hook: SessionHook) {
+        let entry = hook.entry;
         let resolved = state.table().get(&EntryId(entry.to_string())).is_some();
-        if resolved && KeyDetours::reset_hook().install(state, Self::PRIORITY) {
+        if resolved && hook.install(state, Self::PRIORITY) {
             curia::info!("key reset hook installed", { entry: entry });
         } else {
             curia::info!("key reset hook not installed: held keys are released on a window focus loss only", {
