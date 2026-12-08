@@ -144,7 +144,7 @@ static HUD_SELECT_HOTBAR: [AdapterShape; 1] = AdapterShape::single(
         "ScreenController.dtor",
     ],
 );
-static INPUT_KEY: [AdapterShape; 2] = [
+static INPUT_KEY: [AdapterShape; 3] = [
     AdapterShape {
         name: "hid",
         entries: &[
@@ -157,6 +157,14 @@ static INPUT_KEY: [AdapterShape; 2] = [
         optional: &["HIDController.resetKeys"],
     },
     AdapterShape { name: "key_processor", entries: &["KeyboardEventProcessor.feedKeyState"], optional: &[] },
+    // The window key-message handler asks the game's key interceptor first, then writes the key table inline;
+    // the loader hooks the interceptor and injects through the key down and key up functions. The key reset of a
+    // focus loss writes the table directly.
+    AdapterShape {
+        name: "key_filter",
+        entries: &["KeyInterceptor.filterKey", "KeyboardEventProcessor.onKeyDown", "KeyboardEventProcessor.onKeyUp"],
+        optional: &["KeyboardEventProcessor.resetKeys"],
+    },
 ];
 static INPUT_MOUSE: [AdapterShape; 2] = [
     AdapterShape { name: "seven_arg_feed", entries: &["MouseDevice.feed", "MouseDevice.instance"], optional: &[] },

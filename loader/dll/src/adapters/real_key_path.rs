@@ -75,7 +75,7 @@ impl RealKeyPath {
     }
 
     /// The game window's procedure runs on the game thread, and the build's key feed is reached only from that
-    /// procedure (the `key_processor` shape): the key feed is the game thread, decided now, before any real key. A
+    /// procedure (the `key_processor` and `key_filter` shapes): the key feed is the game thread, decided now, before any real key. A
     /// later real key down off the game thread still withdraws key injection (see `feed`).
     pub fn decide_from_window(&self) {
         if !self.state.events().gate().is_open() {

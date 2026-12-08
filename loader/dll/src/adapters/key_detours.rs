@@ -1,7 +1,7 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use crate::{Boundary, HidKeyFeed, KeyFeed, ProcessorKeyFeed, SessionHook};
+use crate::{Boundary, FilterKeyFeed, HidKeyFeed, KeyFeed, ProcessorKeyFeed, SessionHook};
 
 /// `void HIDControllerGameCoreDesktop::onKeyDown(int keyCode, InputOrigin origin)`: rcx the controller, edx
 /// the key, r8d the origin; rdx and r8 are passed on as whole registers.
@@ -16,12 +16,18 @@ type ResetKeysFn = unsafe extern "C" fn(*mut c_void);
 /// `void KeyboardEventProcessor::_feedKeyState(int key, int state)`: rcx (never read by the body), edx the
 /// key, r8d the state (1 down, 0 up); all three are passed on as whole registers.
 type FeedKeyStateFn = unsafe extern "C" fn(*mut c_void, u64, u64);
+/// `bool filterKey(int key, bool down)` of the game's key interceptor: ecx the key (zero-extended by the caller),
+/// dl down (the caller leaves the upper bits of rdx as they were); al non-zero when the game took the key. Both
+/// registers are passed on whole.
+type FilterKeyFn = unsafe extern "C" fn(u64, u64) -> u8;
 
 static KEY_DOWN: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static KEY_UP: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static UPDATE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static RESET_KEYS: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static FEED_KEY_STATE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static FILTER_KEY: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static PROCESSOR_RESET_KEYS: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
 /// The loader's detours on the game's key functions, and the loader's own calls past them.
 ///
@@ -37,6 +43,10 @@ impl KeyDetours {
     pub const UPDATE: &'static str = "HIDControllerGameCoreDesktop.update";
     pub const RESET_KEYS: &'static str = "HIDController.resetKeys";
     pub const FEED_KEY_STATE: &'static str = "KeyboardEventProcessor.feedKeyState";
+    pub const FILTER_KEY: &'static str = "KeyInterceptor.filterKey";
+    pub const PROCESSOR_KEY_DOWN: &'static str = "KeyboardEventProcessor.onKeyDown";
+    pub const PROCESSOR_KEY_UP: &'static str = "KeyboardEventProcessor.onKeyUp";
+    pub const PROCESSOR_RESET_KEYS: &'static str = "KeyboardEventProcessor.resetKeys";
 
     /// The three hooks of the `hid` shape, in install order.
     pub fn hid_hooks() -> [SessionHook; 3] {
@@ -79,6 +89,26 @@ impl KeyDetours {
             vtable: None,
             detour: Self::feed_key_state as FeedKeyStateFn as *const c_void,
             original: &FEED_KEY_STATE,
+        }
+    }
+
+    /// The hook of the `key_filter` shape: the game's key interceptor.
+    pub fn filter_hook() -> SessionHook {
+        SessionHook {
+            entry: Self::FILTER_KEY,
+            vtable: None,
+            detour: Self::filter_key as FilterKeyFn as *const c_void,
+            original: &FILTER_KEY,
+        }
+    }
+
+    /// The optional hook of the `key_filter` shape: the key reset of a focus loss.
+    pub fn processor_reset_hook() -> SessionHook {
+        SessionHook {
+            entry: Self::PROCESSOR_RESET_KEYS,
+            vtable: None,
+            detour: Self::processor_reset_keys as ResetKeysFn as *const c_void,
+            original: &PROCESSOR_RESET_KEYS,
         }
     }
 
@@ -188,6 +218,30 @@ impl KeyDetours {
         Boundary::run((), || HidKeyFeed::with((), |feed| feed.release_real()));
         // SAFETY: the hook on the key reset is installed, so its slot holds a `ResetKeysFn`.
         let original = unsafe { Self::original::<ResetKeysFn>(&RESET_KEYS) };
+        // SAFETY: the game's own argument, passed on unchanged.
+        unsafe { original(this) };
+    }
+
+    // The game's interceptor answers first; a key it takes raises nothing. A key the loader holds back is answered
+    // as taken, so the handler skips the text input and the key table for it.
+    unsafe extern "C" fn filter_key(key: u64, down: u64) -> u8 {
+        // SAFETY: the hook on the interceptor is installed, so its slot holds a `FilterKeyFn`.
+        let original = unsafe { Self::original::<FilterKeyFn>(&FILTER_KEY) };
+        // SAFETY: the game's own registers, passed on unchanged.
+        let taken = unsafe { original(key, down) };
+        if taken != 0 {
+            return taken;
+        }
+        let code = (key as u32 & 0xFF) as u16;
+        let send = Boundary::run(true, || FilterKeyFeed::with(true, |feed| feed.real(code, down & 1 != 0)));
+        u8::from(!send)
+    }
+
+    // As `reset_keys`, for the key reset of the `key_filter` shape.
+    unsafe extern "C" fn processor_reset_keys(this: *mut c_void) {
+        Boundary::run((), || FilterKeyFeed::with((), |feed| feed.release_real()));
+        // SAFETY: the hook on the key reset is installed, so its slot holds a `ResetKeysFn`.
+        let original = unsafe { Self::original::<ResetKeysFn>(&PROCESSOR_RESET_KEYS) };
         // SAFETY: the game's own argument, passed on unchanged.
         unsafe { original(this) };
     }

@@ -4,8 +4,8 @@ use std::path::Path;
 use amml::{MeshCalls, MeshDataLayout, MeshLayoutError, TessellatorLayout};
 use amml_data::{AdapterCatalog, BuildDataStore};
 
-// The data files of the two gate builds, 26.63 and 70.26.
-const GATE_BUILDS: [&str; 2] = ["6aed1906-b127418e74d2f2f9", "6afa4e47-dadc375797a3d31a"];
+// The data files of the two gate builds, the last two releases.
+const GATE_BUILDS: [&str; 2] = ["6afa31ec-6f4b2f38c1f772e3", "6aff85c6-40f68c25bd19613b"];
 
 // The values of every entry of the `render.world_canvas` row in the data file of `build`.
 fn gate_values(build: &str) -> BTreeMap<String, u64> {

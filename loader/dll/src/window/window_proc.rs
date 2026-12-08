@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::{MessageCall, ProcOutcome, WindowService};
-use crate::{LoaderState, ModLoader, ProcessorKeyFeed, SessionAdapter};
+use crate::{FilterKeyFeed, LoaderState, ModLoader, ProcessorKeyFeed, SessionAdapter};
 
 /// The loader's window procedure on the game window. It raises the `window.*` events before the game's own
 /// procedure runs, and passes each message on unless a listener cancelled it (the caller then gets 0).
@@ -74,6 +74,7 @@ impl WindowProc {
             curia::info!("game window procedure runs", { game_thread: game_thread });
             if game_thread {
                 ProcessorKeyFeed::with((), ProcessorKeyFeed::window_on_game_thread);
+                FilterKeyFeed::with((), FilterKeyFeed::window_on_game_thread);
             }
         }
         if message == WM_CLOSE || (message == WM_ENDSESSION && wparam != 0) {

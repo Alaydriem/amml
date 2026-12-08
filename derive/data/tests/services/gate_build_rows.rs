@@ -70,11 +70,11 @@ fn check_build(file: &str) {
 }
 
 #[test]
-fn every_contract_row_has_a_shape_on_26_63() {
-    check_build("6aed1906-b127418e74d2f2f9.hcl");
+fn every_contract_row_has_a_shape_on_1_26_65_1() {
+    check_build("6afa31ec-6f4b2f38c1f772e3.hcl");
 }
 
 #[test]
-fn every_contract_row_has_a_shape_on_70_26() {
-    check_build("6afa4e47-dadc375797a3d31a.hcl");
+fn every_contract_row_has_a_shape_on_1_26_70_3() {
+    check_build("6aff85c6-40f68c25bd19613b.hcl");
 }

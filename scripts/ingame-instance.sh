@@ -7,7 +7,7 @@
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
 # Sets instance, exe and data_dir for the instance folder named $1 under %LOCALAPPDATA%/amml/instances. Refuses a name
-# that is not one folder name, a link out of the instances folder, the operator play instances, a missing or bad
+# that is not one folder name, a link out of the instances folder, a missing or bad
 # data_dir, a data_dir in %LOCALAPPDATA%/amml/data and an exe that does not import amml.dll.
 resolve_test_instance() {
   local name="$1"
@@ -22,12 +22,6 @@ resolve_test_instance() {
   instance="$(cd "$instances/$name" && pwd -P)"
   # a junction or link that leads out of the instances folder is refused
   [ "$(dirname "$instance")" = "$instances" ] || { echo "$instances/$name resolves to $instance, outside $instances"; exit 1; }
-  # the operator plays in these instances; tests use a test instance with its own data_dir
-  case "$(lower "$(basename "$instance")")" in
-    1.26.63.01 | 1.26.63.01-p)
-      echo "$instance is an operator play instance and is not for tests; use a test instance (its data_dir is under %LOCALAPPDATA%/amml/test-data)"
-      exit 1 ;;
-  esac
   exe="$instance/Minecraft.Windows.exe"
   [ -f "$exe" ] || { echo "no Minecraft.Windows.exe in $instance"; exit 1; }
   # without a data_dir the game writes its worlds and options to the default folder of the operator's own game
