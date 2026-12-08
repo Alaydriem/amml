@@ -426,7 +426,15 @@ fn the_draw_and_texture_rows_need_their_entries_and_ask_for_the_queue_optionally
     assert!(draw.contains(&"MinecraftUIRenderContext.drawImage") && draw.contains(&"GuiData.getGuiScale"));
     assert!(!draw.contains(&"MinecraftUIRenderContext.mQueuedImages"));
     let need = AdapterCatalog::needs().iter().find(|need| need.id == "ui.draw").unwrap();
-    assert_eq!(need.shapes[0].optional, ["MinecraftUIRenderContext.mQueuedImages"]);
+    // The flush after an item draw of a component tessellated block is optional too.
+    assert_eq!(
+        need.shapes[0].optional,
+        [
+            "MinecraftUIRenderContext.mQueuedImages",
+            "ItemRenderer.isComponentTessellatedItem",
+            "FlyingItemRenderer.flushTessellator"
+        ]
+    );
     // The item draw is version 2 and its entries are required.
     assert_eq!(need.version, 2);
     for entry in [

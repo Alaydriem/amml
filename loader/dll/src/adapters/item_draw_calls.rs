@@ -4,7 +4,8 @@ use crate::LoaderState;
 /// context built around it (constructor, destructor, size), the client's game and the item's animation frame.
 ///
 /// `get_game_slot` and `animation_slot` are vtable slots (of the client and of the item); the rest are addresses and a
-/// size.
+/// size. `component_test` and `flush` are optional: with both, a draw tests the stack before the call and flushes the
+/// vertices that a component tessellated block leaves in the tessellator after it, as the game's flying-item draw does.
 #[derive(Clone, Copy, Debug)]
 pub struct ItemDrawCalls {
     pub render_gui_item: usize,
@@ -14,6 +15,8 @@ pub struct ItemDrawCalls {
     pub get_game_slot: usize,
     pub animation_slot: usize,
     pub screen_context: usize,
+    pub component_test: Option<usize>,
+    pub flush: Option<usize>,
 }
 
 impl ItemDrawCalls {
@@ -37,6 +40,8 @@ impl ItemDrawCalls {
             get_game_slot: value("ClientInstance.getMinecraftGame")?,
             animation_slot: value("Item.getAnimationFrameFor")?,
             screen_context: value("MinecraftUIRenderContext.mScreenContext")?,
+            component_test: address("ItemRenderer.isComponentTessellatedItem"),
+            flush: address("FlyingItemRenderer.flushTessellator"),
         };
         (Self::MIN_CONTEXT_SIZE..=Self::MAX_CONTEXT_SIZE).contains(&calls.context_size).then_some(calls)
     }

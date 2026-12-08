@@ -29,6 +29,12 @@ type AnimationFrameFn = unsafe extern "C" fn(usize, usize, u8, usize, u8) -> i32
 /// `void ItemRenderer::renderGuiItemNew(BaseActorRenderContext&, ItemStack const&, int frame, float x, float y,
 /// bool foil, float transparency, float light, float scale, int zOrder)`.
 type RenderGuiItemFn = unsafe extern "C" fn(usize, usize, usize, i32, f32, f32, u8, f32, f32, f32, i32);
+/// The game's component tessellation test of a stack (`byte* (byte* out, ItemStack const*)`): writes the render layer
+/// flags of a component tessellated block in `out`, 0 for any other stack, and returns `out`.
+type ComponentTestFn = unsafe extern "C" fn(*mut u8, usize) -> *mut u8;
+/// The flush of the flying-item draw (`void (MinecraftUIRenderContext*, BaseActorRenderContext*, byte const* flags)`):
+/// draws the vertices left in the tessellator of the screen context with the `ui_item` material.
+type FlushFn = unsafe extern "C" fn(usize, usize, *const u8);
 
 // The words of the buffer a stack copy lives in: at least `InventoryLayout::STACK_SIZE` bytes.
 const COPY_WORDS: usize = 10;
@@ -466,6 +472,14 @@ impl ItemDrawAdapter {
         };
         let item = InventoryAdapter::item_of(address, layout);
         let animation = Self::animation_frame(&calls, item, holder, address);
+        let mut flags_byte = 0u8;
+        if let (Some(test), Some(_)) = (calls.component_test, calls.flush) {
+            // SAFETY: the entry is the address of the component tessellation test: the flag byte in rcx, the stack in
+            // rdx.
+            let test = unsafe { std::mem::transmute::<usize, ComponentTestFn>(test) };
+            // SAFETY: the flag byte is writable and the stack is a live copy the book holds.
+            unsafe { test(&mut flags_byte, address) };
+        }
         // SAFETY: the entry is the address of `ItemRenderer::renderGuiItemNew`: this in rcx, the context in rdx, the
         // stack in r8, the frame in r9d, then on the stack x, y, foil, transparency, light, scale and the z order.
         let render = unsafe { std::mem::transmute::<usize, RenderGuiItemFn>(calls.render_gui_item) };
@@ -485,6 +499,14 @@ impl ItemDrawAdapter {
                 1.0,
                 z,
             );
+        }
+        if let (Some(_), Some(flush)) = (calls.component_test, calls.flush) {
+            // SAFETY: the entry is the address of the flying-item flush: the UI render context in rcx, the render
+            // context in rdx, the flag byte in r8.
+            let flush = unsafe { std::mem::transmute::<usize, FlushFn>(flush) };
+            // SAFETY: the UI render context and the render context are live for the dispatch; the flag byte is
+            // readable.
+            unsafe { flush(context, object, &flags_byte) };
         }
         if !FIRST_DRAW_LOGGED.swap(true, Ordering::Relaxed) {
             curia::info!("first item draw", { frame: animation, z: z });

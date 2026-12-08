@@ -1398,6 +1398,13 @@ resolved "FillingContainer.swapSlots" {
   fingerprint = "715cf638b06adb88"
 }
 
+resolved "FlyingItemRenderer.flushTessellator" {
+  kind        = "function"
+  value       = "0xe63c310"
+  recipes     = 2
+  fingerprint = "94542afc7e64ac5c"
+}
+
 resolved "Font.getLineLength" {
   kind        = "vslot"
   value       = "0x6"
@@ -1879,6 +1886,13 @@ resolved "ItemRegistryRef.getCreativeItemRegistry" {
   value       = "0x31bac20"
   recipes     = 2
   fingerprint = "b92609fd897ee5bb"
+}
+
+resolved "ItemRenderer.isComponentTessellatedItem" {
+  kind        = "function"
+  value       = "0xa527660"
+  recipes     = 2
+  fingerprint = "ccda5c50bd682f53"
 }
 
 resolved "ItemRenderer.renderGuiItemNew" {
