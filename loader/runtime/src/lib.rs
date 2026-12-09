@@ -11,12 +11,26 @@ pub use services::{
     CacheSource, CacheWindow, CameraMath, CameraScope, CaptureRing, CellSource, ChunkCacheSwitch, ClipBook,
     ColumnBlocks, ColumnWalk, DeriveSource, EventBus, FocusHold, FocusReplayBook, FreeCameraBook, GhostEntityBook,
     Grade, GroupBook, HandlerCapture, HideBook, HookChain, HostResolver, InjectionQueue, InlineIconBook, ItemDrawBook,
+<<<<<<< Updated upstream
     KeyTable, KindsScan, LeaseBook, LeviLaminaSource, LightBook, LightCell, LightDiff, MaterialPatch, MeshBook,
     MeshPost, ModRegistry, PointerPairs, PointerUpGate, PoseBook, ProviderRegistry, RenderScope, RequestBook,
+<<<<<<< HEAD
+=======
+    ResolverChain, ResolverSource, ResourceStore, RestoreBook, ScreenBook, ShapeBook, ShotBook, SkullTransform,
+    StackIdentity, StackLedger, StackRequestEncoder, SurfaceColumn, SurfaceRule, SymbolLookup, TextureBook,
+    TimeHoldBook, TopScreenWatch, TransientOptionBook, VirtualClock, WaypointTags, WireConnections, WorldTransform,
+=======
+    JoinSchemeBook, KeyTable, KindsScan, LeaseBook, LeviLaminaSource, LightBook, LightCell, LightDiff, MaterialPatch,
+    MeshBook, MeshPost, ModRegistry, PointerPairs, PointerUpGate, PoseBook, ProviderRegistry, RenderScope, RequestBook,
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
     ResolverChain, ResolverSource, ResourceStore, RestoreBook, ScreenBook, ServerListRoute, ServerListSource,
     ShapeBook, ShotBook, SkullTransform, StackIdentity, StackLedger, StackRequestEncoder, SurfaceColumn, SurfaceRule,
     SymbolLookup, TextureBook, TimeHoldBook, TopScreenWatch, TransientOptionBook, VirtualClock, WaypointTags,
     WireConnections, WorldTransform,
+<<<<<<< HEAD
+=======
+>>>>>>> Stashed changes
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 };
 pub use structs::{
     ActionScope, AmmlVersion, BlockChange, BlockTagError, BlockTagValue, CallOutcome, CameraBasis, CameraFrameGuard,
@@ -27,7 +41,7 @@ pub use structs::{
     ItemDrawRefusal, KeyVerdict, KindsOutcome, KindsScanned, LeaseNotice, LeaseRefusal, LeaseTerms, LightChange,
     LightPoint, LightRefusal, ListenError, ListenerId, MaterialBytes, MaterialChoice, MaterialPlan, MaterialWrite,
     MeshFree, MeshKey, MeshKind, MeshRefusal, ModRegistryError, ModScan, ModSpec, NoticeKind, OptionRestore,
-    OriginalValue, OriginalWrite, PanelNames, PoseRefusal, ProtocolValues, ProvideError, ReleaseOutcome,
+    OriginalValue, OriginalWrite, PanelNames, PingTarget, PoseRefusal, ProtocolValues, ProvideError, ReleaseOutcome,
     RenderFrameGuard, RequestAction, RequestDone, RequestMove, RequestRefusal, RequestSlot, RequestStep, RequestTick,
     ResourceError, ResourceId, ResourceKind, RestoreFlag, SavedWaypoint, ScreenChange, ScreenKindTable, ShapeKind,
     ShapeRefusal, ShapeRequest, ShapeSend, ShotRequest, SkippedMod, SkullFace, SlotRef, SlotRelease, SourceNote,

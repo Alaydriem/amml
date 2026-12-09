@@ -43,7 +43,7 @@ entry "Font.getLineLength" {
 
 entry "BitmapFont.vtable" {
   kind     = "global"
-  notes    = "The primary vtable of BitmapFont (the Font subclass that draws the glyph_XX pages; the exe has no RTTI name for it, the class name is from the font code). 0xF0EA8A0 on 26.60. Slot 0 is the destructor (0x15aece0), slot 29 is _getCharWidth (BitmapFont._getCharWidth). Three functions load it (`inspect xrefs`): two constructors (0x158aa80 and 0x158b4f0 on 26.60, called from the font repository builders 0xec8800 and 0xec61d0) and the destructor. Recipe 0 is the first constructor: the base constructor call, then the vtable store and the start of the path copy (`lea rdx,[rbp+..]; mov rcx,r14; call; nop; lea rax,[rip+..]; mov [r14],rax; mov r12,[rdi]; mov rbx,[rdi+..]; mov r13,[rdi+..]; xorps xmm0,xmm0; movups [r14+..],xmm0; movups [r14+..]`). Recipe 1 is the second constructor (the copy constructor shape: `mov rdi,rdx; mov rsi,rcx; call; mov rcx,rdi; lea rax,[rip+..]; mov [rsi],rax; xorps xmm0,xmm0; movups [rsi+..],xmm0; mov [rbp+..],rsi; movups [rsi+..]`). Both read the RIP target of the lea. They are in two functions. Every displacement, immediate and branch byte is a wildcard. The section check keeps the value in .rdata. The recipes were written on 26.60 only; 26.51 was not checked."
+  notes    = "The primary vtable of BitmapFont (the Font subclass that draws the glyph_XX pages; the exe has no RTTI name for it, the class name is from the font code). 0xF0EA8A0 on 26.60. Slot 0 is the destructor (0x15aece0), slot 29 is _getCharWidth (BitmapFont._getCharWidth). Three functions load it (`inspect xrefs`): two constructors (0x158aa80 and 0x158b4f0 on 26.60, called from the font repository builders 0xec8800 and 0xec61d0) and the destructor. Recipe 0 is the first constructor: the base constructor call, then the vtable store and the start of the path copy (`lea rdx,[rbp+..]; mov rcx,r14; call; nop; lea rax,[rip+..]; mov [r14],rax; mov r12,[rdi]; mov rbx,[rdi+..]; mov r13,[rdi+..]; xorps xmm0,xmm0; movups [r14+..],xmm0; movups [r14+..]`). Recipe 1 is the second constructor (the copy constructor shape: `mov rdi,rdx; mov rsi,rcx; call; mov rcx,rdi; lea rax,[rip+..]; mov [rsi],rax; xorps xmm0,xmm0; movups [rsi+..],xmm0; mov [rbp+..],rsi; movups [rsi+..]`). Both read the RIP target of the lea. They are in two functions. Every displacement, immediate and branch byte is a wildcard. The section check keeps the value in .rdata. The recipes were written on 26.60 only; 26.51 was not checked. What changed in 6aff85c6-40f68c25bd19613b (1.26.70.3): the second constructor (the copy constructor) is no longer a function of its own: the compiler inlined it into the function that builds the shared font (a make_shared-style control block, the object at +10h of the block). Recipe 1 is now a pattern_any. Alternative 0 is the old out-of-line shape. Alternative 1 anchors at the same place, the vtable store and the start of the path copy of the same constructor: the copy of the shared_ptr at +2A0h/+2A8h into the new object, `lea rax,[rip+..]; mov [obj+10h],rax; movups [obj+2C0h],xmm6; movups [obj+2D0h],xmm6; mov rdi,[src+2C0h]; cmp qword ptr [src+2C8h],10h`, which the old shape also has (members at +2B0h and +2C0h, the 10h small-string test). The alternative starts with the two moves of the shared_ptr copy so that the lea is at offset 14 in both. Registers, displacements and branches are wildcards. The table is the same one recipe 0 reads (the third reference to it; the other two are the first constructor and the destructor). Class: real code change (inlined callee)."
 
   recipe {
     step "pattern" {
@@ -57,8 +57,11 @@ entry "BitmapFont.vtable" {
   }
 
   recipe {
-    step "pattern" {
-      bytes  = "48 89 D7 48 89 CE E8 ?? ?? ?? ?? 48 89 F9 48 8D 05 ?? ?? ?? ?? 48 89 06 0F 57 C0 0F 11 86 ?? ?? ?? ?? 48 89 75 ?? 0F 11 86"
+    step "pattern_any" {
+      patterns = [
+        "48 89 D7 48 89 CE E8 ?? ?? ?? ?? 48 89 F9 48 8D 05 ?? ?? ?? ?? 48 89 06 0F 57 C0 0F 11 86 ?? ?? ?? ?? 48 89 75 ?? 0F 11 86",
+        "?? 8B ?? ?? ?? ?? ?? ?? 89 ?? ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 ?? ?? 0F 11 ?? ?? ?? ?? ?? 0F 11 ?? ?? ?? ?? ?? ?? 8B ?? ?? ?? ?? ?? ?? 83 ?? ?? ?? ?? ??",
+      ]
       offset = 14
     }
     step "operand" {

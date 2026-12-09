@@ -1,28 +1,59 @@
+<<<<<<< HEAD
 use std::collections::HashSet;
+=======
+use std::collections::{HashMap, HashSet};
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
+<<<<<<< HEAD
 use amml_runtime::ServerListRoute;
 use windows_sys::Win32::Foundation::{E_FAIL, S_OK};
 use windows_sys::core::HRESULT;
 
 use crate::{HookError, ImportHook, ImportSlot};
+=======
+use amml_runtime::{JoinSchemeBook, PingTarget, ServerListRoute};
+use windows_sys::Win32::Foundation::{E_FAIL, S_OK};
+use windows_sys::core::HRESULT;
+
+use crate::{HookError, HttpTrace, ImportHook, ImportSlot};
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 
 type SetUrlFn = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> HRESULT;
 type SetHeaderFn = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char, bool) -> HRESULT;
 type CloseFn = unsafe extern "C" fn(*mut c_void) -> HRESULT;
+<<<<<<< HEAD
 
 // The functions the replacements fall back to, in the order of `ServerListRedirect::FUNCTIONS`. Each is stored before
 // its import entries are rewritten and read after, so a replacement never sees a zero.
 static ORIGINALS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+=======
+type SetWriterFn = unsafe extern "C" fn(*mut c_void, usize, *mut c_void) -> HRESULT;
+type SetReaderFn = unsafe extern "C" fn(*mut c_void, usize, usize, *mut c_void) -> HRESULT;
+type StatusFn = unsafe extern "C" fn(*mut c_void, *mut u32) -> HRESULT;
+type NetworkErrorFn = unsafe extern "C" fn(*mut c_void, *mut HRESULT, *mut u32) -> HRESULT;
+type WebSocketConnectFn = unsafe extern "C" fn(*const c_char, *const c_char, *mut c_void, *mut c_void) -> HRESULT;
+
+// The functions the replacements fall back to, in the order of `ServerListRedirect::FUNCTIONS`. Each is stored before
+// its import entries are rewritten and read after, so a replacement never sees a zero.
+static ORIGINALS: [AtomicUsize; 8] = [const { AtomicUsize::new(0) }; 8];
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 // Whether a redirect is installed in this process.
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 // The base the Servers tab calls go to; `None` passes every call unchanged.
 static BASE: RwLock<Option<String>> = RwLock::new(None);
 // The call handles whose URL was sent to the base and that have not been closed or given another URL.
 static MARKED: Mutex<Option<HashSet<usize>>> = Mutex::new(None);
+<<<<<<< HEAD
+=======
+// The status pings in flight, by call handle.
+static PINGS: Mutex<Option<HashMap<usize, PingTarget>>> = Mutex::new(None);
+// What the answered status pings showed about each server address.
+static SCHEMES: Mutex<Option<JoinSchemeBook>> = Mutex::new(None);
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 // The paths already logged.
 static LOGGED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
@@ -39,12 +70,33 @@ pub struct ServerListRedirect {
 
 impl ServerListRedirect {
     /// The functions whose imports are rewritten, with the replacement of each. The first two are required.
+<<<<<<< HEAD
     pub const FUNCTIONS: &'static [&'static str] =
         &["HCHttpCallRequestSetUrl", "HCHttpCallRequestSetHeader", "HCHttpCallCloseHandle"];
+=======
+    pub const FUNCTIONS: &'static [&'static str] = &[
+        "HCHttpCallRequestSetUrl",
+        "HCHttpCallRequestSetHeader",
+        "HCHttpCallCloseHandle",
+        "HCHttpCallResponseSetResponseBodyWriteFunction",
+        "HCHttpCallRequestSetRequestBodyReadFunction",
+        "HCHttpCallResponseGetStatusCode",
+        "HCHttpCallResponseGetNetworkErrorCode",
+        "HCWebSocketConnectAsync",
+    ];
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 
     const SET_URL: usize = 0;
     const SET_HEADER: usize = 1;
     const CLOSE: usize = 2;
+<<<<<<< HEAD
+=======
+    const SET_WRITER: usize = 3;
+    const SET_READER: usize = 4;
+    const STATUS: usize = 5;
+    const NETWORK_ERROR: usize = 6;
+    const WS_CONNECT: usize = 7;
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
     const MAX_LOGGED: usize = 32;
 
     /// Rewrites the imports of the module at `module_base`.
@@ -80,7 +132,11 @@ impl ServerListRedirect {
                 }
             };
             let Some(first) = found.first() else {
+<<<<<<< HEAD
                 if index == Self::CLOSE {
+=======
+                if index >= Self::CLOSE {
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
                     continue;
                 }
                 redirect.restore();
@@ -123,7 +179,16 @@ impl ServerListRedirect {
         match index {
             Self::SET_URL => Self::set_url as *const () as usize,
             Self::SET_HEADER => Self::set_header as *const () as usize,
+<<<<<<< HEAD
             _ => Self::close as *const () as usize,
+=======
+            Self::CLOSE => Self::close as *const () as usize,
+            Self::SET_WRITER => Self::set_writer as *const () as usize,
+            Self::SET_READER => Self::set_reader as *const () as usize,
+            Self::STATUS => Self::status as *const () as usize,
+            Self::NETWORK_ERROR => Self::network_error as *const () as usize,
+            _ => Self::ws_connect as *const () as usize,
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
         }
     }
 
@@ -175,6 +240,45 @@ impl ServerListRedirect {
 
     // The URL `call` goes to: the handle's mark ends, and when the URL is a Servers tab URL and a base is set, the
     // handle is marked and the rewritten URL is returned.
+<<<<<<< HEAD
+=======
+    // Notes a success status of a status ping.
+    fn note_answer(call: usize, status: u32) {
+        if !(200..300).contains(&status) {
+            return;
+        }
+        let Some(target) = Self::pings().as_ref().and_then(|map| map.get(&call).cloned()) else { return };
+        Self::schemes().get_or_insert_with(JoinSchemeBook::new).record_answer(&target);
+    }
+
+    fn pings() -> MutexGuard<'static, Option<HashMap<usize, PingTarget>>> {
+        PINGS.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn schemes() -> MutexGuard<'static, Option<JoinSchemeBook>> {
+        SCHEMES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    // Keeps `call` as a status ping when `url` is one, so its answer can be noted.
+    fn note_ping(call: usize, url: &str) {
+        let mut pings = Self::pings();
+        let map = pings.get_or_insert_with(HashMap::new);
+        match JoinSchemeBook::ping_of(url) {
+            Some(target) => map.insert(call, target),
+            None => map.remove(&call),
+        };
+    }
+
+    // The http URL of a featured join to a server that answered its status ping only over http, while a source is
+    // set. The call keeps its headers: it goes to the server the person chose, as a join from the saved list does.
+    fn join_scheme(url: &str) -> Option<CString> {
+        BASE.read().unwrap_or_else(PoisonError::into_inner).as_ref()?;
+        let target = Self::schemes().as_ref()?.join_url(url)?;
+        curia::info!("featured join sent over http", { path: Self::path_of(url) });
+        CString::new(target).ok()
+    }
+
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
     fn route(call: usize, url: *const c_char) -> Option<CString> {
         Self::unmark(call);
         if url.is_null() {
@@ -182,6 +286,13 @@ impl ServerListRedirect {
         }
         // SAFETY: `HCHttpCallRequestSetUrl` takes a NUL-terminated URL that lives for the call.
         let text = unsafe { CStr::from_ptr(url) }.to_str().ok()?;
+<<<<<<< HEAD
+=======
+        Self::note_ping(call, text);
+        if let Some(target) = Self::join_scheme(text) {
+            return Some(target);
+        }
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
         let target = {
             let base = BASE.read().unwrap_or_else(PoisonError::into_inner);
             ServerListRoute::rewrite(text, base.as_deref()?)?
@@ -197,6 +308,10 @@ impl ServerListRedirect {
         // The rewritten URL lives until the original returns; the library copies it.
         let target = routed.ok().flatten();
         let pointer = target.as_ref().map_or(url, |target| target.as_ptr());
+<<<<<<< HEAD
+=======
+        HttpTrace::on_url(call as usize, method, url, pointer);
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
         match Self::original::<SetUrlFn>(Self::SET_URL) {
             // SAFETY: the original takes the arguments the caller passed to this replacement, with the URL either
             // the caller's or a NUL-terminated copy that lives past the call.
@@ -231,10 +346,81 @@ impl ServerListRedirect {
     extern "C" fn close(call: *mut c_void) -> HRESULT {
         // A failed unmark leaves the mark, which the next `SetUrl` on the handle clears.
         let _ = catch_unwind(|| Self::unmark(call as usize));
+<<<<<<< HEAD
+=======
+        let _ = catch_unwind(|| Self::pings().as_mut().map(|map| map.remove(&(call as usize))));
+        HttpTrace::on_close(call as usize);
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
         match Self::original::<CloseFn>(Self::CLOSE) {
             // SAFETY: the original takes the argument the caller passed to this replacement.
             Some(original) => unsafe { original(call) },
             None => E_FAIL,
         }
     }
+<<<<<<< HEAD
+=======
+    extern "C" fn set_writer(call: *mut c_void, writer: usize, context: *mut c_void) -> HRESULT {
+        HttpTrace::on_set_writer(call as usize, writer);
+        let ours = if writer == 0 { 0 } else { HttpTrace::write as *const () as usize };
+        match Self::original::<SetWriterFn>(Self::SET_WRITER) {
+            // SAFETY: the original takes the caller's arguments, with the writer swapped for one of the same signature
+            // that calls the caller's writer.
+            Some(original) => unsafe { original(call, ours, context) },
+            None => E_FAIL,
+        }
+    }
+
+    extern "C" fn set_reader(call: *mut c_void, reader: usize, size: usize, context: *mut c_void) -> HRESULT {
+        HttpTrace::on_set_reader(call as usize, reader, size);
+        let ours = if reader == 0 { 0 } else { HttpTrace::read as *const () as usize };
+        match Self::original::<SetReaderFn>(Self::SET_READER) {
+            // SAFETY: the original takes the caller's arguments, with the reader swapped for one of the same signature
+            // that calls the caller's reader.
+            Some(original) => unsafe { original(call, ours, size, context) },
+            None => E_FAIL,
+        }
+    }
+
+    extern "C" fn status(call: *mut c_void, code: *mut u32) -> HRESULT {
+        let result = match Self::original::<StatusFn>(Self::STATUS) {
+            // SAFETY: the original takes the arguments the caller passed to this replacement.
+            Some(original) => unsafe { original(call, code) },
+            None => E_FAIL,
+        };
+        if result == S_OK && !code.is_null() {
+            // SAFETY: the original stored the status at `code`.
+            let status = unsafe { *code };
+            let _ = catch_unwind(|| Self::note_answer(call as usize, status));
+            HttpTrace::on_status(call as usize, status);
+        }
+        result
+    }
+
+    extern "C" fn network_error(call: *mut c_void, error: *mut HRESULT, platform: *mut u32) -> HRESULT {
+        let result = match Self::original::<NetworkErrorFn>(Self::NETWORK_ERROR) {
+            // SAFETY: the original takes the arguments the caller passed to this replacement.
+            Some(original) => unsafe { original(call, error, platform) },
+            None => E_FAIL,
+        };
+        if result == S_OK && !error.is_null() && !platform.is_null() {
+            // SAFETY: the original stored both codes.
+            HttpTrace::on_network_error(call as usize, unsafe { *error }, unsafe { *platform });
+        }
+        result
+    }
+
+    extern "C" fn ws_connect(
+        uri: *const c_char,
+        protocol: *const c_char,
+        socket: *mut c_void,
+        block: *mut c_void,
+    ) -> HRESULT {
+        HttpTrace::on_websocket(uri, protocol);
+        match Self::original::<WebSocketConnectFn>(Self::WS_CONNECT) {
+            // SAFETY: the original takes the arguments the caller passed to this replacement.
+            Some(original) => unsafe { original(uri, protocol, socket, block) },
+            None => E_FAIL,
+        }
+    }
+>>>>>>> 5ec16ba (chore: 26.70-fixes)
 }

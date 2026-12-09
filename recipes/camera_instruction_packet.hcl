@@ -1,6 +1,6 @@
 entry "CameraInstructionPacket.mCameraInstruction" {
   kind     = "field"
-  notes    = "Offset of `mCameraInstruction` (CameraInstruction, 150h bytes) in CameraInstructionPacket: 30h in 26.51 (LeviLamina header: PayloadPacket<CameraInstructionPacketPayload>, the Packet base is 30h bytes; the packet is 188h bytes, as its deleting destructor frees). The trivially copyable front of the instruction (B0h bytes, up to mSpline) is copied with memcpy from packet+30h. Recipe 0 is the packet copy constructor (0x84ede70: `lea rax,[rip+vtable]; mov [rbx],rax; lea rcx,[rbx+30h]; lea rdx,[rdi+30h]; mov r8d,0B0h; call`), reading the displacement of `lea rcx,[rbx+30h]`. Recipe 1 is the camera system that handles the packet (0x5679ad0: `mov r14,rdx; mov rsi,rcx; lea rdx,[rcx+30h]; lea rcx,[rbp-58h]; mov r8d,0B0h; call`), reading the displacement of `lea rdx,[rcx+30h]`. The two recipes are in two functions and share no pattern bytes. Every displacement, immediate and RIP offset is a wildcard."
+  notes    = "Offset of `mCameraInstruction` (CameraInstruction, 150h bytes) in CameraInstructionPacket: 30h in 26.51 (LeviLamina header: PayloadPacket<CameraInstructionPacketPayload>, the Packet base is 30h bytes; the packet is 188h bytes, as its deleting destructor frees). The trivially copyable front of the instruction (B0h bytes, up to mSpline) is copied with memcpy from packet+30h. Recipe 0 is the packet copy constructor (0x84ede70: `lea rax,[rip+vtable]; mov [rbx],rax; lea rcx,[rbx+30h]; lea rdx,[rdi+30h]; mov r8d,0B0h; call`), reading the displacement of `lea rcx,[rbx+30h]`. Recipe 1 is the camera system that handles the packet (0x5679ad0: `mov r14,rdx; mov rsi,rcx; lea rdx,[rcx+30h]; lea rcx,[rbp-58h]; mov r8d,0B0h; call`), reading the displacement of `lea rdx,[rcx+30h]`. The two recipes are in two functions and share no pattern bytes. Every displacement, immediate and RIP offset is a wildcard. Recipe 1 is a pattern_any, one alternative per register shape: alternative 0 has `mov r14,rdx` at the head, alternative 1 (1.26.70.3) has `mov rbx,rdx`. What changed in 6aff85c6-40f68c25bd19613b (1.26.70.3): the camera system keeps the same code at the anchor (`mov rsi,rcx; lea rdx,[rcx+30h]; lea rcx,[rbp-..]; mov r8d,0B0h; call`); only the register that holds the second argument changed (r14 became rbx). Class: would have survived with a better recipe."
 
   recipe {
     step "pattern" {
@@ -14,8 +14,11 @@ entry "CameraInstructionPacket.mCameraInstruction" {
   }
 
   recipe {
-    step "pattern" {
-      bytes  = "49 89 D6 48 89 CE 48 8D 51 ?? 48 8D 4D ?? 41 B8 ?? ?? ?? ?? E8"
+    step "pattern_any" {
+      patterns = [
+        "49 89 D6 48 89 CE 48 8D 51 ?? 48 8D 4D ?? 41 B8 ?? ?? ?? ?? E8",
+        "48 89 D3 48 89 CE 48 8D 51 ?? 48 8D 4D ?? 41 B8 ?? ?? ?? ?? E8",
+      ]
       offset = 6
     }
     step "operand" {

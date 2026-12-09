@@ -27,6 +27,7 @@ mod host_resolver;
 mod injection_queue;
 mod inline_icon_book;
 mod item_draw_book;
+mod join_scheme_book;
 mod key_table;
 mod kinds_scan;
 mod lease_book;
