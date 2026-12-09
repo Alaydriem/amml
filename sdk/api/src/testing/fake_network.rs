@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 
 use amml_abi::{AmmlImageView, AmmlPlayerListEntry, AmmlStatus, AmmlStr, NETWORK_TEXT_NAME, NETWORK_TEXT_XUID};
-use amml_runtime::{ServerListSource, SourceRefusal};
+use amml_runtime::{CatalogRefusal, ServerCatalog, ServerListSource, SourceRefusal};
 
 use crate::testing::fake_skin::FakeImage;
 use crate::testing::{FakeNetworkRun, FakePlayerEntry, FakeSkin};
@@ -17,6 +17,7 @@ pub(crate) struct FakeNetwork {
     protocol: Cell<u32>,
     chunk_cache_wish: Cell<Option<bool>>,
     server_list: RefCell<ServerListSource>,
+    server_catalog: RefCell<ServerCatalog>,
 }
 
 impl FakeNetwork {
@@ -53,10 +54,21 @@ impl FakeNetwork {
         self.server_list.borrow().base().map(str::to_string)
     }
 
-    /// The fake mod is disabled: its wish and its source end.
+    /// The fake mod sets its catalog items; the rules of the loader's `ServerCatalog` apply.
+    pub(crate) fn set_server_catalog(&self, items: &str) -> Result<(), CatalogRefusal> {
+        self.server_catalog.borrow_mut().set(Self::OWNER, items)
+    }
+
+    /// The Ids of the held catalog items, in order.
+    pub(crate) fn server_catalog(&self) -> Option<Vec<String>> {
+        self.server_catalog.borrow().items().map(|items| items.ids())
+    }
+
+    /// The fake mod is disabled: its wish, its source and its catalog end.
     pub(crate) fn disable_owner(&self) {
         self.chunk_cache_wish.set(None);
         self.server_list.borrow_mut().clear(Self::OWNER);
+        self.server_catalog.borrow_mut().clear(Self::OWNER);
     }
 
     /// A player list dispatch starts. At most 4096 entries are given.

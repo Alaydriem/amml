@@ -1255,6 +1255,11 @@ impl FakeGame {
         self.state.network().chunk_cache_wish()
     }
 
+    /// The Ids of the catalog items of the fake mod from `Network::set_server_catalog`; `None` when it holds none.
+    pub fn server_catalog(&self) -> Option<Vec<String>> {
+        self.state.network().server_catalog()
+    }
+
     /// The Servers tab source of the fake mod from `Network::set_server_list_source`; `None` when the mod set none,
     /// withdrew it or was disabled.
     pub fn server_list_source(&self) -> Option<String> {

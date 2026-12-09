@@ -434,3 +434,27 @@ fn the_server_list_source_ends_with_the_mod() {
     fake.disable::<ServerListMod>();
     assert_eq!(fake.server_list_source(), None);
 }
+
+#[test]
+fn set_server_catalog_needs_its_area_and_takes_items_with_ids() {
+    let fake = FakeGame::new();
+    let network = fake.ctx().network();
+    assert_eq!(network.set_server_catalog(r#"[{"Id":"a"}]"#), Err(ApiError::NotAvailable));
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    assert_eq!(network.set_server_catalog(r#"[{"Id":"a"},{"Id":"b"}]"#), Ok(()));
+    assert_eq!(fake.server_catalog(), Some(vec!["a".to_string(), "b".to_string()]));
+    assert_eq!(network.set_server_catalog(r#"[{"Title":"x"}]"#), Err(ApiError::Loader(AmmlStatus::INVALID_ARGUMENT)));
+    assert_eq!(fake.server_catalog(), Some(vec!["a".to_string(), "b".to_string()]));
+    assert_eq!(network.set_server_catalog(""), Ok(()));
+    assert_eq!(fake.server_catalog(), None);
+}
+
+#[test]
+fn the_server_catalog_ends_with_the_mod() {
+    let fake = FakeGame::new();
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    assert_eq!(fake.ctx().network().set_server_catalog(r#"[{"Id":"a"}]"#), Ok(()));
+
+    fake.disable::<ServerListMod>();
+    assert_eq!(fake.server_catalog(), None);
+}

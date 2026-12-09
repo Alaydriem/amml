@@ -14,6 +14,7 @@ impl ServerListRoute {
         "/api/v1.0/layout/fabs",
         "/api/v1.0/layout/mcd_experiencepdp_",
     ];
+    const CATALOG_PATH: &'static str = "/api/v2.0/discovery/blob/client";
     const DROPPED_HEADERS: [&'static str; 2] = ["authorization", "session-id"];
 
     /// The URL to call instead of `url`: `base` without a trailing `/`, then the path and query of `url`. `None` when
@@ -34,6 +35,14 @@ impl ServerListRoute {
             return None;
         }
         Some(format!("{}{}", base.trim_end_matches('/'), tail))
+    }
+
+    /// Whether `url` is an `https://` call for the game's discovery catalog on a Servers tab host.
+    pub fn is_catalog_call(url: &str) -> bool {
+        let Some(rest) = url.strip_prefix("https://") else { return false };
+        let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let (authority, tail) = rest.split_at(authority_end);
+        Self::is_tab_host(authority) && tail.starts_with(Self::CATALOG_PATH)
     }
 
     /// Whether the header `name` is never passed on a rewritten call (any case).

@@ -47,10 +47,19 @@ pub type NetworkSetClientChunkCacheFn = unsafe extern "C" fn(module: AmmlStr, en
 /// disabled mod loses the source. Area `network.server_list`.
 pub type NetworkSetServerListSourceFn = unsafe extern "C" fn(module: AmmlStr, base: AmmlStr) -> AmmlStatus;
 
+/// Sets the discovery catalog items of `module`: `items` is a JSON array of catalog items, each an object with a text
+/// `Id`. The game's own catalog call is then not sent to the server list source: it goes to Microsoft, and the loader
+/// adds these items to the end of its answer before the game reads it, so the game knows their experience ids whatever
+/// the Servers tab shows later. An empty `items` from the holder withdraws them. `INVALID_ARGUMENT` for items that are
+/// not such an array (at most 64 items, 256 KB), `REFUSED` when another mod holds the catalog, `NOT_AVAILABLE` when the
+/// area is not offered or the game module does not import `HCHttpCallPerformAsync`. Any thread, before or after the
+/// first frame; the game reads its catalog once, at start. A disabled mod loses the items. Area `network.server_list`.
+pub type NetworkSetServerCatalogFn = unsafe extern "C" fn(module: AmmlStr, items: AmmlStr) -> AmmlStatus;
+
 /// The network functions of `AmmlServices`: the player list and skin reads of the `PlayerListUpdate` and
 /// `PlayerSkinChanged` events (areas `network.skin`, `network.skin_animated`, `network.skin_geometry` and
 /// `network.skin_details`). The player list and skin functions give `REFUSED` when no event of the calling thread runs;
-/// `protocol_version` and `set_server_list_source` answer on any thread and `set_client_chunk_cache` on the game thread
+/// `protocol_version`, `set_server_list_source` and `set_server_catalog` answer on any thread and `set_client_chunk_cache` on the game thread
 /// (`REFUSED` elsewhere). The table only
 /// grows: a function added later is appended, `size` and `version` grow, and a reader calls a function only when `size`
 /// covers it.
@@ -73,6 +82,7 @@ pub struct AmmlNetworkTable {
     pub protocol_version: Option<NetworkProtocolVersionFn>,
     pub set_client_chunk_cache: Option<NetworkSetClientChunkCacheFn>,
     pub set_server_list_source: Option<NetworkSetServerListSourceFn>,
+    pub set_server_catalog: Option<NetworkSetServerCatalogFn>,
 }
 
 impl AmmlNetworkTable {
@@ -82,6 +92,8 @@ impl AmmlNetworkTable {
     pub const SIZE_V2: u32 = 112;
     /// `size` of a v3 network table: v2 plus `set_server_list_source`.
     pub const SIZE_V3: u32 = 120;
+    /// `size` of a v4 network table: v3 plus `set_server_catalog`.
+    pub const SIZE_V4: u32 = 128;
 
     /// A copy of the table at `table`, read as far as its own `size` covers; a later field is `None`. A null table, or
     /// one shorter than v1, gives `None`.
@@ -109,4 +121,4 @@ impl AmmlNetworkTable {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<AmmlNetworkTable>() == AmmlNetworkTable::SIZE_V3 as usize);
+const _: () = assert!(core::mem::size_of::<AmmlNetworkTable>() == AmmlNetworkTable::SIZE_V4 as usize);

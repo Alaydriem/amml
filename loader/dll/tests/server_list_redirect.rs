@@ -1,4 +1,6 @@
-use amml::ServerListRedirect;
+use amml::{CatalogCalls, ServerListRedirect};
+use amml_runtime::CatalogItems;
+use serde_json::{Value, json};
 
 use crate::support::{FolderProbe, ServerListProbe};
 
@@ -152,4 +154,74 @@ fn server_list_restore_puts_the_imports_back() {
     probe.set_url(7, BLOB);
 
     assert_eq!(probe.take(), [format!("url|7|GET|{BLOB}")]);
+}
+
+const ANSWER: &str = r#"{"status":"OK","code":200,"data":{"Count":1,"Items":[{"Id":"ms-a"}]}}"#;
+const ITEMS: &str = r#"[{"Id":"slot-0"},{"Id":"slot-1"}]"#;
+
+fn ids(body: &[u8]) -> (u64, Vec<String>) {
+    let root: Value = serde_json::from_slice(body).unwrap();
+    let ids = root["data"]["Items"].as_array().unwrap().iter().map(|i| i["Id"].as_str().unwrap().to_string()).collect();
+    (root["data"]["Count"].as_u64().unwrap(), ids)
+}
+
+#[test]
+fn catalog_items_reach_the_game_whole_before_its_completion_routine() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    assert!(ServerListRedirect::catalog_ready());
+    ServerListRedirect::set_base(Some(BASE.to_string()));
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    probe.set_body(ANSWER.as_bytes());
+
+    let (body, at_completion) = probe.fetch(7, BLOB, true);
+
+    assert_eq!(ids(&body), (3, vec!["ms-a".into(), "slot-0".into(), "slot-1".into()]));
+    assert_eq!(at_completion, Some(body.len()));
+    // The catalog call went to Microsoft, not to the base, so it keeps its tokens.
+    let calls = probe.take();
+    assert_eq!(calls[0], format!("url|7|POST|{BLOB}"));
+    probe.set_header(7, "authorization", "MCToken ok");
+    assert_eq!(probe.take(), ["header|7|authorization|MCToken ok"]);
+}
+
+#[test]
+fn catalog_items_reach_a_game_that_reads_the_status_without_a_routine() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    probe.set_body(ANSWER.as_bytes());
+
+    let (body, at_completion) = probe.fetch(7, BLOB, false);
+
+    assert_eq!(at_completion, None);
+    assert_eq!(ids(&body).1, ["ms-a", "slot-0", "slot-1"]);
+}
+
+#[test]
+fn other_calls_and_a_catalog_without_items_pass_unchanged() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    probe.set_body(ANSWER.as_bytes());
+
+    assert_eq!(probe.fetch(7, BLOB, true).0, ANSWER.as_bytes());
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    let (body, at_completion) = probe.fetch(8, OTHER, true);
+    assert_eq!(body, ANSWER.as_bytes());
+    assert_eq!(at_completion, Some(ANSWER.len()));
+    let not_catalog = json!({"status": "OK"}).to_string();
+    probe.set_body(not_catalog.as_bytes());
+    assert_eq!(probe.fetch(9, BLOB, true).0, not_catalog.as_bytes());
+}
+
+#[test]
+fn without_items_the_catalog_call_goes_to_the_base_as_before() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    ServerListRedirect::set_base(Some(BASE.to_string()));
+    CatalogCalls::set_items(None);
+
+    probe.set_url(7, BLOB);
+
+    assert_eq!(probe.take(), ["url|7|GET|http://127.0.0.1:4001/api/v2.0/discovery/blob/client?x=1"]);
 }

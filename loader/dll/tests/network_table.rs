@@ -550,8 +550,8 @@ fn start_cache() -> (Harness, ModLoader) {
 fn protocol_reads_the_derived_value() {
     let harness = start();
     let table = table(&harness);
-    assert_eq!(table.size, AmmlNetworkTable::SIZE_V3);
-    assert_eq!(table.version, 3);
+    assert_eq!(table.size, AmmlNetworkTable::SIZE_V4);
+    assert_eq!(table.version, 4);
 
     assert_eq!(protocol(&table), (AmmlStatus::OK, NetworkGame::PROTOCOL as u32));
     // Any thread, with the gate shut.
@@ -638,7 +638,7 @@ fn server_list_area_is_offered_when_the_imports_exist() {
     let (harness, _loader) = start_server_list(&probe);
 
     assert!(harness.state.areas().is_available(SERVER_LIST, 1));
-    assert_eq!(table(&harness).size, AmmlNetworkTable::SIZE_V3);
+    assert_eq!(table(&harness).size, AmmlNetworkTable::SIZE_V4);
 }
 
 #[test]
