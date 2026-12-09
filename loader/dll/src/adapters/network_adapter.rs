@@ -9,10 +9,10 @@ use amml_abi::{
 };
 use amml_data::{AdapterCatalog, Availability, NeedKind};
 use amml_msvc::MsvcHeap;
-use amml_runtime::{ChunkCacheSwitch, ServerListSource, SourceRefusal};
+use amml_runtime::{CatalogItems, CatalogRefusal, ChunkCacheSwitch, ServerCatalog, ServerListSource, SourceRefusal};
 
 use crate::{
-    ChunkCacheDetours, ClientAdapter, EventHub, HostProcess, LoaderState, NetworkEvent, NetworkEventKind,
+    CatalogCalls, ChunkCacheDetours, ClientAdapter, EventHub, HostProcess, LoaderState, NetworkEvent, NetworkEventKind,
     NetworkListLayout, NetworkScope, ObjectRead, PacketDetours, ServerListRedirect, SessionAdapter, SkinAnimatedLayout,
     SkinDetailsLayout, SkinGeometryLayout, SkinPacketLayout, SkinReader, ThreadNote, WireDetours,
 };
@@ -52,6 +52,8 @@ pub struct NetworkAdapter {
     wishes: Mutex<ChunkCacheSwitch>,
     // Held while `ServerListRedirect` has a base set, so the holder and the base change together.
     server_list: Mutex<ServerListSource>,
+    // Held while `CatalogCalls` has items set, so the holder and the items change together.
+    catalog: Mutex<ServerCatalog>,
     // The rewritten imports; `Some` once the Servers tab calls are routed.
     redirect: Option<ServerListRedirect>,
 }
@@ -183,6 +185,7 @@ impl NetworkAdapter {
             protocol,
             wishes: Mutex::new(ChunkCacheSwitch::new()),
             server_list: Mutex::new(ServerListSource::new()),
+            catalog: Mutex::new(ServerCatalog::new()),
             redirect,
         };
         if ADAPTER.set(adapter).is_err() {
@@ -276,8 +279,41 @@ impl NetworkAdapter {
         Ok(())
     }
 
-    /// The mod at `owner` is disabled: its Servers tab source and its chunk cache wish end.
+    /// The mod at `owner` sets the catalog items added to the game's discovery catalog answer, or withdraws them with
+    /// an empty `items`. Any thread, at any time. `NOT_AVAILABLE` when the area is not offered or the catalog answer
+    /// cannot be merged, `REFUSED` while another mod holds the catalog, `INVALID_ARGUMENT` for items
+    /// `CatalogItems` does not accept.
+    pub fn set_server_catalog(&self, owner: usize, items: &str) -> Result<(), AmmlStatus> {
+        if self.redirect.is_none()
+            || !ServerListRedirect::catalog_ready()
+            || !self.state.areas().is_available(Self::SERVER_LIST, Self::AREA_VERSION)
+        {
+            return Err(AmmlStatus::NOT_AVAILABLE);
+        }
+        let mut catalog = self.catalog();
+        match catalog.set(owner, items) {
+            Ok(()) => {}
+            Err(CatalogRefusal::HeldByOther) => return Err(AmmlStatus::REFUSED),
+            Err(CatalogRefusal::BadItems) => return Err(AmmlStatus::INVALID_ARGUMENT),
+        }
+        let held = catalog.items().cloned();
+        let count = held.as_ref().map_or(0, CatalogItems::len);
+        CatalogCalls::set_items(held);
+        drop(catalog);
+        curia::info!("servers catalog", { items: count });
+        Ok(())
+    }
+
+    /// The mod at `owner` is disabled: its Servers tab source, its catalog items and its chunk cache wish end.
     pub fn disable_owner(&self, owner: usize) {
+        let mut catalog = self.catalog();
+        if catalog.clear(owner) {
+            CatalogCalls::set_items(None);
+            drop(catalog);
+            curia::info!("servers catalog ended");
+        } else {
+            drop(catalog);
+        }
         let mut source = self.server_list();
         if source.clear(owner) {
             ServerListRedirect::set_base(None);
@@ -316,6 +352,10 @@ impl NetworkAdapter {
         if !CACHE_LOGGED.swap(true, Ordering::AcqRel) {
             curia::info!("client chunk cache switched off for a status packet");
         }
+    }
+
+    fn catalog(&self) -> MutexGuard<'_, ServerCatalog> {
+        self.catalog.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn server_list(&self) -> MutexGuard<'_, ServerListSource> {

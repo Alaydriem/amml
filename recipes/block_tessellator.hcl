@@ -26,7 +26,7 @@ entry "BlockTessellator.ctor" {
 entry "BlockTessellator.dtor" {
   kind      = "function"
   msvc_name = "??1BlockTessellator@@QEAA@XZ"
-  notes     = "BlockTessellator::~BlockTessellator(): rcx = this; the caller frees the 479E0h bytes after it. It frees the vector at this+479B8h and destroys the members near the end of the object. The ClientInstance init and the LevelRenderer rebuild function both destroy the old tessellator with it before a sized delete of 479E0h. Recipe 0 starts at the setRegion call of the LevelRenderer rebuild function and takes `test rdi,rdi; je; mov rcx,rdi; call` in the same function. Recipe 1 is the LevelRenderer destructor: `lea rax,[rsi+..]; mov qword ptr [rax],0; mov rdi,[rsi+..]; test rdi,rdi; je; mov rcx,rdi; call` (the LevelRenderer tessellator at +390h). Check function_start. The ModRM bytes of the load, the test and the mov in recipe 1 are wildcards. What changed in 6ad79ee4-17d51891a1119914 (26.60): the LevelRenderer destructor holds the tessellator in rbx instead of rdi, so recipe 1 did not match. The new site was accepted on two facts from the 26.51 site: the same sequence (clear a qword, load the tessellator, destroy it, sized delete of 479E0h), and the same callers count of the destructor (7 on each build). Would have survived with a better recipe."
+  notes     = "BlockTessellator::~BlockTessellator(): rcx = this; the caller frees the 479E0h bytes after it. It frees the vector at this+479B8h and destroys the members near the end of the object. The ClientInstance init and the LevelRenderer rebuild function both destroy the old tessellator with it before a sized delete of 479E0h. Recipe 0 starts at the setRegion call of the LevelRenderer rebuild function and takes `test rdi,rdi; je; mov rcx,rdi; call` in the same function. Recipe 1 is the LevelRenderer destructor: `lea rax,[rsi+..]; mov qword ptr [rax],0; mov rdi,[rsi+..]; test rdi,rdi; je; mov rcx,rdi; call` (the LevelRenderer tessellator at +390h). Check function_start. The ModRM bytes of the load, the test and the mov in recipe 1 are wildcards. What changed in 6ad79ee4-17d51891a1119914 (26.60): the LevelRenderer destructor holds the tessellator in rbx instead of rdi, so recipe 1 did not match. The new site was accepted on two facts from the 26.51 site: the same sequence (clear a qword, load the tessellator, destroy it, sized delete of 479E0h), and the same callers count of the destructor (7 on each build). Would have survived with a better recipe. What changed in 6aff85c6-40f68c25bd19613b: the LevelRenderer destructor now clears its qword through r15 (`mov qword ptr [r15],0`, with the address loaded earlier) and loads the tessellator into r14 (`mov r14,[rsi+..]; test r14,r14; je; mov rcx,r14; call`), so recipe 1 matched nothing. Recipe 1 is now a pattern_any: alternative 1 is that run with the register bytes wildcarded; seven leading wildcards put the call at offset 29 as in alternative 0. It matches once on 6aff85c6-40f68c25bd19613b (in the LevelRenderer destructor, which then frees 479E0h bytes) and not on 6afa31ec-6f4b2f38c1f772e3. Class: would have survived with a better recipe (register allocation)."
 
   recipe {
     step "pattern" { bytes = "48 39 79 ?? 0F 84 ?? ?? ?? ?? 48 89 FA E8" }
@@ -41,8 +41,11 @@ entry "BlockTessellator.dtor" {
   }
 
   recipe {
-    step "pattern" {
-      bytes  = "48 8D 86 ?? ?? ?? ?? 48 C7 00 ?? ?? ?? ?? 48 8B ?? ?? ?? ?? ?? 48 85 ?? 74 ?? 48 89 ?? E8"
+    step "pattern_any" {
+      patterns = [
+        "48 8D 86 ?? ?? ?? ?? 48 C7 00 ?? ?? ?? ?? 48 8B ?? ?? ?? ?? ?? 48 85 ?? 74 ?? 48 89 ?? E8",
+        "?? ?? ?? ?? ?? ?? ?? 49 C7 07 ?? ?? ?? ?? 4C 8B ?? ?? ?? ?? ?? 4D 85 ?? 74 ?? 4C 89 ?? E8",
+      ]
       offset = 29
     }
     step "operand" {

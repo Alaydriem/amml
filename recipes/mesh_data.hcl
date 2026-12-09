@@ -1,6 +1,6 @@
 entry "MeshData.clear" {
   kind     = "function"
-  notes    = "void mce::MeshData::clear(): rcx = this. A leaf without .pdata on both builds. It resets mMode, the bounds and the field flags of a MeshData whose vectors are already empty (it does not free them). The 26.51 MeshData constructor is `memset(this+8, 0, 148h)` and then this call; on 26.60 that constructor is not a function any more (it is inlined into the Tessellator constructor, and of the 288 direct callers of clear on 26.60 the only small one is Tessellator.clear), so the mod builds an empty MeshData itself: zeroed bytes, then this call. Tessellator.clear calls it on this+8 (`add rcx,8; call`), and Mesh.moveCtor calls it on its MeshData after the memset (`xor edx,edx; call memset; mov [rbp+..],r64; mov rcx,r64; call`). Recipe 0 is the call in Tessellator.clear, read as a branch target. Recipe 1 is the call in Mesh.moveCtor (offset 14; it runs past the memset call, with no nop on either build), read as a branch target; the REX and ModRM bytes of the store and the mov are wildcards. Check leaf_start. This entry replaces MeshData.ctor, which does not exist on 6ad79ee4-17d51891a1119914 (26.60): real code change."
+  notes    = "void mce::MeshData::clear(): rcx = this. A leaf without .pdata on both builds. It resets mMode, the bounds and the field flags of a MeshData whose vectors are already empty (it does not free them). The 26.51 MeshData constructor is `memset(this+8, 0, 148h)` and then this call; on 26.60 that constructor is not a function any more (it is inlined into the Tessellator constructor, and of the 288 direct callers of clear on 26.60 the only small one is Tessellator.clear), so the mod builds an empty MeshData itself: zeroed bytes, then this call. Tessellator.clear calls it on this+8 (`add rcx,8; call`), and Mesh.moveCtor calls it on its MeshData after the memset (`xor edx,edx; call memset; mov [rbp+..],r64; mov rcx,r64; call`). Recipe 0 is the call in Tessellator.clear, read as a branch target. Recipe 1 is a call in Tessellator.end, read as a branch target: the reset of the Tessellator state (`mov byte ptr [rsi+..],0` of the last flag, then a register move of the MeshData pointer into rcx or rdi, then `call`), a pattern_any with one alternative per build, the call at offset 10 in both. Alternative 0 (26.60 and 26.65) is the third reset in the function, `mov rcx,r14; call`; alternative 1 (70.x) is the first reset, `mov rdi,rdx; call` (the register moves differ per build and are kept: they tell the resets apart, and each alternative matches once on its own build and zero times on the other). Check leaf_start. What changed in 6aff85c6-40f68c25bd19613b (1.26.70.3): Mesh.moveCtor no longer calls clear itself; it calls the MeshData constructor at 0x2211820, an out-of-line function (`memset(this+8,0,148h)` then this call to clear), so the old recipe 1 anchor is gone and the old recipe would have given the constructor, not clear. Recipe 1 now anchors in Tessellator.end, which calls clear on both builds. Real code change (the call moved into a constructor). This entry replaces MeshData.ctor, which does not exist on 6ad79ee4-17d51891a1119914 (26.60): real code change."
 
   recipe {
     step "ref" { entry = "Tessellator.clear" }
@@ -15,10 +15,13 @@ entry "MeshData.clear" {
   }
 
   recipe {
-    step "ref" { entry = "Mesh.moveCtor" }
-    step "pattern" {
-      bytes  = "31 D2 E8 ?? ?? ?? ?? ?? 89 ?? ?? ?? 89 ?? E8"
-      offset = 14
+    step "ref" { entry = "Tessellator.end" }
+    step "pattern_any" {
+      patterns = [
+        "C6 86 ?? ?? ?? ?? ?? 4C 89 F1 E8",
+        "C6 86 ?? ?? ?? ?? ?? 48 89 D7 E8",
+      ]
+      offset = 10
     }
     step "operand" {
       index = 0

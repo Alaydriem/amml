@@ -65,7 +65,7 @@ entry "BlockActor._getRenderComponent" {
 
 entry "BlockActor.mPosition" {
   kind  = "field"
-  notes = "Offset of `BlockPos mPosition` in BlockActor: 8h on 26.63 (6aed1906-b127418e74d2f2f9). It holds the block actor's own position (x, y, z as three ints), right after the vtable pointer, as in the LeviLamina header. How it was found: SkullBlockRenderer::render (0x6a90c50) gets the block actor from the render data, tests isType(6) and then asks the BlockSource (vslot 2, getBlock) for the block at `lea rdx,[actor+8]`; ChestBlockActor's renderer (0x6a6ad80) picks the pair axis from bit 1 of ChestBlockActor+2F8h and compares mLargeChestPairedPosition[axis] (`[r14+rax*8+310h]`) with `[r14+rax*8+8]`, the same axis of the actor's own position; ChestBlockActor::pairWith (0x3316fb0) copies the other chest's +8h (12 bytes) to mLargeChestPairedPosition. Recipe 0 is in the chest renderer: `movzx eax,byte ptr [r14+disp32]; and al,imm8; shr al,1; movzx eax,al; mov ecx,[r14+rax*8+disp32]; xor edx,edx; cmp ecx,[r14+rax*8+disp8]; setl dl`, offset 25, the displacement of operand 1 of the cmp. Recipe 1 is in SkullBlockRenderer::render, after the isType test: `test al,al; je rel32; mov [rbp+..],r13; lea rdx,[r15+disp8]; mov rax,[rdi]; mov rax,[rax+disp8]; mov rcx,rdi; call [guard]`, offset 12, the displacement of operand 1 of the lea. The two recipes are in two functions of two classes and share no bytes. Every displacement, immediate and branch byte is a wildcard. The range check is 8h..20h. Value 8h on 26.63. Class: new entry."
+  notes = "Offset of `BlockPos mPosition` in BlockActor: 8h on 26.63 (6aed1906-b127418e74d2f2f9). It holds the block actor's own position (x, y, z as three ints), right after the vtable pointer, as in the LeviLamina header. How it was found: SkullBlockRenderer::render (0x6a90c50) gets the block actor from the render data, tests isType(6) and then asks the BlockSource (vslot 2, getBlock) for the block at `lea rdx,[actor+8]`; ChestBlockActor's renderer (0x6a6ad80) picks the pair axis from bit 1 of ChestBlockActor+2F8h and compares mLargeChestPairedPosition[axis] (`[r14+rax*8+310h]`) with `[r14+rax*8+8]`, the same axis of the actor's own position; ChestBlockActor::pairWith (0x3316fb0) copies the other chest's +8h (12 bytes) to mLargeChestPairedPosition. Recipe 0 is in the chest renderer: `movzx eax,byte ptr [r14+disp32]; and al,imm8; shr al,1; movzx eax,al; mov ecx,[r14+rax*8+disp32]; xor edx,edx; cmp ecx,[r14+rax*8+disp8]; setl dl`, offset 25, the displacement of operand 1 of the cmp. Recipe 1 is in SkullBlockRenderer::render, after the isType test: `test al,al; je rel32; mov [rbp+..],r13; lea rdx,[r15+disp8]; mov rax,[rdi]; mov rax,[rax+disp8]; mov rcx,rdi; call [guard]`, offset 12, the displacement of operand 1 of the lea. The two recipes are in two functions of two classes and share no bytes. Every displacement, immediate and branch byte is a wildcard. The range check is 8h..20h. Value 8h on 26.63. Class: new entry. What changed in 6aff85c6-40f68c25bd19613b: in SkullBlockRenderer::render the actor and the BlockSource are now held in r14 and r13 (`mov [rbp+..],r15; lea rdx,[r14+8]; mov rax,[r13+0]; mov rax,[rax+10h]; mov rcx,r13; call [guard]`, the frame store is of r15 and the load through r13 has a disp8 of 0), so recipe 1 matched nothing. Recipe 1 is now a pattern_any: alternative 1 is that run with the register and ModRM bytes wildcarded, ending at the same call, with the lea at offset 12 as in alternative 0. It matches once on 6aff85c6-40f68c25bd19613b (in SkullBlockRenderer.render) and not on 6afa31ec-6f4b2f38c1f772e3. Class: would have survived with a better recipe (register allocation)."
 
   recipe {
     step "pattern" {
@@ -79,8 +79,11 @@ entry "BlockActor.mPosition" {
   }
 
   recipe {
-    step "pattern" {
-      bytes  = "84 C0 0F 84 ?? ?? ?? ?? 4C 89 6D ?? 49 8D 57 ?? 48 8B 07 48 8B 40 ?? 48 89 F9 FF 15"
+    step "pattern_any" {
+      patterns = [
+        "84 C0 0F 84 ?? ?? ?? ?? 4C 89 6D ?? 49 8D 57 ?? 48 8B 07 48 8B 40 ?? 48 89 F9 FF 15",
+        "84 C0 0F 84 ?? ?? ?? ?? ?? 89 ?? ?? ?? 8D ?? ?? ?? 8B ?? ?? 48 8B 40 ?? ?? 89 ?? FF 15",
+      ]
       offset = 12
     }
     step "operand" {

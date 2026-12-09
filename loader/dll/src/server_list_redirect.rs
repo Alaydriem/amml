@@ -1,28 +1,35 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
-use amml_runtime::ServerListRoute;
+use amml_runtime::{JoinSchemeBook, PingTarget, ServerListRoute};
 use windows_sys::Win32::Foundation::{E_FAIL, S_OK};
 use windows_sys::core::HRESULT;
 
-use crate::{HookError, ImportHook, ImportSlot};
+use crate::{CatalogCalls, HookError, ImportHook, ImportSlot, XAsyncBlock};
 
 type SetUrlFn = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> HRESULT;
 type SetHeaderFn = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char, bool) -> HRESULT;
 type CloseFn = unsafe extern "C" fn(*mut c_void) -> HRESULT;
+type SetWriterFn = unsafe extern "C" fn(*mut c_void, usize, *mut c_void) -> HRESULT;
+type StatusFn = unsafe extern "C" fn(*mut c_void, *mut u32) -> HRESULT;
+type PerformFn = unsafe extern "C" fn(*mut c_void, *mut XAsyncBlock) -> HRESULT;
 
 // The functions the replacements fall back to, in the order of `ServerListRedirect::FUNCTIONS`. Each is stored before
 // its import entries are rewritten and read after, so a replacement never sees a zero.
-static ORIGINALS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+static ORIGINALS: [AtomicUsize; 6] = [const { AtomicUsize::new(0) }; 6];
 // Whether a redirect is installed in this process.
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 // The base the Servers tab calls go to; `None` passes every call unchanged.
 static BASE: RwLock<Option<String>> = RwLock::new(None);
 // The call handles whose URL was sent to the base and that have not been closed or given another URL.
 static MARKED: Mutex<Option<HashSet<usize>>> = Mutex::new(None);
+// The status pings in flight, by call handle.
+static PINGS: Mutex<Option<HashMap<usize, PingTarget>>> = Mutex::new(None);
+// What the answered status pings showed about each server address.
+static SCHEMES: Mutex<Option<JoinSchemeBook>> = Mutex::new(None);
 // The paths already logged.
 static LOGGED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
@@ -39,12 +46,21 @@ pub struct ServerListRedirect {
 
 impl ServerListRedirect {
     /// The functions whose imports are rewritten, with the replacement of each. The first two are required.
-    pub const FUNCTIONS: &'static [&'static str] =
-        &["HCHttpCallRequestSetUrl", "HCHttpCallRequestSetHeader", "HCHttpCallCloseHandle"];
+    pub const FUNCTIONS: &'static [&'static str] = &[
+        "HCHttpCallRequestSetUrl",
+        "HCHttpCallRequestSetHeader",
+        "HCHttpCallCloseHandle",
+        "HCHttpCallResponseSetResponseBodyWriteFunction",
+        "HCHttpCallResponseGetStatusCode",
+        "HCHttpCallPerformAsync",
+    ];
 
     const SET_URL: usize = 0;
     const SET_HEADER: usize = 1;
     const CLOSE: usize = 2;
+    const SET_WRITER: usize = 3;
+    const STATUS: usize = 4;
+    const PERFORM: usize = 5;
     const MAX_LOGGED: usize = 32;
 
     /// Rewrites the imports of the module at `module_base`.
@@ -80,7 +96,7 @@ impl ServerListRedirect {
                 }
             };
             let Some(first) = found.first() else {
-                if index == Self::CLOSE {
+                if index >= Self::CLOSE {
                     continue;
                 }
                 redirect.restore();
@@ -111,6 +127,13 @@ impl ServerListRedirect {
         *BASE.write().unwrap_or_else(PoisonError::into_inner) = base;
     }
 
+    /// Whether the catalog answer can be merged: the body writer, status and perform imports were all rewritten.
+    pub fn catalog_ready() -> bool {
+        [Self::SET_WRITER, Self::STATUS, Self::PERFORM]
+            .iter()
+            .all(|index| ORIGINALS[*index].load(Ordering::SeqCst) != 0)
+    }
+
     /// Puts the original imports back. The replacements stay valid for calls already in flight.
     pub fn restore(&self) {
         for slot in &self.slots {
@@ -123,7 +146,10 @@ impl ServerListRedirect {
         match index {
             Self::SET_URL => Self::set_url as *const () as usize,
             Self::SET_HEADER => Self::set_header as *const () as usize,
-            _ => Self::close as *const () as usize,
+            Self::CLOSE => Self::close as *const () as usize,
+            Self::SET_WRITER => Self::set_writer as *const () as usize,
+            Self::STATUS => Self::status as *const () as usize,
+            _ => Self::perform as *const () as usize,
         }
     }
 
@@ -173,8 +199,45 @@ impl ServerListRedirect {
         curia::info!("servers tab call redirected", { path: path });
     }
 
+    // Notes a success status of a status ping.
+    fn note_answer(call: usize, status: u32) {
+        if !(200..300).contains(&status) {
+            return;
+        }
+        let Some(target) = Self::pings().as_ref().and_then(|map| map.get(&call).cloned()) else { return };
+        Self::schemes().get_or_insert_with(JoinSchemeBook::new).record_answer(&target);
+    }
+
+    fn pings() -> MutexGuard<'static, Option<HashMap<usize, PingTarget>>> {
+        PINGS.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn schemes() -> MutexGuard<'static, Option<JoinSchemeBook>> {
+        SCHEMES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    // Keeps `call` as a status ping when `url` is one, so its answer can be noted.
+    fn note_ping(call: usize, url: &str) {
+        let mut pings = Self::pings();
+        let map = pings.get_or_insert_with(HashMap::new);
+        match JoinSchemeBook::ping_of(url) {
+            Some(target) => map.insert(call, target),
+            None => map.remove(&call),
+        };
+    }
+
+    // The http URL of a featured join to a server that answered its status ping only over http, while a source is
+    // set. The call keeps its headers: it goes to the server the person chose, as a join from the saved list does.
+    fn join_scheme(url: &str) -> Option<CString> {
+        BASE.read().unwrap_or_else(PoisonError::into_inner).as_ref()?;
+        let target = Self::schemes().as_ref()?.join_url(url)?;
+        curia::info!("featured join sent over http", { path: Self::path_of(url) });
+        CString::new(target).ok()
+    }
+
     // The URL `call` goes to: the handle's mark ends, and when the URL is a Servers tab URL and a base is set, the
-    // handle is marked and the rewritten URL is returned.
+    // handle is marked and the rewritten URL is returned. While catalog items are held the catalog call is not
+    // rewritten: its answer comes from Microsoft and gets the items.
     fn route(call: usize, url: *const c_char) -> Option<CString> {
         Self::unmark(call);
         if url.is_null() {
@@ -182,6 +245,14 @@ impl ServerListRedirect {
         }
         // SAFETY: `HCHttpCallRequestSetUrl` takes a NUL-terminated URL that lives for the call.
         let text = unsafe { CStr::from_ptr(url) }.to_str().ok()?;
+        Self::note_ping(call, text);
+        CatalogCalls::on_url(call, text);
+        if let Some(target) = Self::join_scheme(text) {
+            return Some(target);
+        }
+        if CatalogCalls::holds_items() && ServerListRoute::is_catalog_call(text) {
+            return None;
+        }
         let target = {
             let base = BASE.read().unwrap_or_else(PoisonError::into_inner);
             ServerListRoute::rewrite(text, base.as_deref()?)?
@@ -231,10 +302,53 @@ impl ServerListRedirect {
     extern "C" fn close(call: *mut c_void) -> HRESULT {
         // A failed unmark leaves the mark, which the next `SetUrl` on the handle clears.
         let _ = catch_unwind(|| Self::unmark(call as usize));
+        let _ = catch_unwind(|| Self::pings().as_mut().map(|map| map.remove(&(call as usize))));
+        let _ = catch_unwind(|| CatalogCalls::on_close(call as usize));
         match Self::original::<CloseFn>(Self::CLOSE) {
             // SAFETY: the original takes the argument the caller passed to this replacement.
             Some(original) => unsafe { original(call) },
             None => E_FAIL,
         }
+    }
+
+    extern "C" fn set_writer(call: *mut c_void, writer: usize, context: *mut c_void) -> HRESULT {
+        // When the bookkeeping fails, the game's own writer is passed on.
+        let ours = catch_unwind(|| CatalogCalls::on_set_writer(call as usize, writer, context)).unwrap_or(writer);
+        match Self::original::<SetWriterFn>(Self::SET_WRITER) {
+            // SAFETY: the original takes the caller's arguments, with the writer either the caller's or one of the same
+            // signature that calls the caller's writer.
+            Some(original) => unsafe { original(call, ours, context) },
+            None => E_FAIL,
+        }
+    }
+
+    extern "C" fn status(call: *mut c_void, code: *mut u32) -> HRESULT {
+        let _ = catch_unwind(|| CatalogCalls::on_status(call as usize));
+        let result = match Self::original::<StatusFn>(Self::STATUS) {
+            // SAFETY: the original takes the arguments the caller passed to this replacement.
+            Some(original) => unsafe { original(call, code) },
+            None => E_FAIL,
+        };
+        if result == S_OK && !code.is_null() {
+            // SAFETY: the original stored the status at `code`.
+            let status = unsafe { *code };
+            let _ = catch_unwind(|| Self::note_answer(call as usize, status));
+        }
+        result
+    }
+
+    extern "C" fn perform(call: *mut c_void, block: *mut XAsyncBlock) -> HRESULT {
+        // SAFETY: libHttpClient's contract: `block` is the caller's live block for this call.
+        let _ = catch_unwind(|| unsafe { CatalogCalls::before_perform(call as usize, block) });
+        let result = match Self::original::<PerformFn>(Self::PERFORM) {
+            // SAFETY: the original takes the arguments the caller passed to this replacement.
+            Some(original) => unsafe { original(call, block) },
+            None => E_FAIL,
+        };
+        if result < 0 {
+            // SAFETY: as above; the call did not start, so the block is the caller's again.
+            let _ = catch_unwind(|| unsafe { CatalogCalls::perform_failed(block) });
+        }
+        result
     }
 }

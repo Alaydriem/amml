@@ -6,6 +6,8 @@ pub mod block_handles;
 pub mod boundary;
 pub mod callback;
 pub mod camera_table;
+pub mod catalog_call;
+pub mod catalog_calls;
 pub mod client_table;
 pub mod current_mod;
 pub mod deferred_disable;
@@ -80,6 +82,7 @@ pub mod version_label;
 pub mod window;
 pub mod window_table;
 pub mod world_table;
+pub mod x_async_block;
 
 pub use actor_table::ActorTable;
 pub use adapters::{
@@ -132,6 +135,8 @@ pub use block_handles::BlockHandles;
 pub use boundary::Boundary;
 pub use callback::Callback;
 pub use camera_table::CameraTable;
+pub use catalog_call::CatalogCall;
+pub use catalog_calls::CatalogCalls;
 pub use client_table::ClientTable;
 pub use current_mod::CurrentMod;
 pub use deferred_disable::DeferredDisable;
@@ -207,3 +212,4 @@ pub use window::{
 };
 pub use window_table::WindowTable;
 pub use world_table::WorldTable;
+pub use x_async_block::{XAsyncBlock, XAsyncCompletionFn};

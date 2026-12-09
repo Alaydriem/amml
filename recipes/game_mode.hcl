@@ -69,7 +69,7 @@ entry "GameMode.vtable" {
 
 entry "GameMode.mPlayer" {
   kind     = "field"
-  notes    = "Offset of Player& GameMode::mPlayer: 8 on 26.51, the anchor of the GameMode mirror (LeviLamina header: the first member after the vptr). Recipe 0 is the GameMode constructor: `lea rax,[rip+..]; mov [rcx],rax; mov [rcx+8],rdx; mov qword ptr [rcx+10h],-1; mov dword ptr [rcx+18h],-1; mov byte ptr [rcx+1Ch],0` (the vtable, the player argument, then mDestroyBlockPos and mDestroyBlockFace); it reads the displacement of the player store. Recipe 1 is GameMode::getMaxPickRange, which loads the player at once (`mov rdi,[rcx+8]; lea rcx,[rdi+8]; call`, the entity context of the player); it reads the displacement of that load. The two recipes are in two functions. Range window 0..40h."
+  notes    = "Offset of Player& GameMode::mPlayer: 8 on 26.51, the anchor of the GameMode mirror (LeviLamina header: the first member after the vptr). Recipe 0 is the GameMode constructor: `lea rax,[rip+..]; mov [rcx],rax; mov [rcx+8],rdx; mov qword ptr [rcx+10h],-1; mov dword ptr [rcx+18h],-1; mov byte ptr [rcx+1Ch],0` (the vtable, the player argument, then mDestroyBlockPos and mDestroyBlockFace); it reads the displacement of the player store. Recipe 1 is GameMode::getMaxPickRange, which loads the player at once (`mov rdi,[rcx+8]; lea rcx,[rdi+8]; call`, the entity context of the player); it reads the displacement of that load. The two recipes are in two functions. Range window 0..40h. What changed in 6aff85c6-40f68c25bd19613b (1.26.70.3): recipe 1 no longer takes the function through the entry GameMode.getMaxPickRange, which is gated to one layout (entry_is LevelChunk.mSubChunks = 456) and does not resolve on 1.26.70.3, so the recipe could not run there. It now anchors on the body of GameMode::getMaxPickRange directly: `push rsi; push rdi; sub rsp,..; mov rdi,[rcx+8]; lea rcx,[rdi+8]; call; mov esi,eax; cmp eax,..` (the head that recipe 0 of GameMode.getMaxPickRange uses), and reads the displacement of the player load at offset 6. The head matches once in the whole image on 1.26.65.1 and on 1.26.70.3, and the function still exists out of line on both builds; GameMode::getPickRange (the input-mode tests first) has the same load but a different head. The recipe still reads the same load as before, so the value is unchanged. Class: would have survived with a better recipe."
 
   recipe {
     step "pattern" {
@@ -83,10 +83,9 @@ entry "GameMode.mPlayer" {
   }
 
   recipe {
-    step "ref" { entry = "GameMode.getMaxPickRange" }
     step "pattern" {
-      bytes  = "48 8B 79 ?? 48 8D 4F ?? E8"
-      offset = 0
+      bytes  = "56 57 48 83 EC ?? 48 8B 79 ?? 48 8D 4F ?? E8 ?? ?? ?? ?? 89 C6 83 F8 ??"
+      offset = 6
     }
     step "operand" {
       index = 1

@@ -314,6 +314,7 @@ dependencies = [
  "amml-derive",
  "hcl-rs",
  "pelite",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "xxhash-rust",

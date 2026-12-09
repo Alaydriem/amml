@@ -2,7 +2,7 @@
 
 use amml_abi::{AmmlImageView, AmmlNetworkTable, AmmlPlayerListEntry, AmmlStatus, AmmlStr};
 
-use amml_runtime::SourceRefusal;
+use amml_runtime::{CatalogRefusal, SourceRefusal};
 
 use crate::Area;
 use crate::testing::{FakeNetwork, FakeState};
@@ -14,8 +14,8 @@ pub(crate) struct FakeNetworkTable;
 impl FakeNetworkTable {
     pub(crate) fn table() -> AmmlNetworkTable {
         AmmlNetworkTable {
-            size: AmmlNetworkTable::SIZE_V3,
-            version: 3,
+            size: AmmlNetworkTable::SIZE_V4,
+            version: 4,
             player_list_entry: Self::player_list_entry,
             player_list_text: Self::player_list_text,
             player_skin: Self::player_skin,
@@ -30,6 +30,7 @@ impl FakeNetworkTable {
             protocol_version: Some(Self::protocol_version),
             set_client_chunk_cache: Some(Self::set_client_chunk_cache),
             set_server_list_source: Some(Self::set_server_list_source),
+            set_server_catalog: Some(Self::set_server_catalog),
         }
     }
 
@@ -68,6 +69,25 @@ impl FakeNetworkTable {
             Ok(()) => AmmlStatus::OK,
             Err(SourceRefusal::HeldByOther) => AmmlStatus::REFUSED,
             Err(SourceRefusal::BadBase) => AmmlStatus::INVALID_ARGUMENT,
+        }
+    }
+
+    // Any thread and no gate: only the offer of the area, then the rules of the catalog.
+    unsafe extern "C" fn set_server_catalog(_module: AmmlStr, items: AmmlStr) -> AmmlStatus {
+        let Some(state) = FakeState::current() else {
+            return AmmlStatus::FAILED;
+        };
+        if !state.area_offered(Area::NETWORK_SERVER_LIST.id, Area::NETWORK_SERVER_LIST.version) {
+            return AmmlStatus::NOT_AVAILABLE;
+        }
+        // SAFETY: the caller passes a string that lives for the call.
+        let Ok(items) = (unsafe { items.as_str() }) else {
+            return AmmlStatus::INVALID_ARGUMENT;
+        };
+        match state.network().set_server_catalog(items) {
+            Ok(()) => AmmlStatus::OK,
+            Err(CatalogRefusal::HeldByOther) => AmmlStatus::REFUSED,
+            Err(CatalogRefusal::BadItems) => AmmlStatus::INVALID_ARGUMENT,
         }
     }
 

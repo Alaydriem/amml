@@ -250,8 +250,9 @@ pub use amml_mouse_button::AmmlMouseButton;
 pub use amml_move_intent::AmmlMoveIntent;
 pub use amml_network_table::{
     AmmlNetworkTable, NETWORK_TEXT_NAME, NETWORK_TEXT_XUID, NetworkPlayerListEntryFn, NetworkPlayerListTextFn,
-    NetworkPlayerSkinFn, NetworkProtocolVersionFn, NetworkSetClientChunkCacheFn, NetworkSetServerListSourceFn,
-    NetworkSkinAnimatedCountFn, NetworkSkinAnimatedFn, NetworkSkinFlagFn, NetworkSkinImageFn, NetworkSkinTextFn,
+    NetworkPlayerSkinFn, NetworkProtocolVersionFn, NetworkSetClientChunkCacheFn, NetworkSetServerCatalogFn,
+    NetworkSetServerListSourceFn, NetworkSkinAnimatedCountFn, NetworkSkinAnimatedFn, NetworkSkinFlagFn,
+    NetworkSkinImageFn, NetworkSkinTextFn,
 };
 pub use amml_option_key::AmmlOptionKey;
 pub use amml_options_table::{
