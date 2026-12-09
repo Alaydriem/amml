@@ -1073,15 +1073,7 @@ resolved "ClientNetworkHandler.handle.ItemStackResponsePacket" {
   kind        = "vslot"
   value       = "0xca"
   recipes     = 2
-<<<<<<< HEAD
-  fingerprint = "aad28de55c0d8f08"
-=======
-<<<<<<< Updated upstream
-  fingerprint = "1915b8fe649c05eb"
-=======
   fingerprint = "ed267aa2658b1fb0"
->>>>>>> Stashed changes
->>>>>>> 5ec16ba (chore: 26.70-fixes)
 }
 
 resolved "ClientNetworkHandler.handle.MovePlayerPacket" {
@@ -1109,15 +1101,7 @@ resolved "ClientNetworkHandler.handle.PlayerListPacket" {
   kind        = "vslot"
   value       = "0xb3"
   recipes     = 2
-<<<<<<< HEAD
-  fingerprint = "245893018c86cea1"
-=======
-<<<<<<< Updated upstream
-  fingerprint = "d94ffc3f978439b6"
-=======
   fingerprint = "e4634c7bbd12bc05"
->>>>>>> Stashed changes
->>>>>>> 5ec16ba (chore: 26.70-fixes)
 }
 
 resolved "ClientNetworkHandler.handle.PlayerSkinPacket" {
