@@ -94,11 +94,14 @@ entry "LevelChunk.getBiome" {
 
 entry "LevelChunk.mReadOnly" {
   kind  = "field"
-  notes = "Offset of the read-only flag (bool) in LevelChunk. BlockSource set block (BlockSource vtable slot 100h, body 0x32ce5f0 on 26.63) gets the chunk through BlockSource slot 148h and refuses the write when this byte is 1. By the LeviLamina header order (mLightingFixupDone at 80h, mLightingTaskActive, mReadOnly) it is mReadOnly. 82h on 26.63. The recipe reads the displacement of the `cmp byte [r15+disp],1` right after the chunk call (`mov r15,rax; test rax,rax; je; cmp byte [r15+disp],imm8; jne; xor r12d,r12d`), every field wildcarded. One recipe and a range check, as a field. Matches on 26.63 only."
+  notes = "Offset of the read-only flag (bool) in LevelChunk. BlockSource set block (BlockSource vtable slot 100h, body 0x32ce5f0 on 26.63) gets the chunk through BlockSource slot 148h and refuses the write when this byte is 1. By the LeviLamina header order (mLightingFixupDone at 80h, mLightingTaskActive, mReadOnly) it is mReadOnly. 82h on 26.63. The recipe reads the displacement of the `cmp byte [r15+disp],1` right after the chunk call (`mov r15,rax; test rax,rax; je; cmp byte [r15+disp],imm8; jne; xor r12d,r12d`), every field wildcarded. One recipe and a range check, as a field. Matches on 26.63 only. What changed in 6b0de99c-1d46b287c797bdc7 (1.27.0.20): the flag is still at 82h. The compiler keeps the chunk pointer in r12 instead of r15, so the compare needs a SIB byte (`cmp byte ptr [r12+disp32],1` is `41 80 BC 24 disp32 imm8`). The recipe is a pattern_any of two alternatives, both at offset 8 to the compare: alternative 0 is the r15 form (1.26.70.3, 1.26.65.1) and alternative 1 is the SIB form with the register bytes of the `mov` and of the final `xor` wildcarded (1.27.0.20). The LevelChunk layout mirrors hold no member at this offset, so the mirror check has nothing to compare. Evidence on 1.27.0.20: (1) a pattern drafted from the tail of the 1.26.70.3 function (`movups xmm0,[rcx]; movaps [rbp+..],xmm0; xorps; movups [rcx],xmm0; movzx ecx,byte [rsi+8]; and cl,..; movzx edx,word [rsi+4]; sub dx,[rbx+3Ah]`) matches once on both builds and lands in the function that holds alternative 1's match; (2) the call block in the middle of the 1.26.70.3 function (`mov rcx,[rbx+20h]; mov rax,[rcx]; mov rax,[rax+disp]; call [guard]; nop; mov rcx,[rbp+..]; mov [rsp+20h],rcx; mov rcx,rbx; mov rdx,r14; mov r8,rsi; mov r9d,eax; call`) matches once on 1.26.70.3, 1.26.65.1 and 1.27.0.20, in the same function. Class: would have survived with a better recipe (register choice and encoding)."
 
   recipe {
-    step "pattern" {
-      bytes  = "49 89 C7 48 85 C0 74 ?? 41 80 BF ?? ?? ?? ?? ?? 75 ?? 45 31 E4"
+    step "pattern_any" {
+      patterns = [
+        "49 89 C7 48 85 C0 74 ?? 41 80 BF ?? ?? ?? ?? ?? 75 ?? 45 31 E4",
+        "49 89 ?? 48 85 C0 74 ?? 41 80 BC 24 ?? ?? ?? ?? ?? 75 ?? 45 31 ??",
+      ]
       offset = 8
     }
     step "operand" {

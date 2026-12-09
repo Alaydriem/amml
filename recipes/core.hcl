@@ -79,3 +79,37 @@ entry "core.tls_index" {
 
   check "section" { name = ".data" }
 }
+
+entry "core.codeShape" {
+  kind  = "field"
+  notes = "Helper: which code shape this build was compiled to. The release builds and the preview builds of one game version compile the same source in two shapes, and some functions exist out of line in only one of them. 0: the release shape (1.26.65.1, 1.26.70.3): EnTT component lookups are inlined at each use (`and reg,<type hash>` and a probe loop), Player::getPlayerPermissionLevel is out of line, the map colour is inlined at each use of Block::tryGetComponent<BlockMapColorComponent>, and the window key-message handler writes the key table inline. 1: the preview shape (1.26.70.26, 1.27.0.20): component lookups call a storage lookup with the type hash in edx, the AbilitiesComponent getter is out of line and getPlayerPermissionLevel is inlined into its callers, Block::getMapColor is one out-of-line function, and KeyboardEventProcessor::_feedKeyState is out of line (1.27.0.20 has no __FUNCSIG__ text for it; the release builds have no such function). The entries that exist in only one shape take `entry_is core.codeShape = <shape>`: shape 0 Player.getPlayerPermissionLevel, Block.tryGetComponent.BlockMapColorComponent, KeyInterceptor.filterKey (inlined into the key-message handler on 1.27.0.20) and KeyboardEventProcessor.onKeyDown, .onKeyUp, .resetKeys and .vtable; shape 1 Player.getAbilitiesComponent, Block.getMapColor, BlockComponentStorage.tryGetComponent.BlockMapColorComponent and KeyboardEventProcessor.feedKeyState. Recipe 0 reads the isOperator wrapper of the player: alternative 0 (release) `mov rcx,[rcx+8]; call getPlayerPermissionLevel; cmp al,2; setge; add rsp,..; ret` (the pattern of Player.getPlayerPermissionLevel recipe 1), alternative 1 (preview) `mov rcx,[rcx+8]; lea rdx,[rsp+..]; call getAbilitiesComponent; mov rax,[rsp+..]; cmp byte ptr [rax+1],2; setge` (the pattern of Player.getAbilitiesComponent recipe 1). Recipe 1 reads the map-colour tint call, in another class: alternative 0 (release) the run of map-colour function A, `lea; mov rcx,[..]; mov rax,[rcx]; mov rax,[rax+..]; mov rdx,..; call [guard]; nop; mov ..,rax; mov ..,[..]; mov rcx,rax; call tryGetComponent` (the pattern of Block.tryGetComponent.BlockMapColorComponent recipe 0), alternative 1 (preview) the tint call in Block::getMapColor, `mov rcx,[rax]; mov r10,[rcx+8]; lea rdx,[rsp+..]; mov rcx,rax; mov r8,rbx; mov r9,rdi; mov rax,r10; call [guard]` (the pattern of Block.getMapColor recipe 0). Both recipes give the index of the alternative that matched (the `alternative` step). Each alternative matches once on the builds of its shape and 0 times on the builds of the other shape (scanned on 1.26.65.1, 1.26.70.3, 1.26.70.26 and 1.27.0.20). The kept bytes are those of the source patterns: the compare with 2 (Operator) in recipe 0; every displacement, immediate and branch byte is a wildcard. Range window 0..1. A new shape gets a new value. Evidence that the split is one build-wide shape and not one changed function: the inline form of the AbilitiesComponent lookup (`and reg,68B75D48h`) matches 24 times on 1.26.70.3 and once on each preview, and the call form (`mov edx,68B75D48h`) 16 times on 1.26.70.3 and 22 times on each preview; the 1.26.70.3 release came after the 1.26.70.26 preview and has the 1.26.65.1 shape."
+
+  recipe {
+    step "pattern_any" {
+      patterns = [
+        "?? 8B ?? ?? E8 ?? ?? ?? ?? 3C 02 0F 9D ?? 48 83 C4 ?? C3",
+        "?? 8B ?? ?? ?? 8D ?? 24 ?? E8 ?? ?? ?? ?? ?? 8B ?? 24 ?? 80 ?? ?? 02 0F 9D",
+      ]
+      literal_ok = [
+        "0.10: cmp al,2: PlayerPermissionLevel::Operator, tells the isOperator wrapper from other bool wrappers (1.26.65.1, 1.26.70.3)",
+        "1.22: cmp byte ptr [rax+1],2: PlayerPermissionLevel::Operator, tells the isOperator wrapper from other getter-and-compare wrappers (1.26.70.26, 1.27.0.20)",
+      ]
+    }
+    step "alternative" {}
+  }
+
+  recipe {
+    step "pattern_any" {
+      patterns = [
+        "?? 8D ?? ?? 48 8B ?? ?? 48 8B 01 48 8B 40 ?? ?? 89 ?? FF 15 ?? ?? ?? ?? 90 ?? 89 ?? ?? 8B ?? ?? 48 89 C1 E8",
+        "48 8B 08 4C 8B 51 ?? 48 8D 54 24 ?? 48 89 C1 49 89 D8 49 89 F9 4C 89 D0 FF 15",
+      ]
+    }
+    step "alternative" {}
+  }
+
+  check "range" {
+    min = 0
+    max = 1
+  }
+}
