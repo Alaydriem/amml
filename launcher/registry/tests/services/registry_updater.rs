@@ -271,3 +271,14 @@ fn min_amml_with_no_amml_listed_is_refused() {
         assert!(matches!(result, Err(RegistryError::MinAmml { .. })), "{result:?}");
     }
 }
+
+#[test]
+fn sync_policy_sets_optional_from_allow_list() {
+    let mut document = Samples::document("alaydriem", "zoom", vec![Samples::release("26.60.1", 2, "aa", Samples::NOW)]);
+    let mut allow = Samples::allow_list();
+    allow.mods[0].default = false;
+    allow.mods[0].optional = true;
+    RegistryUpdater::sync_policy(&mut document, &allow);
+    assert!(document.optional);
+    assert!(!document.default);
+}

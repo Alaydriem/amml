@@ -37,6 +37,7 @@ fn page_json(api: u32, page: u32) -> Vec<u8> {
         icon: None,
         core: false,
         default: false,
+        optional: false,
         updated: RegistryTree::NOW.to_string(),
         min_amml: None,
         releases: Vec::new(),

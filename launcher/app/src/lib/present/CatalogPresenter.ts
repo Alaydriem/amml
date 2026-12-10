@@ -30,7 +30,8 @@ export class CatalogPresenter {
         };
     }
 
-    // A row of the mod step of a new instance: a core mod is locked on, and a mod that needs a newer AMML is blocked.
+    // A row of the mod step of a new instance: a core mod is locked on, a mod that needs a newer AMML is blocked, and an
+    // optional mod starts unticked.
     static toNewInstanceCard(view: NewInstanceModView, coreNote: string, notes: ModNoteText = ModNoteTextSet.build()): ModCard {
         const needs = view.needsAmml;
         return {
@@ -46,6 +47,7 @@ export class CatalogPresenter {
             state: needs ? "needsAmml" : "available",
             blockedNote: needs ? NeedsAmmlNote.blocked(needs, notes) : undefined,
             lockedNote: view.core ? coreNote : undefined,
+            optional: view.optional,
         };
     }
 

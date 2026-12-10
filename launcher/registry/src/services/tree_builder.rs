@@ -78,6 +78,7 @@ impl TreeBuilder {
                     icon: document.listing.icon.clone(),
                     core: document.core,
                     default: document.default,
+                    optional: document.optional,
                     updated: release.published.clone(),
                     min_amml: release.min_amml.clone(),
                     releases,

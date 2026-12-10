@@ -12,6 +12,8 @@ pub struct ModDocument {
     pub repo: String,
     pub core: bool,
     pub default: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
     pub listing: Listing,
     // newest first, at most `RegistryUpdater::MAX_MOD_VERSIONS`
     pub versions: Vec<ModRelease>,

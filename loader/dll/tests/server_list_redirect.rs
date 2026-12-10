@@ -225,3 +225,77 @@ fn without_items_the_catalog_call_goes_to_the_base_as_before() {
 
     assert_eq!(probe.take(), ["url|7|GET|http://127.0.0.1:4001/api/v2.0/discovery/blob/client?x=1"]);
 }
+
+const TAB: &str = "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/ServerTab";
+const LAYOUT: &str = r#"{"result":{"layoutStructure":{"refreshPolicy":{"timeToLiveInSeconds":86400,"minRefreshDelayInSeconds":5},"body":{"fabs":[{"refreshPolicy":{"timeToLiveInSeconds":86400}}]}}}}"#;
+
+fn ttls(body: &[u8]) -> (u64, u64) {
+    let root: Value = serde_json::from_slice(body).unwrap();
+    let layout = &root["result"]["layoutStructure"];
+    (
+        layout["refreshPolicy"]["timeToLiveInSeconds"].as_u64().unwrap(),
+        layout["body"]["fabs"][0]["refreshPolicy"]["timeToLiveInSeconds"].as_u64().unwrap(),
+    )
+}
+
+#[test]
+fn a_microsoft_layout_answer_is_capped_while_items_are_held() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    probe.set_body(LAYOUT.as_bytes());
+
+    let (body, at_completion) = probe.fetch(7, TAB, true);
+
+    assert_eq!(ttls(&body), (5, 5));
+    assert_eq!(at_completion, Some(body.len()));
+    assert_eq!(probe.take()[0], format!("url|7|POST|{TAB}"));
+}
+
+#[test]
+fn a_rewritten_layout_call_is_not_held() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    ServerListRedirect::set_base(Some(BASE.to_string()));
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    probe.set_body(LAYOUT.as_bytes());
+
+    let (body, _) = probe.fetch(7, TAB, true);
+
+    assert_eq!(body, LAYOUT.as_bytes());
+    assert_eq!(probe.take()[0], "url|7|POST|http://127.0.0.1:4001/api/v1.0/layout/ServerTab");
+}
+
+#[test]
+fn without_items_a_layout_answer_passes_unchanged() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    CatalogCalls::set_items(None);
+    probe.set_body(LAYOUT.as_bytes());
+
+    assert_eq!(probe.fetch(7, TAB, true).0, LAYOUT.as_bytes());
+}
+
+#[test]
+fn a_layout_answer_that_is_not_json_passes_unchanged() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    probe.set_body(b"<html>");
+
+    let (body, at_completion) = probe.fetch(7, TAB, true);
+
+    assert_eq!(body, b"<html>");
+    assert_eq!(at_completion, Some(body.len()));
+}
+
+#[test]
+fn a_layout_answer_with_a_short_ttl_reaches_the_game_byte_for_byte() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    CatalogCalls::set_items(Some(CatalogItems::parse(ITEMS).unwrap()));
+    let short = r#"{"z":1,"refreshPolicy":{"timeToLiveInSeconds":5,"events":[]},"a":2}"#;
+    probe.set_body(short.as_bytes());
+
+    assert_eq!(probe.fetch(7, TAB, true).0, short.as_bytes());
+}

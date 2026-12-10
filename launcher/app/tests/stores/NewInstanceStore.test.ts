@@ -17,6 +17,7 @@ function api(overrides: Partial<NewInstanceApi> = {}): NewInstanceApi {
         newInstanceMods: vi.fn(async () => [
             Samples.newInstanceMod("@amml/modmanager", true),
             Samples.newInstanceMod("@a/one", false),
+            Samples.newInstanceMod("@a/extra", false, null, true),
             Samples.newInstanceMod("@a/new", false, { version: "26.62.0", game: null }),
         ]),
         ...overrides,
@@ -245,6 +246,20 @@ describe("NewInstanceStore", () => {
         store.toggle("@amml/modmanager", false);
 
         expect(store.selected).toContain("@amml/modmanager");
+    });
+
+    it("ticks an optional mod on and off", async () => {
+        const store = new NewInstanceStore(api(), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        await store.next();
+
+        expect(store.mods.map((mod) => mod.id)).toContain("@a/extra");
+        expect(store.selected).not.toContain("@a/extra");
+        store.toggle("@a/extra", true);
+        expect(store.selected).toEqual(["@amml/modmanager", "@a/one", "@a/extra"]);
+        store.toggle("@a/extra", false);
+        expect(store.selected).toEqual(["@amml/modmanager", "@a/one"]);
     });
 
     it("sends the ticked ids once when create is called twice", async () => {

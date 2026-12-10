@@ -1464,7 +1464,7 @@ msgid "The link uses https"
 msgstr ""
 
 #: src/lib/text/NewInstanceModsTextSet.ts:10
-msgid "These are the **default AMML mods** for the new instance. Untick the ones you do not want. You can add other mods from the catalog after the instance is installed."
+msgid "These are the **default AMML mods** for the new instance. Untick the ones you do not want, and tick the optional ones you want. You can add other mods from the catalog after the instance is installed."
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:34

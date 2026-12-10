@@ -120,7 +120,7 @@ export class NewInstanceStore {
         }
     }
 
-    // Moves to the mod step and loads the mods of the chosen version, all ticked but those that need a newer AMML.
+    // Moves to the mod step and loads the mods of the chosen version, all ticked but the optional ones and those that need a newer AMML.
     async next(): Promise<void> {
         if (!this.canCreate || this.selectedVersion === undefined) return;
         this.fault = null;

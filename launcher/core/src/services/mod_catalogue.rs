@@ -70,7 +70,8 @@ impl<H: HttpFetch> ModCatalogue<H> {
     }
 
     // Every mod marked `default`, and every `core` mod of the official registry, that has a release for the API
-    // that the AMML level meets.
+    // that the AMML level meets, and apart from them every mod marked `optional` only. An optional mod with no fitting
+    // release, or whose document cannot be read, is left out: nobody asked for it.
     // The first registry that lists an id decides about it. A page or a core mod's document of the official registry
     // that cannot be read is an error, because a core mod must not be left out unseen. In any other registry a
     // failure only skips what it hides.
@@ -109,7 +110,9 @@ impl<H: HttpFetch> ModCatalogue<H> {
                     }
                 };
                 for card in cards {
-                    if !seen.insert(card.id.clone()) || !(card.default || (official && card.core)) {
+                    let as_default = card.default || (official && card.core);
+                    let as_optional = !as_default && card.optional;
+                    if !seen.insert(card.id.clone()) || !(as_default || as_optional) {
                         continue;
                     }
                     let Ok(id) = ModId::parse(&card.id) else {
@@ -119,7 +122,9 @@ impl<H: HttpFetch> ModCatalogue<H> {
                         Ok(cached) => {
                             let document = cached.value.clone();
                             match Self::pick(client, cached, api, level, official_root.as_ref()) {
+                                Ok(resolved) if as_optional => found.optional.push(resolved),
                                 Ok(resolved) => found.mods.push(resolved),
+                                Err(_) if as_optional => {}
                                 Err(Some(needs)) => found.blocked.push(BlockedMod {
                                     registry: client.registry().clone(),
                                     document,
@@ -129,6 +134,12 @@ impl<H: HttpFetch> ModCatalogue<H> {
                             }
                         }
                         Err(error) if official && card.core => return Err(error),
+                        Err(error) if as_optional => {
+                            curia::warn!("an optional mod's document was not read", {
+                                mod_id: card.id.clone(),
+                                error: error.to_string(),
+                            });
+                        }
                         Err(error) => found.skipped.push((card.id.clone(), error.to_string())),
                     }
                 }

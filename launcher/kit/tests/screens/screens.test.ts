@@ -154,13 +154,23 @@ describe("NewInstanceModsScreen", () => {
     const mods = InstanceFixtures.newInstanceMods;
     const locked = mods.find((mod) => mod.lockedNote !== undefined)!.id;
     const blocked = mods.find((mod) => mod.state === "needsAmml")!.id;
+    const optional = mods.find((mod) => mod.optional === true)!.id;
     const defaults = NewInstanceModsScreenRules.initial(mods);
     const base = { mods, selected: defaults, loading: false, canCreate: true, text: newInstanceModsEn };
 
-    it("ticks every row but the needs-AMML one", () => {
+    it("ticks every row but the optional and needs-AMML ones", () => {
         expect(defaults).toHaveLength(8);
         expect(defaults).toContain(locked);
         expect(defaults).not.toContain(blocked);
+        expect(defaults).not.toContain(optional);
+    });
+
+    it("initial leaves optional rows unticked", () => {
+        const core = mods[0]!;
+        const plain = mods[1]!;
+        const rows = [core, plain, { ...plain, id: "@o/pt", optional: true }, { ...plain, id: "@n/a", state: "needsAmml" as const }];
+        expect(NewInstanceModsScreenRules.initial(rows)).toEqual([core.id, plain.id]);
+        expect(NewInstanceModsScreenRules.toggle(rows, [core.id], "@o/pt", true)).toEqual([core.id, "@o/pt"]);
     });
 
     it("refuses a locked id and a needs-AMML id, and unticks a default", () => {

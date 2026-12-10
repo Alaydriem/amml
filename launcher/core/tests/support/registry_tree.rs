@@ -65,6 +65,7 @@ impl RegistryTree {
             repo: format!("alaydriem/{name}"),
             core,
             default,
+            optional: false,
             listing: Self::listing(&Self::title(name), &["camera"]),
             versions: releases,
         }

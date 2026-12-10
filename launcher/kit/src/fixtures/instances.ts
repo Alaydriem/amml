@@ -66,7 +66,7 @@ export class InstanceFixtures {
     /** Version Paper shows selected in the new instance list. */
     static readonly selectedVersion = "1.26.60.5";
 
-    /** Mods of the second step of the new instance flow: one locked core mod, seven defaults and one that needs a newer AMML. */
+    /** Mods of the second step of the new instance flow: one locked core mod, seven defaults, one optional and one that needs a newer AMML. */
     static readonly newInstanceMods: ModCard[] = [
         { id: "@amml/modmanager", registryId: "amml", title: "Mod Manager", summary: "Installs, updates and removes mods from inside the game.", tags: [], version: "1.4.0", size: 420000, swatch: 1, state: "available", lockedNote: "Core, always installed" },
         { id: "@amml/zoom", registryId: "amml", title: "Zoom", summary: "Hold a key to zoom in on distant things.", tags: [], version: "1.2.0", size: 180000, swatch: 2, state: "available" },
@@ -76,6 +76,7 @@ export class InstanceFixtures {
         { id: "@wayfarer/coordsplus", registryId: "amml", title: "Coords Plus", summary: "Copy coordinates, save waypoints and share them in chat.", tags: [], version: "1.7.0", size: 520000, swatch: 2, state: "available" },
         { id: "@logs/cuttree", registryId: "amml", title: "Cut Tree", summary: "Break one log, the whole tree comes down.", tags: [], version: "1.3.0", size: 150000, swatch: 7, state: "available" },
         { id: "@zed/cyanfilter", registryId: "amml", title: "Cyan Filter", summary: "Tints the screen for night builds.", tags: [], version: "1.0.2", size: 90000, swatch: 5, state: "available" },
+        { id: "@amml/headless-input", registryId: "amml", title: "Headless Input", summary: "Drives the player from scripted input.", tags: [], version: "1.0.0", size: 340000, swatch: 4, state: "available", optional: true },
         {
             id: "@nova/customsky",
             registryId: "community",

@@ -256,6 +256,7 @@ fn new_instance_mods_puts_resolved_rows_first_and_marks_core_and_blocked() {
                 needs: NeedsAmml { version: "26.70.0".to_string(), game: None },
             },
         ],
+        optional: Vec::new(),
     };
 
     let views = ViewMapper::new_instance_mods(&found);
@@ -275,4 +276,32 @@ fn new_instance_mods_puts_resolved_rows_first_and_marks_core_and_blocked() {
     assert_eq!(views[2].size, 30);
     assert_eq!(views[1].title, "zoom");
     assert_eq!(views[1].icon_url.as_deref(), Some("https://r/icons/zoom.png"));
+}
+
+#[test]
+fn new_instance_mods_puts_optional_rows_after_defaults() {
+    let registry = RegistryRef::new("https://r/".to_string());
+    let document = |name: &str| RegistryFixture::document("alaydriem", name, "1.2.0", 10, "2026-10-01T00:00:00Z", 2);
+    let resolved = |name: &str, core: bool| {
+        let document = document(name);
+        ResolvedMod { registry: registry.clone(), release: document.versions[0].clone(), document, stale: false, core }
+    };
+    let found = DefaultMods {
+        mods: vec![resolved("modmanager", true), resolved("zoom", false)],
+        skipped: Vec::new(),
+        blocked: vec![BlockedMod {
+            registry: registry.clone(),
+            document: document("vault"),
+            needs: NeedsAmml { version: "26.70.0".to_string(), game: None },
+        }],
+        optional: vec![resolved("peek", false)],
+    };
+
+    let views = ViewMapper::new_instance_mods(&found);
+
+    let ids: Vec<&str> = views.iter().map(|view| view.id.as_str()).collect();
+    assert_eq!(ids, vec!["@alaydriem/modmanager", "@alaydriem/zoom", "@alaydriem/peek", "@alaydriem/vault"]);
+    assert_eq!(views.iter().map(|view| view.optional).collect::<Vec<_>>(), vec![false, false, true, false]);
+    assert!(!views[2].core);
+    assert_eq!(views[2].needs_amml, None);
 }

@@ -39,9 +39,9 @@ export interface NewInstanceModsScreenProps {
 }
 
 export class NewInstanceModsScreenRules {
-    /** Ids of every row that does not need a newer AMML, in list order. */
+    /** Ids of every row that is not optional and does not need a newer AMML, in list order. */
     static initial(mods: readonly ModCard[]): string[] {
-        return mods.filter((mod) => mod.state !== "needsAmml").map((mod) => mod.id);
+        return mods.filter((mod) => mod.state !== "needsAmml" && mod.optional !== true).map((mod) => mod.id);
     }
 
     /** The selection after a tick; a locked row and a row that needs a newer AMML do not change it. */

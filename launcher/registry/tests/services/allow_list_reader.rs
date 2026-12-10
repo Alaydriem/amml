@@ -56,3 +56,34 @@ fn missing_repo_and_unknown_keys_are_refused() {
         Err(RegistryError::BadAllowList(_))
     ));
 }
+
+#[test]
+fn optional_is_read_and_yields_to_default_and_core() {
+    let text = r#"
+amml { repo = "alaydriem/amml" }
+
+mod "a" "alone" {
+  repo     = "a/alone"
+  optional = true
+}
+
+mod "a" "with-default" {
+  repo     = "a/with-default"
+  default  = true
+  optional = true
+}
+
+mod "a" "with-core" {
+  repo     = "a/with-core"
+  core     = true
+  optional = true
+}
+"#;
+    let list = AllowListReader::parse(text).unwrap();
+    let alone = list.find("a", "alone").unwrap();
+    assert!(alone.optional && !alone.default && !alone.core);
+    let with_default = list.find("a", "with-default").unwrap();
+    assert!(!with_default.optional && with_default.default);
+    let with_core = list.find("a", "with-core").unwrap();
+    assert!(!with_core.optional && with_core.core && with_core.default);
+}

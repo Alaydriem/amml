@@ -60,16 +60,19 @@ impl AllowListReader {
         let mut repo = None;
         let mut core = false;
         let mut default = false;
+        let mut optional = false;
         for attribute in Self::attributes(block.body()) {
             match attribute.key() {
                 "repo" => repo = Some(Self::text("repo", attribute.expr())?),
                 "core" => core = Self::flag("core", attribute.expr())?,
                 "default" => default = Self::flag("default", attribute.expr())?,
+                "optional" => optional = Self::flag("optional", attribute.expr())?,
                 other => return Err(Self::bad(format!("unknown key `{other}` in mod @{namespace}/{name}"))),
             }
         }
         let repo = repo.ok_or_else(|| Self::bad(format!("mod @{namespace}/{name} needs `repo`")))?;
-        Ok(AllowedMod { namespace, name, repo, core, default: default || core })
+        let default = default || core;
+        Ok(AllowedMod { namespace, name, repo, core, default, optional: optional && !default })
     }
 
     fn attributes(body: &Body) -> impl Iterator<Item = &hcl::Attribute> {

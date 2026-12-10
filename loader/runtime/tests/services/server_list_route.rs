@@ -43,6 +43,26 @@ fn leaves_other_hosts_and_paths() {
 }
 
 #[test]
+fn layout_calls_are_only_the_three_layout_paths_on_a_tab_host() {
+    let paths = ["/api/v1.0/layout/ServerTab", "/api/v1.0/layout/fabs", "/api/v1.0/layout/mcd_experiencepdp_abc"];
+    for host in ["layout.mktpl.minecraft-services.net", "gatherings.franchise.minecraft-services.net"] {
+        for path in paths {
+            let url = format!("https://{host}{path}?x=1");
+            assert!(ServerListRoute::is_layout_call(&url), "{url}");
+        }
+    }
+    for url in [
+        "https://gatherings.franchise.minecraft-services.net/api/v2.0/discovery/blob/client",
+        "https://gatherings.franchise.minecraft-services.net/api/v2.0/join/experience",
+        "https://gatherings.franchise.minecraft-services.net/api/v2.0/dataquery/playercounts",
+        "http://layout.mktpl.minecraft-services.net/api/v1.0/layout/ServerTab",
+        "https://evilminecraft-services.net/api/v1.0/layout/fabs",
+    ] {
+        assert!(!ServerListRoute::is_layout_call(url), "{url}");
+    }
+}
+
+#[test]
 fn drops_token_headers_in_any_case() {
     assert!(ServerListRoute::drops_header("authorization"));
     assert!(ServerListRoute::drops_header("Authorization"));

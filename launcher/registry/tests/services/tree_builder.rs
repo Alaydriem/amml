@@ -179,3 +179,16 @@ fn documents_without_min_amml_round_trip_byte_identical() {
     let parsed: IndexPage = serde_json::from_str(index).unwrap();
     assert_eq!(amml_registry::JsonText::compact(&parsed).unwrap(), index.as_bytes());
 }
+
+#[test]
+fn index_card_carries_optional_only_when_set() {
+    let mut optional = simple("extra", 2);
+    optional.default = false;
+    optional.optional = true;
+    let tree = build(&[optional, simple("zoom", 2)]);
+    let cards = page(&tree, "index/api-2/0001.json").cards;
+    assert!(cards[0].optional);
+    assert!(!cards[1].optional);
+    let text = String::from_utf8(tree.files["index/api-2/0001.json"].clone()).unwrap();
+    assert_eq!(text.matches("\"optional\"").count(), 1);
+}

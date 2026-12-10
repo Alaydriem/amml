@@ -290,6 +290,7 @@ describe("toNewInstanceCard", () => {
             size: 5,
             iconUrl: "https://r.test/i.png",
             core: true,
+            optional: false,
             needsAmml: null,
         };
         const core = CatalogPresenter.toNewInstanceCard(view, "Core, always installed");
@@ -306,6 +307,25 @@ describe("toNewInstanceCard", () => {
         expect(blocked.blockedNote).toBe("Needs AMML 26.62.0");
         expect(blocked.lockedNote).toBeUndefined();
         expect(blocked.icon).toBeUndefined();
+        expect(core.optional).toBe(false);
+    });
+
+    it("carries the optional flag and does not lock an optional mod", () => {
+        const view = {
+            id: "@a/extra",
+            title: "Extra",
+            summary: "s",
+            version: "1.0.0",
+            size: 5,
+            iconUrl: null,
+            core: false,
+            optional: true,
+            needsAmml: null,
+        };
+        const card = CatalogPresenter.toNewInstanceCard(view, "Core, always installed");
+        expect(card.optional).toBe(true);
+        expect(card.lockedNote).toBeUndefined();
+        expect(card.state).toBe("available");
     });
 });
 

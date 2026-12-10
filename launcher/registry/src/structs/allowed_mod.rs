@@ -7,6 +7,8 @@ pub struct AllowedMod {
     // a core mod is also a default mod
     pub core: bool,
     pub default: bool,
+    // shown unticked on the new-instance screen; never true when `core` or `default` is
+    pub optional: bool,
 }
 
 impl AllowedMod {

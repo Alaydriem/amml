@@ -309,6 +309,13 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
             .collect();
         // core mods first; the sort keeps the registry order inside each group
         wanted.sort_by_key(|resolved| !resolved.core);
+        // an optional mod comes only from a list that names it
+        wanted.extend(
+            defaults
+                .optional
+                .into_iter()
+                .filter(|resolved| request.mods.as_ref().is_some_and(|picked| picked.contains(&resolved.document.id))),
+        );
         let mut skipped = defaults.skipped;
         skipped.extend(
             defaults

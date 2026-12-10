@@ -635,3 +635,35 @@ fn a_local_zip_without_an_api_is_refused_and_leaves_no_instance() {
     assert!(matches!(result, Err(LauncherError::BadArchive { .. })), "{result:?}");
     assert!(!harness.paths.instance("test-1").exists());
 }
+
+// the core mod, one default mod and one optional mod
+fn with_an_optional(harness: &Harness) {
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let mut peek = harness.mod_document("alaydriem", "peek", false, false, "26.60.1", 2);
+    peek.optional = true;
+    let docs = [
+        harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2),
+        harness.mod_document("alaydriem", "zoom", false, true, "26.60.1", 2),
+        peek,
+    ];
+    harness.publish(vec![amml], &docs);
+}
+
+#[test]
+fn create_installs_a_picked_optional_mod() {
+    let harness = Harness::new();
+    with_an_optional(&harness);
+    let (ids, _) = picked_instance(&harness, Some(vec!["@alaydriem/peek".into()]));
+    assert_eq!(ids, vec!["@alaydriem/peek", "@amml/modmanager"]);
+    let block = LauncherBlockStore::read(&harness.paths.instance("test-1")).unwrap();
+    assert_eq!(block.mods["@alaydriem/peek"].core, Some(false));
+}
+
+#[test]
+fn create_without_a_pick_leaves_optional_mods_out() {
+    let harness = Harness::new();
+    with_an_optional(&harness);
+    let (ids, steps) = picked_instance(&harness, None);
+    assert_eq!(ids, vec!["@alaydriem/zoom", "@amml/modmanager"]);
+    assert!(!steps.iter().any(|step| matches!(step, CoreProgress::InstallingMod { id } if id == "@alaydriem/peek")));
+}

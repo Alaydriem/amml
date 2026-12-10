@@ -42,6 +42,7 @@ mod pointer_pairs;
 mod pointer_up_gate;
 mod pose_book;
 mod provider_registry;
+mod refresh_cap;
 mod render_scope;
 mod request_book;
 mod resolver_chain;

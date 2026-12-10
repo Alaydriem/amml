@@ -13,6 +13,8 @@ pub struct IndexCard {
     pub icon: Option<String>,
     pub core: bool,
     pub default: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
     pub updated: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_amml: Option<String>,

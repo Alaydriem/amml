@@ -8,4 +8,6 @@ pub struct DefaultMods {
     pub skipped: Vec<(String, String)>,
     // default mods whose releases all need a newer AMML than the level asked for
     pub blocked: Vec<BlockedMod>,
+    // mods offered unticked; a new instance gets one only when the player picks it
+    pub optional: Vec<ResolvedMod>,
 }

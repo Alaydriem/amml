@@ -255,3 +255,71 @@ fn defaults_for_skips_mod_with_no_fitting_release() {
     assert_eq!(skipped.blocked[0].needs.version, "26.62.0");
     assert_eq!(catalogue.defaults_for(2, &AmmlLevel::Local).unwrap().mods.len(), 1);
 }
+
+fn optional_doc(namespace: &str, name: &str, default: bool) -> ModDocument {
+    let mut document = doc(namespace, name, false, default, "1.0.0");
+    document.optional = true;
+    document
+}
+
+#[test]
+fn defaults_for_lists_optional_mods_apart() {
+    let official = FakeServer::start(vec![]);
+    RegistryTree::publish(
+        &official,
+        "Official",
+        &amml(),
+        &[doc("alaydriem", "zoom", false, true, "26.60.1"), optional_doc("alaydriem", "peek", false)],
+    );
+    let cache = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let mut catalogue =
+        Catalogues::catalogue(vec![Catalogues::client(&official, true, &cache.path().join("1"))], downloads.path());
+    catalogue.registries_mut().refresh_all();
+
+    let found = catalogue.defaults_for(2, &AmmlLevel::Local).unwrap();
+    let mods: Vec<&str> = found.mods.iter().map(|resolved| resolved.document.id.as_str()).collect();
+    let optional: Vec<&str> = found.optional.iter().map(|resolved| resolved.document.id.as_str()).collect();
+    assert_eq!(mods, vec!["@alaydriem/zoom"]);
+    assert_eq!(optional, vec!["@alaydriem/peek"]);
+    assert!(!found.optional[0].core);
+}
+
+#[test]
+fn a_card_both_default_and_optional_counts_as_default() {
+    let official = FakeServer::start(vec![]);
+    RegistryTree::publish(&official, "Official", &amml(), &[doc("alaydriem", "zoom", false, true, "26.60.1")]);
+    let third = FakeServer::start(vec![]);
+    RegistryTree::publish(&third, "Third", &amml(), &[optional_doc("x", "y", true)]);
+    let cache = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let mut catalogue = Catalogues::catalogue(
+        vec![
+            Catalogues::client(&official, true, &cache.path().join("1")),
+            Catalogues::client(&third, false, &cache.path().join("2")),
+        ],
+        downloads.path(),
+    );
+    catalogue.registries_mut().refresh_all();
+
+    let found = catalogue.defaults_for(2, &AmmlLevel::Local).unwrap();
+    assert!(found.mods.iter().any(|resolved| resolved.document.id == "@x/y"));
+    assert!(found.optional.is_empty());
+}
+
+#[test]
+fn defaults_for_drops_an_optional_mod_with_no_fitting_release() {
+    let cache = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let mut document =
+        RegistryTree::document("x", "g", false, false, vec![RegistryTree::release_min("1.0.0", 2, Some("26.62.0"))]);
+    document.optional = true;
+    let (_server, mut catalogue) = one_registry(document, cache.path(), downloads.path());
+    let old = AmmlLevel::Release(amml_registry::ReleaseVersion::parse("26.60.5").unwrap());
+    let found = catalogue.defaults_for(2, &old).unwrap();
+    assert!(found.mods.is_empty());
+    assert!(found.optional.is_empty());
+    assert!(found.blocked.is_empty());
+    assert!(found.skipped.is_empty());
+    assert_eq!(catalogue.defaults_for(2, &AmmlLevel::Local).unwrap().optional.len(), 1);
+}

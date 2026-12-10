@@ -35,8 +35,13 @@ export class Samples {
         return { version, channel, state, size: null, instanceCount: 0, amml: "26.60.1", defaultMods: 4 };
     }
 
-    static newInstanceMod(id: string, core: boolean, needsAmml: NeedsAmmlView | null = null): NewInstanceModView {
-        return { id, title: id, summary: `${id} summary`, version: "1.0.0", size: 1000, iconUrl: null, core, needsAmml };
+    static newInstanceMod(
+        id: string,
+        core: boolean,
+        needsAmml: NeedsAmmlView | null = null,
+        optional = false,
+    ): NewInstanceModView {
+        return { id, title: id, summary: `${id} summary`, version: "1.0.0", size: 1000, iconUrl: null, core, optional, needsAmml };
     }
 
     static job(id: number, state: JobSnapshot["state"], overrides: Partial<JobSnapshot> = {}): JobSnapshot {

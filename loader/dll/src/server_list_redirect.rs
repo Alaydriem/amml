@@ -237,7 +237,7 @@ impl ServerListRedirect {
 
     // The URL `call` goes to: the handle's mark ends, and when the URL is a Servers tab URL and a base is set, the
     // handle is marked and the rewritten URL is returned. While catalog items are held the catalog call is not
-    // rewritten: its answer comes from Microsoft and gets the items.
+    // rewritten: its answer comes from Microsoft and gets the items. `CatalogCalls` learns whether the URL was rewritten.
     fn route(call: usize, url: *const c_char) -> Option<CString> {
         Self::unmark(call);
         if url.is_null() {
@@ -246,7 +246,13 @@ impl ServerListRedirect {
         // SAFETY: `HCHttpCallRequestSetUrl` takes a NUL-terminated URL that lives for the call.
         let text = unsafe { CStr::from_ptr(url) }.to_str().ok()?;
         Self::note_ping(call, text);
-        CatalogCalls::on_url(call, text);
+        let target = Self::target(call, text);
+        CatalogCalls::on_url(call, text, target.is_some());
+        target
+    }
+
+    // The rewritten URL of `text`, if any; a call sent to the base is marked.
+    fn target(call: usize, text: &str) -> Option<CString> {
         if let Some(target) = Self::join_scheme(text) {
             return Some(target);
         }

@@ -18,6 +18,7 @@ impl RegistryFixture {
             repo: format!("{namespace}/{name}"),
             core: false,
             default: false,
+            optional: false,
             listing: Listing {
                 title: name.to_string(),
                 summary: format!("{name} summary"),

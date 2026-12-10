@@ -3,7 +3,7 @@ import type { NewInstanceModsScreenText } from "../../screens/NewInstanceModsScr
 export const newInstanceModsEn: NewInstanceModsScreenText = {
     back: "Back",
     title: "Choose the default **mods**",
-    intro: "These are the **default AMML mods** for the new instance. Untick the ones you do not want. You can add other mods from the catalog after the instance is installed.",
+    intro: "These are the **default AMML mods** for the new instance. Untick the ones you do not want, and tick the optional ones you want. You can add other mods from the catalog after the instance is installed.",
     step: "Step {current} of {total}",
     listLabel: "Mods for the new instance",
     row: {

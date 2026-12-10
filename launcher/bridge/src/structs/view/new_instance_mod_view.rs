@@ -16,5 +16,7 @@ pub struct NewInstanceModView {
     pub size: u64,
     pub icon_url: Option<String>,
     pub core: bool,
+    // offered unticked: the player picks it or not
+    pub optional: bool,
     pub needs_amml: Option<NeedsAmmlView>,
 }

@@ -5,7 +5,7 @@ use crate::{
 };
 use amml_launcher_core::{
     DefaultMods, InstalledMod, InstanceState, LauncherPaths, LauncherSettings, ModSource, RegistryRef, RegistryStatus,
-    RunningGame, UpdateChecker, UpdateRow, UpdateStatus,
+    ResolvedMod, RunningGame, UpdateChecker, UpdateRow, UpdateStatus,
 };
 use amml_registry::RegistryRoot;
 use std::time::SystemTime;
@@ -90,9 +90,10 @@ impl ViewMapper {
         views
     }
 
-    // the mods found for a game, core first as the core sorted them, then the ones that need a newer AMML
+    // the mods found for a game, core first as the core sorted them, then the optional ones, then the ones that need a
+    // newer AMML
     pub fn new_instance_mods(found: &DefaultMods) -> Vec<NewInstanceModView> {
-        let resolved = found.mods.iter().map(|item| NewInstanceModView {
+        let view = |item: &ResolvedMod, optional: bool| NewInstanceModView {
             id: item.document.id.clone(),
             title: item.document.listing.title.clone(),
             summary: item.document.listing.summary.clone(),
@@ -100,8 +101,11 @@ impl ViewMapper {
             size: item.release.size,
             icon_url: Self::icon_url(&item.registry, &item.document),
             core: item.core,
+            optional,
             needs_amml: None,
-        });
+        };
+        let resolved = found.mods.iter().map(|item| view(item, false));
+        let optional = found.optional.iter().map(|item| view(item, true));
         let blocked = found.blocked.iter().map(|item| NewInstanceModView {
             id: item.document.id.clone(),
             title: item.document.listing.title.clone(),
@@ -110,9 +114,10 @@ impl ViewMapper {
             size: item.document.versions.first().map_or(0, |release| release.size),
             icon_url: Self::icon_url(&item.registry, &item.document),
             core: item.document.core && item.registry.is_official(),
+            optional: false,
             needs_amml: Some(NeedsAmmlView::from(&item.needs)),
         });
-        resolved.chain(blocked).collect()
+        resolved.chain(optional).chain(blocked).collect()
     }
 
     fn icon_url(registry: &RegistryRef, document: &amml_registry::ModDocument) -> Option<String> {

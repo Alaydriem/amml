@@ -24,4 +24,6 @@ export interface ModCard {
     laterNote?: string;
     /** Marks a row the user cannot untick, for example "Core, always installed". Shown in the state column. */
     lockedNote?: string;
+    /** A row offered but not installed unless the user ticks it, for example on the new instance screen. */
+    optional?: boolean;
 }

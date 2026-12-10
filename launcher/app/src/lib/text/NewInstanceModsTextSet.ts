@@ -8,7 +8,7 @@ export class NewInstanceModsTextSet {
             back: I18n.t("Back"),
             title: I18n.t("Choose the default **mods**"),
             intro: I18n.t(
-                "These are the **default AMML mods** for the new instance. Untick the ones you do not want. You can add other mods from the catalog after the instance is installed.",
+                "These are the **default AMML mods** for the new instance. Untick the ones you do not want, and tick the optional ones you want. You can add other mods from the catalog after the instance is installed.",
             ),
             step: I18n.t("Step {current} of {total}"),
             listLabel: I18n.t("Mods for the new instance"),

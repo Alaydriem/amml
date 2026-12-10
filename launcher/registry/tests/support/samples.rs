@@ -41,6 +41,7 @@ impl Samples {
             repo: repo.to_string(),
             core: false,
             default: true,
+            optional: false,
         }
     }
 
@@ -60,6 +61,7 @@ impl Samples {
             repo: format!("alaydriem/amml-{name}"),
             core: false,
             default: true,
+            optional: false,
             listing: Self::listing(name),
             versions: releases,
         }

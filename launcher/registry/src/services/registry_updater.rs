@@ -83,6 +83,7 @@ impl RegistryUpdater {
             repo: allowed.repo.clone(),
             core: allowed.core,
             default: allowed.default || allowed.core,
+            optional: allowed.optional,
             listing: match previous_listing {
                 Some(previous) if !is_newest => previous,
                 _ => listing.clone(),
@@ -139,6 +140,7 @@ impl RegistryUpdater {
             document.repo = allowed.repo.clone();
             document.core = allowed.core;
             document.default = allowed.default || allowed.core;
+            document.optional = allowed.optional;
         }
     }
 
