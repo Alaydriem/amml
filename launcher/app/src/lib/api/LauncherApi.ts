@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { AgentAccessView } from "#lib/api/AgentAccessView.ts";
+import type { HubStatus } from "#lib/api/HubStatus.ts";
 import type { AboutView } from "#lib/bindings/AboutView.ts";
 import type { LauncherUpdateView } from "#lib/bindings/LauncherUpdateView.ts";
 import type { AdoptCandidatesView } from "#lib/bindings/AdoptCandidatesView.ts";
@@ -188,6 +190,18 @@ export class LauncherApi {
         return LauncherApi.call("settings_set_preview", { on });
     }
 
+    static analyticsGet(): Promise<boolean> {
+        return LauncherApi.call("analytics_get");
+    }
+
+    static analyticsSet(on: boolean): Promise<void> {
+        return LauncherApi.call("analytics_set", { on });
+    }
+
+    static usagePage(route: string, locale: string): Promise<void> {
+        return LauncherApi.call("usage_page", { route, locale });
+    }
+
     static jobGet(): Promise<JobSnapshot | null> {
         return LauncherApi.call("job_get");
     }
@@ -206,6 +220,22 @@ export class LauncherApi {
 
     static aboutGet(): Promise<AboutView> {
         return LauncherApi.call("about_get");
+    }
+
+    static agentsStatus(): Promise<AgentAccessView> {
+        return LauncherApi.call("agents_status");
+    }
+
+    static agentsSetEnabled(on: boolean): Promise<AgentAccessView> {
+        return LauncherApi.call("agents_set_enabled", { on });
+    }
+
+    static agentsRotate(): Promise<AgentAccessView> {
+        return LauncherApi.call("agents_rotate");
+    }
+
+    static hubStatus(): Promise<HubStatus> {
+        return LauncherApi.call("hub_status");
     }
 
     static nameProblem(name: string): Promise<NameProblemView | null> {

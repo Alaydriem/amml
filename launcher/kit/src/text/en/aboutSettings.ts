@@ -30,8 +30,12 @@ export const aboutSettingsEn: AboutSettingsScreenText = {
             devMode: "Developer Mode",
             registry: "Registry",
             logs: "Logs",
+        hub: "Hub address",
         },
     },
+    usageHeading: "Usage data",
+    usageNote: "Sends anonymous usage data to help find problems in AMML. No names, paths or worlds are sent.",
+    usageToggleLabel: "Send anonymous usage data",
     disclaimer:
         "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The game is installed from your own Store licence.",
 };

@@ -472,3 +472,48 @@ fn the_last_snapshot_of_a_job_reaches_the_sink_before_the_first_of_the_next_job(
     let second_first = order.iter().position(|(id, _)| *id == 2).unwrap();
     assert!(first_done < second_first, "{order:?}");
 }
+
+#[test]
+fn sink_hears_job_started_and_ended_once() {
+    let sink = RecordingSink::new();
+    let runner = JobRunner::new(sink.clone(), CancelFlag::new());
+    let seen_in_work = Arc::new(Mutex::new(Vec::new()));
+    let probe = (sink.clone(), Arc::clone(&seen_in_work));
+
+    runner
+        .start(kind(), InstallSteps::for_amml(), move |_| {
+            *probe.1.lock().unwrap() = probe.0.calls();
+            Ok(())
+        })
+        .unwrap();
+    runner.wait();
+
+    assert_eq!(seen_in_work.lock().unwrap().first().map(String::as_str), Some("started"));
+    let calls = sink.calls();
+    assert_eq!(calls.iter().filter(|call| call.as_str() == "started").count(), 1);
+    assert_eq!(calls.iter().filter(|call| call.starts_with("ended")).count(), 1);
+    assert_eq!(calls.first().map(String::as_str), Some("started"));
+    let last = calls.len() - 1;
+    assert_eq!(calls[last - 1], "ended:Done");
+    assert_eq!(calls[last], "publish:Done");
+}
+
+#[test]
+fn a_refused_start_gives_no_job_started() {
+    let sink = RecordingSink::new();
+    let runner = JobRunner::new(sink.clone(), CancelFlag::new());
+    let (release, gate) = mpsc::channel::<()>();
+    runner
+        .start(kind(), InstallSteps::for_amml(), move |_| {
+            let _ = gate.recv();
+            Ok(())
+        })
+        .unwrap();
+
+    let refused = runner.start(JobKind::InstallGameInput, InstallSteps::single("game-input"), |_| Ok(()));
+
+    assert!(matches!(refused, Err(BridgeError::Busy)));
+    release.send(()).unwrap();
+    runner.wait();
+    assert_eq!(sink.calls().iter().filter(|call| call.as_str() == "started").count(), 1);
+}

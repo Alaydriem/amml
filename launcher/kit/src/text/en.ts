@@ -1,3 +1,4 @@
+import { agentsSettingsEn } from "./en/agentsSettings";
 import { aboutSettingsEn } from "./en/aboutSettings";
 import { addModBrowseEn } from "./en/addModBrowse";
 import { addModUrlEn } from "./en/addModUrl";
@@ -41,6 +42,7 @@ export const en = {
     sharedDataSettings: sharedDataSettingsEn,
     downloadsSettings: downloadsSettingsEn,
     aboutSettings: aboutSettingsEn,
+    agentsSettings: agentsSettingsEn,
     dialogs: dialogsEn,
     faults: faultsEn,
 };

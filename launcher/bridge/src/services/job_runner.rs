@@ -37,6 +37,7 @@ impl<S: JobSink> JobRunner<S> {
             self.shared.busy.store(false, Ordering::SeqCst);
             return Err(BridgeError::Busy);
         }
+        self.shared.sink.job_started(&kind);
         *Locked::of(&self.shared.current) = Some(kind.clone());
         self.shared.cancel.reset();
         let id = self.shared.next_id.fetch_add(1, Ordering::SeqCst) + 1;
@@ -173,6 +174,7 @@ impl<S: JobSink> JobRunner<S> {
             }
         };
         let last = Self::build(id, kind, &steps, state, fault, started);
+        shared.sink.job_ended(kind, &last);
         // the runner is free before the last snapshot goes out, so a screen that reacts to it can start the next call
         shared.publish_last(|| free.release(), last);
     }

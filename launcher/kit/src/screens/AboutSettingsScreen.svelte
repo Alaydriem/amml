@@ -1,5 +1,7 @@
 <script lang="ts">
     import Panel from "../components/primitives/Panel.svelte";
+    import PanelRow from "../components/primitives/PanelRow.svelte";
+    import Toggle from "../components/primitives/Toggle.svelte";
     import AboutHeader from "../components/settings/AboutHeader.svelte";
     import AuthorCard from "../components/settings/AuthorCard.svelte";
     import BugReportPanel from "../components/settings/BugReportPanel.svelte";
@@ -14,10 +16,12 @@
         author,
         links,
         report,
+        analytics,
         text,
         onupdate,
         onopenlink,
         oncopyreport,
+        onanalyticschange,
     }: AboutSettingsScreenProps = $props();
 </script>
 
@@ -42,6 +46,16 @@
         <BugReportPanel text={text.bugReport} lines={report} oncopy={oncopyreport} {onopenlink} />
     </div>
 </div>
+
+<Panel heading={text.usageHeading}>
+    <PanelRow>
+        {#snippet title()}{text.usageToggleLabel}{/snippet}
+        {#snippet detail()}{text.usageNote}{/snippet}
+        {#snippet aside()}
+            <Toggle checked={analytics} label={text.usageToggleLabel} onchange={(on) => onanalyticschange?.(on)} />
+        {/snippet}
+    </PanelRow>
+</Panel>
 
 <p class="amml-about__disclaimer">{text.disclaimer}</p>
 

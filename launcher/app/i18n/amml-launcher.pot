@@ -132,7 +132,7 @@ msgstr ""
 msgid "{n} min"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:375
+#: src/lib/stores/SettingsStore.svelte.ts:454
 #: src/lib/text/ActivityTextSet.ts:25
 msgid "{n} min ago"
 msgstr ""
@@ -169,7 +169,7 @@ msgstr ""
 msgid "{source} · {release} release, {preview} preview"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:31
+#: src/lib/text/ReportTextSet.ts:37
 msgid "{status}, {ago}"
 msgstr ""
 
@@ -245,7 +245,7 @@ msgstr ""
 msgid "A registry is a list of mods and AMML versions, with a checksum for each download. The launcher reads them at start and when you press refresh. Mods from other registries show where they came from."
 msgstr ""
 
-#: src/lib/text/ShellTextSet.ts:42
+#: src/lib/text/ShellTextSet.ts:46
 msgid "About"
 msgstr ""
 
@@ -295,6 +295,19 @@ msgstr ""
 msgid "Adopt current data"
 msgstr ""
 
+#: src/lib/text/AgentsSettingsTextSet.ts:8
+#: src/lib/text/ShellTextSet.ts:42
+msgid "Agents"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:11
+msgid "Agents cannot reach your games while this is off."
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:17
+msgid "Agents that are paired now stop working until you pair them again."
+msgstr ""
+
 #: src/lib/text/FirstRunChecksTextSet.ts:10
 msgid "Alaydriem's Modded Minecraft Loader (AMML) is a modded Minecraft loader for Minecraft Bedrock edition that provides a modded version switcher and a mod manager."
 msgstr ""
@@ -305,6 +318,10 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:41
 msgid "All registries"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:9
+msgid "Allow agents"
 msgstr ""
 
 #: src/lib/text/NewInstanceTextSet.ts:17
@@ -427,7 +444,7 @@ msgstr ""
 msgid "Check the Store version"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:45
+#: src/lib/text/ReportTextSet.ts:51
 msgid "checking"
 msgstr ""
 
@@ -488,6 +505,14 @@ msgstr ""
 #: src/lib/text/FirstRunAdoptTextSet.ts:12
 #: src/lib/text/StepTextSet.ts:53
 msgid "Copy into shared data"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:13
+msgid "Copy JSON"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:12
+msgid "Copy pairing command"
 msgstr ""
 
 #: src/lib/text/SetupProgressTextSet.ts:18
@@ -643,7 +668,7 @@ msgid "Every instance set to Shared reads and writes here."
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:44
-#: src/lib/text/ReportTextSet.ts:43
+#: src/lib/text/ReportTextSet.ts:49
 #: src/lib/text/StepTextSet.ts:67
 msgid "failed"
 msgstr ""
@@ -732,6 +757,11 @@ msgstr ""
 
 #: src/lib/text/DialogsTextSet.ts:35
 msgid "https://example.github.io/registry/"
+msgstr ""
+
+#: src/lib/text/AboutSettingsTextSet.ts:49
+#: src/lib/text/AgentsSettingsTextSet.ts:10
+msgid "Hub address"
 msgstr ""
 
 #: src/lib/text/DialogsTextSet.ts:12
@@ -826,10 +856,11 @@ msgstr ""
 msgid "instances\\{name}"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:375
+#: src/lib/stores/SettingsStore.svelte.ts:454
 msgid "just now"
 msgstr ""
 
+#: src/lib/text/AgentsSettingsTextSet.ts:18
 #: src/lib/text/DialogsTextSet.ts:20
 #: src/lib/text/DialogsTextSet.ts:48
 msgid "Keep it"
@@ -980,7 +1011,7 @@ msgstr ""
 msgid "Needs your OK"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:245
+#: src/lib/stores/SettingsStore.svelte.ts:272
 msgid "never"
 msgstr ""
 
@@ -1031,12 +1062,16 @@ msgstr ""
 msgid "No mods match “{query}”."
 msgstr ""
 
-#: src/lib/text/AboutSettingsTextSet.ts:51
+#: src/lib/text/AboutSettingsTextSet.ts:55
 msgid "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The game is installed from your own Store licence."
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:27
+#: src/lib/text/ReportTextSet.ts:33
 msgid "not checked yet"
+msgstr ""
+
+#: src/lib/text/ReportTextSet.ts:28
+msgid "not connected"
 msgstr ""
 
 #: src/lib/text/FaultTextSet.ts:58
@@ -1051,7 +1086,7 @@ msgstr ""
 msgid "Not in any of your registries"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:18
+#: src/lib/text/ReportTextSet.ts:19
 msgid "not installed"
 msgstr ""
 
@@ -1067,7 +1102,7 @@ msgstr ""
 msgid "Nothing is moved or deleted. You can change this later in Settings."
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:19
+#: src/lib/text/ReportTextSet.ts:20
 msgid "Off"
 msgstr ""
 
@@ -1076,7 +1111,7 @@ msgid "official"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:43
-#: src/lib/text/ReportTextSet.ts:41
+#: src/lib/text/ReportTextSet.ts:47
 msgid "offline"
 msgstr ""
 
@@ -1084,12 +1119,12 @@ msgstr ""
 msgid "Offline"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:37
+#: src/lib/text/ReportTextSet.ts:43
 msgid "ok"
 msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:12
-#: src/lib/text/ReportTextSet.ts:19
+#: src/lib/text/ReportTextSet.ts:20
 msgid "On"
 msgstr ""
 
@@ -1136,6 +1171,10 @@ msgstr ""
 #: src/lib/text/NewInstanceTextSet.ts:27
 #: src/lib/text/SharedDataSettingsTextSet.ts:22
 msgid "Own folder"
+msgstr ""
+
+#: src/lib/stores/SettingsStore.svelte.ts:372
+msgid "Pairing text copied"
 msgstr ""
 
 #: src/lib/text/FirstRunChecksTextSet.ts:13
@@ -1236,7 +1275,7 @@ msgstr ""
 msgid "Report a problem"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:357
+#: src/lib/stores/SettingsStore.svelte.ts:436
 msgid "Report copied"
 msgstr ""
 
@@ -1246,6 +1285,18 @@ msgstr ""
 
 #: src/lib/text/InstancesTextSet.ts:21
 msgid "Review"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:19
+msgid "Rotate now"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:14
+msgid "Rotate secret"
+msgstr ""
+
+#: src/lib/text/AgentsSettingsTextSet.ts:16
+msgid "Rotate the secret?"
 msgstr ""
 
 #: src/lib/text/InstancesTextSet.ts:38
@@ -1261,7 +1312,7 @@ msgstr ""
 msgid "Save launcher settings"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:39
+#: src/lib/text/ReportTextSet.ts:45
 msgid "saved copy"
 msgstr ""
 
@@ -1299,6 +1350,14 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:67
 msgid "Select a mod to see what it does, who made it and how big the download is."
+msgstr ""
+
+#: src/lib/text/AboutSettingsTextSet.ts:54
+msgid "Send anonymous usage data"
+msgstr ""
+
+#: src/lib/text/AboutSettingsTextSet.ts:53
+msgid "Sends anonymous usage data to help find problems in AMML. No names, paths or worlds are sent."
 msgstr ""
 
 #: src/lib/text/SetupProgressTextSet.ts:13
@@ -1417,7 +1476,7 @@ msgstr ""
 msgid "Store Bedrock {version} registered"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:291
+#: src/lib/stores/SettingsStore.svelte.ts:318
 #: src/lib/stores/SetupProgressStore.svelte.ts:35
 #: src/lib/stores/SetupStore.svelte.ts:45
 msgid "Store Minecraft"
@@ -1519,7 +1578,7 @@ msgstr ""
 msgid "Unfinished · resumes on the next install"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:15
+#: src/lib/text/ReportTextSet.ts:16
 msgid "unknown"
 msgstr ""
 
@@ -1548,6 +1607,10 @@ msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:12
 msgid "Update and restart"
+msgstr ""
+
+#: src/lib/text/AboutSettingsTextSet.ts:52
+msgid "Usage data"
 msgstr ""
 
 #: src/lib/text/DialogsTextSet.ts:36
@@ -1598,7 +1661,7 @@ msgstr ""
 msgid "Windows"
 msgstr ""
 
-#: src/lib/text/ReportTextSet.ts:16
+#: src/lib/text/ReportTextSet.ts:17
 msgid "Windows {version}"
 msgstr ""
 
@@ -1614,7 +1677,7 @@ msgstr ""
 msgid "Windows would not let the launcher copy **{file}** for {version}. With Developer Mode on, it can. Windows asks for admin rights once."
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:329
+#: src/lib/stores/SettingsStore.svelte.ts:395
 msgid "Windows x64"
 msgstr ""
 
@@ -1663,7 +1726,7 @@ msgctxt "separator"
 msgid ", "
 msgstr ""
 
-#: src/lib/text/ShellTextSet.ts:46
+#: src/lib/text/ShellTextSet.ts:50
 msgctxt "separator"
 msgid "·"
 msgstr ""

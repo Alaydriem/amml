@@ -1,6 +1,7 @@
 <script lang="ts">
     import "@amml/launcher-kit/css/tokens.css";
     import "@amml/launcher-kit/css/base.css";
+    import { afterNavigate } from "$app/navigation";
     import { onDestroy, onMount, setContext, type Snippet } from "svelte";
     import { LauncherApi } from "#lib/api/LauncherApi.ts";
     import { RegistryEvents } from "#lib/api/RegistryEvents.ts";
@@ -20,6 +21,10 @@
             I18n.adopt(null);
         }
         await shell.start();
+    });
+
+    afterNavigate((nav) => {
+        void LauncherApi.usagePage(nav.to?.route.id ?? "", navigator.language).catch(() => {});
     });
 
     onDestroy(() => shell.dispose());

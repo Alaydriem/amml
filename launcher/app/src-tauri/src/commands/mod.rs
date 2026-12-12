@@ -1,4 +1,7 @@
+pub mod agents;
+pub mod analytics;
 pub mod catalog;
+pub mod hub;
 pub mod i18n;
 pub mod instances;
 pub mod jobs;

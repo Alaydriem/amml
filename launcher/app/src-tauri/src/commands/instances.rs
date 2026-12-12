@@ -1,4 +1,4 @@
-use crate::app::{Blocking, Session};
+use crate::app::{AppUsage, Blocking, Session};
 use amml_launcher_bridge::{FaultView, InstanceView, NewInstanceModView};
 use std::sync::Arc;
 use tauri::State;
@@ -41,6 +41,17 @@ pub async fn instance_delete(session: State<'_, Arc<Session>>, name: String, con
 }
 
 #[tauri::command]
-pub async fn instance_launch(session: State<'_, Arc<Session>>, name: String) -> Result<(), FaultView> {
-    Blocking::run(&session, move |s| s.launch(&name)).await
+pub async fn instance_launch(
+    session: State<'_, Arc<Session>>,
+    usage: State<'_, Arc<AppUsage>>,
+    name: String,
+) -> Result<(), FaultView> {
+    let usage = Arc::clone(usage.inner());
+    Blocking::run(&session, move |s| {
+        let before = usage.instance(&name);
+        let result = s.launch(&name).map(|_| ());
+        usage.launch_done(before.as_ref(), &result);
+        result
+    })
+    .await
 }

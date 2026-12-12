@@ -3,6 +3,7 @@
     import {
         AboutSettingsScreen,
         AddRegistryDialog,
+        AgentsSettingsScreen,
         ConfirmDialog,
         DownloadsSettingsScreen,
         GameVersionsSettingsScreen,
@@ -93,6 +94,18 @@
                 onremovefile={(id) => store.removeFile(id)}
                 onremoveunfinished={() => store.removeUnfinished()}
             />
+        {:else if store.section === "agents" && store.agents}
+            <AgentsSettingsScreen
+                enabled={store.agents.enabled}
+                hubUrl={store.agents.hubUrl}
+                pairingCommand={store.agents.pairingCommand ?? undefined}
+                pairingJson={store.agents.pairingJson ?? undefined}
+                text={store.texts.agents}
+                onenabledchange={(on) => store.setAgentsEnabled(on)}
+                oncopycommand={(text) => store.copyPairing(text)}
+                oncopyjson={(text) => store.copyPairing(text)}
+                onrotate={() => store.rotateAgents()}
+            />
         {:else if store.section === "about" && store.about}
             <AboutSettingsScreen
                 version={store.about.launcherVersion}
@@ -103,9 +116,11 @@
                 author={SettingsStore.AUTHOR}
                 links={SettingsStore.LINKS}
                 report={store.report()}
+                analytics={store.analytics}
                 text={store.texts.about}
                 onopenlink={(href) => store.openLink(href)}
                 oncopyreport={(report) => store.copyReport(report)}
+                onanalyticschange={(on) => store.setAnalytics(on)}
             />
         {/if}
     </SettingsLayout>

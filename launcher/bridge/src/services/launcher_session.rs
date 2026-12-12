@@ -481,14 +481,14 @@ impl<S: JobSink> LauncherSession<S> {
 
     // ---- direct calls: quick changes; they answer `Busy` while a job runs ----
 
-    pub fn launch(&self, name: &str) -> Result<(), BridgeError> {
+    pub fn launch(&self, name: &str) -> Result<amml_launcher_core::LaunchState, BridgeError> {
         // a job for this instance, or one for the whole app, may be writing its mods or its executable; while the ticket
         // lives, no job starts
         let _ticket = self.state.runner.begin_launch(name)?;
         let state = self.state.gate.launch(name)?;
         match state {
             amml_launcher_core::LaunchState::Exited { code, .. } => Err(BridgeError::GameExited(code)),
-            _ => Ok(()),
+            _ => Ok(state),
         }
     }
 

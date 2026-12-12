@@ -35,6 +35,7 @@
             author={SettingsFixtures.aboutAuthor}
             links={SettingsFixtures.aboutLinks}
             report={SettingsFixtures.bugReport}
+            analytics={true}
             text={aboutSettingsEn}
             oncopyreport={(text) => (copied = text)}
         />

@@ -3,6 +3,13 @@ fn main() {
     println!("cargo:rustc-env=AMML_LAUNCHER_BUILT_ON={}", BuildDate::today());
     // `cargo check` does not run the frontend build, and the Tauri context needs the folder to exist
     let _ = std::fs::create_dir_all("../build");
+    // the analytics key and host are read by `option_env!`, so they are passed on only when set
+    for name in ["AMML_POSTHOG_KEY", "AMML_POSTHOG_HOST"] {
+        println!("cargo:rerun-if-env-changed={name}");
+        if let Ok(value) = std::env::var(name) {
+            println!("cargo:rustc-env={name}={value}");
+        }
+    }
     println!("cargo:rerun-if-changed=build.rs");
     tauri_build::build();
 }

@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { DownloadsSettingsScreenRules } from "../../src/screens/DownloadsSettingsScreen";
 import DownloadsSettingsScreen from "../../src/screens/DownloadsSettingsScreen.svelte";
 import { RegistriesSettingsScreenRules } from "../../src/screens/RegistriesSettingsScreen";
+import AboutSettingsScreen from "../../src/screens/AboutSettingsScreen.svelte";
 import SharedDataSettingsScreen from "../../src/screens/SharedDataSettingsScreen.svelte";
 import { SettingsFixtures } from "../../src/fixtures/settings";
+import { aboutSettingsEn } from "../../src/text/en/aboutSettings";
 import { downloadsSettingsEn } from "../../src/text/en/downloadsSettings";
 import { registriesSettingsEn } from "../../src/text/en/registriesSettings";
 import { sharedDataSettingsEn } from "../../src/text/en/sharedDataSettings";
@@ -115,5 +117,28 @@ describe("RegistriesSettingsScreenRules", () => {
             text: "Fetch failed",
             tone: "fault",
         });
+    });
+});
+
+describe("AboutSettingsScreen", () => {
+    it("about switch shows and reports", async () => {
+        const onanalyticschange = vi.fn();
+        render(AboutSettingsScreen, {
+            version: SettingsFixtures.aboutVersion,
+            builtOn: SettingsFixtures.aboutBuiltOn,
+            platform: SettingsFixtures.aboutPlatform,
+            author: SettingsFixtures.aboutAuthor,
+            links: SettingsFixtures.aboutLinks,
+            report: SettingsFixtures.bugReport,
+            analytics: true,
+            text: aboutSettingsEn,
+            onanalyticschange,
+        });
+
+        const toggle = screen.getByRole("switch", { name: "Send anonymous usage data" });
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
+        await fireEvent.click(toggle);
+
+        expect(onanalyticschange).toHaveBeenCalledExactlyOnceWith(false);
     });
 });

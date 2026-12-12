@@ -16,5 +16,6 @@ mod registry_refresher;
 mod setup_state;
 mod system_checks;
 mod system_info;
+mod usage_reporter;
 mod version_list;
 mod view_mapper;

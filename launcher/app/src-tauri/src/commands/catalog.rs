@@ -1,4 +1,4 @@
-use crate::app::{Blocking, Session};
+use crate::app::{AppUsage, Blocking, Session};
 use amml_launcher_bridge::{
     CardView, CatalogLayoutView, CatalogSortView, ChannelView, FaultView, ModDetailView, ModView, RegistryView,
     SearchGroupView, UrlCheckView, VersionView,
@@ -14,16 +14,36 @@ pub async fn mods_list(session: State<'_, Arc<Session>>, name: String) -> Result
 #[tauri::command]
 pub async fn mod_set_enabled(
     session: State<'_, Arc<Session>>,
+    usage: State<'_, Arc<AppUsage>>,
     name: String,
     id: String,
     enabled: bool,
 ) -> Result<(), FaultView> {
-    Blocking::run(&session, move |s| s.set_mod_enabled(&name, &id, enabled)).await
+    let usage = Arc::clone(usage.inner());
+    Blocking::run(&session, move |s| {
+        let source = usage.mod_source(&name, &id);
+        let result = s.set_mod_enabled(&name, &id, enabled);
+        usage.mod_toggled(&id, source.as_ref(), enabled, &result);
+        result
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn mod_remove(session: State<'_, Arc<Session>>, name: String, id: String) -> Result<(), FaultView> {
-    Blocking::run(&session, move |s| s.remove_mod(&name, &id)).await
+pub async fn mod_remove(
+    session: State<'_, Arc<Session>>,
+    usage: State<'_, Arc<AppUsage>>,
+    name: String,
+    id: String,
+) -> Result<(), FaultView> {
+    let usage = Arc::clone(usage.inner());
+    Blocking::run(&session, move |s| {
+        let source = usage.mod_source(&name, &id);
+        let result = s.remove_mod(&name, &id);
+        usage.mod_removed(&id, source.as_ref(), &result);
+        result
+    })
+    .await
 }
 
 #[tauri::command]
@@ -94,13 +114,33 @@ pub async fn registries_get(session: State<'_, Arc<Session>>) -> Result<Vec<Regi
 }
 
 #[tauri::command]
-pub async fn registry_add(session: State<'_, Arc<Session>>, url: String) -> Result<(), FaultView> {
-    Blocking::run(&session, move |s| s.add_registry(&url)).await
+pub async fn registry_add(
+    session: State<'_, Arc<Session>>,
+    usage: State<'_, Arc<AppUsage>>,
+    url: String,
+) -> Result<(), FaultView> {
+    let usage = Arc::clone(usage.inner());
+    Blocking::run(&session, move |s| {
+        let result = s.add_registry(&url);
+        usage.registry_added(&url, &result);
+        result
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn registry_remove(session: State<'_, Arc<Session>>, base: String) -> Result<(), FaultView> {
-    Blocking::run(&session, move |s| s.remove_registry(&base)).await
+pub async fn registry_remove(
+    session: State<'_, Arc<Session>>,
+    usage: State<'_, Arc<AppUsage>>,
+    base: String,
+) -> Result<(), FaultView> {
+    let usage = Arc::clone(usage.inner());
+    Blocking::run(&session, move |s| {
+        let result = s.remove_registry(&base);
+        usage.registry_removed(&base, &result);
+        result
+    })
+    .await
 }
 
 #[tauri::command]
@@ -117,6 +157,16 @@ pub async fn versions_on_disk(session: State<'_, Arc<Session>>) -> Result<Vec<Ve
 }
 
 #[tauri::command]
-pub async fn version_remove(session: State<'_, Arc<Session>>, version: String) -> Result<bool, FaultView> {
-    Blocking::run(&session, move |s| s.remove_version(&version)).await
+pub async fn version_remove(
+    session: State<'_, Arc<Session>>,
+    usage: State<'_, Arc<AppUsage>>,
+    version: String,
+) -> Result<bool, FaultView> {
+    let usage = Arc::clone(usage.inner());
+    Blocking::run(&session, move |s| {
+        let result = s.remove_version(&version);
+        usage.version_removed(&version, &result);
+        result
+    })
+    .await
 }

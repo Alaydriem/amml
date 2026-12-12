@@ -38,6 +38,10 @@ export class ShellTextSet {
                     label: I18n.t("Downloads"),
                 },
                 {
+                    id: "agents",
+                    label: I18n.t("Agents"),
+                },
+                {
                     id: "about",
                     label: I18n.t("About"),
                 },

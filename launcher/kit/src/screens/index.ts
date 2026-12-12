@@ -1,4 +1,5 @@
 export { default as AboutSettingsScreen } from "./AboutSettingsScreen.svelte";
+export { default as AgentsSettingsScreen } from "./AgentsSettingsScreen.svelte";
 export { default as AddModBrowseScreen } from "./AddModBrowseScreen.svelte";
 export { default as AddModUrlScreen } from "./AddModUrlScreen.svelte";
 export { default as DownloadsSettingsScreen } from "./DownloadsSettingsScreen.svelte";
@@ -14,6 +15,7 @@ export { default as RegistriesSettingsScreen } from "./RegistriesSettingsScreen.
 export { default as SharedDataSettingsScreen } from "./SharedDataSettingsScreen.svelte";
 
 export type { AboutSettingsScreenProps, AboutSettingsScreenText } from "./AboutSettingsScreen";
+export type { AgentsSettingsScreenProps, AgentsSettingsScreenText } from "./AgentsSettingsScreen";
 export type { AddModBrowseScreenProps, AddModBrowseScreenText } from "./AddModBrowseScreen";
 export type { AddModUrlScreenProps, AddModUrlScreenText } from "./AddModUrlScreen";
 export type { DownloadsSettingsScreenProps, DownloadsSettingsScreenText } from "./DownloadsSettingsScreen";

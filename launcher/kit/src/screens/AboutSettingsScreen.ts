@@ -11,6 +11,9 @@ export interface AboutSettingsScreenText {
     /** The label and the link text of each project link. */
     links: Record<AboutLinkId, { label: string; value: string }>;
     bugReport: BugReportPanelText;
+    usageHeading: string;
+    usageNote: string;
+    usageToggleLabel: string;
     disclaimer: string;
 }
 
@@ -25,12 +28,15 @@ export interface AboutSettingsScreenProps {
     links: AboutLink[];
     /** The environment lines of the bug report card. A line with `href` is a link. */
     report: BugReportLine[];
+    /** Whether anonymous usage data is sent. */
+    analytics: boolean;
     text: AboutSettingsScreenText;
     onupdate?: () => void;
     /** Called with the address of the author, a project link or the logs folder. */
     onopenlink?: (href: string) => void;
     /** Called with the report text, one line for each entry. */
     oncopyreport?: (report: string) => void;
+    onanalyticschange?: (on: boolean) => void;
 }
 
 export class AboutSettingsScreenRules {

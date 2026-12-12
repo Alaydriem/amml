@@ -35,6 +35,7 @@ export const shellEn: ShellText = {
         { id: "versions", label: "Game versions" },
         { id: "shared", label: "Shared data" },
         { id: "downloads", label: "Downloads" },
+        { id: "agents", label: "Agents" },
         { id: "about", label: "About" },
     ],
     contextChip: {

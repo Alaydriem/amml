@@ -25,6 +25,7 @@ pub mod setup_state;
 pub mod system_checks;
 pub mod system_info;
 pub mod unix_millis;
+pub mod usage_reporter;
 pub mod version_list;
 pub mod view_mapper;
 
@@ -51,5 +52,6 @@ pub use setup_state::SetupState;
 pub use system_checks::SystemChecks;
 pub use system_info::SystemInfo;
 pub use unix_millis::UnixMillis;
+pub use usage_reporter::UsageReporter;
 pub use version_list::VersionList;
 pub use view_mapper::ViewMapper;

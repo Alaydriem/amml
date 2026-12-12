@@ -35,6 +35,8 @@ function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
             logsDir: "C:\\Users\\me\\AppData\\Local\\amml\\launcher\\logs",
         })),
         settingsSetPreview: vi.fn(async () => {}),
+        analyticsGet: vi.fn(async () => true),
+        analyticsSet: vi.fn(async () => {}),
         registriesGet: vi.fn(async () => [registry("official", true), registry("friends")]),
         registriesRefresh: vi.fn(async () => [registry("official", true), registry("friends")]),
         registryAdd: vi.fn(async () => {}),
@@ -56,6 +58,20 @@ function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
         downloadRemove: vi.fn(async () => {}),
         downloadsRemoveUnfinished: vi.fn(async () => 0),
         aboutGet: vi.fn(async () => about),
+        hubStatus: vi.fn(async () => ({ url: "http://127.0.0.1:28250/mcp", role: "hub" })),
+        agentsStatus: vi.fn(async () => ({ enabled: false, hubUrl: "http://127.0.0.1:28250/mcp", pairingCommand: null, pairingJson: null })),
+        agentsSetEnabled: vi.fn(async (on: boolean) => ({
+            enabled: on,
+            hubUrl: "http://127.0.0.1:28250/mcp",
+            pairingCommand: on ? "pair-command" : null,
+            pairingJson: on ? "pair-json" : null,
+        })),
+        agentsRotate: vi.fn(async () => ({
+            enabled: true,
+            hubUrl: "http://127.0.0.1:28250/mcp",
+            pairingCommand: "rotated-command",
+            pairingJson: "rotated-json",
+        })),
         updateCheck: vi.fn(async () => null),
         updateInstall: vi.fn(async () => {}),
         openPath: vi.fn(async () => {}),
@@ -203,6 +219,51 @@ describe("SettingsStore", () => {
         expect(settings.settings?.preview).toBe(true);
     });
 
+    it("setAnalytics calls the api", async () => {
+        const analyticsSet = vi.fn(async () => {});
+        const settings = store({ analyticsSet });
+
+        await settings.setAnalytics(false);
+
+        expect(analyticsSet).toHaveBeenCalledWith(false);
+        expect(settings.analytics).toBe(false);
+        expect(settings.fault).toBeNull();
+    });
+
+    it("setAnalytics restores on failure", async () => {
+        const analyticsSet = vi.fn(async () => {
+            throw new Error("no");
+        });
+        const analyticsGet = vi.fn(async () => false);
+        const settings = store({ analyticsSet, analyticsGet });
+
+        await settings.setAnalytics(false);
+
+        expect(settings.analytics).toBe(false);
+    });
+
+    it("setAnalytics keeps the old value when the state cannot be read", async () => {
+        const analyticsSet = vi.fn(async () => {
+            throw new Error("no");
+        });
+        const analyticsGet = vi.fn(async () => {
+            throw new Error("no");
+        });
+        const settings = store({ analyticsSet, analyticsGet });
+
+        await settings.setAnalytics(false);
+
+        expect(settings.analytics).toBe(true);
+    });
+
+    it("loads the analytics switch with the about page", async () => {
+        const settings = store({ analyticsGet: vi.fn(async () => false) });
+
+        await settings.open("about");
+
+        expect(settings.analytics).toBe(false);
+    });
+
     it("copies the world sources job to the install screen", async () => {
         const worldsCopy = vi.fn(async () => 5);
         const navigate = vi.fn();
@@ -235,10 +296,76 @@ describe("SettingsStore", () => {
         expect(say).toHaveBeenCalledWith("Report copied");
         expect(settings.platform()).toBe("Windows x64");
         const lines = settings.report();
-        expect(lines.map((line) => line.id)).toEqual(["windows", "store", "devMode", "registry", "logs"]);
+        expect(lines.map((line) => line.id)).toEqual(["windows", "store", "devMode", "registry", "logs", "hub"]);
         expect(lines.find((line) => line.id === "windows")?.value).toBe("Windows 10.0.26300.7171");
         expect(lines.find((line) => line.id === "devMode")?.value).toBe("On");
         expect(lines.find((line) => line.id === "logs")?.href).toBe(about.logsDir);
+        expect(lines.find((line) => line.id === "hub")?.value).toBe("http://127.0.0.1:28250/mcp");
+    });
+
+    it("reads agent access when the agents page opens and shows what a change answers", async () => {
+        const settings = store();
+        await settings.open("agents");
+        expect(settings.agents?.enabled).toBe(false);
+
+        await settings.setAgentsEnabled(true);
+        expect(settings.agents?.pairingCommand).toBe("pair-command");
+
+        await settings.rotateAgents();
+        expect(settings.agents?.pairingJson).toBe("rotated-json");
+    });
+
+    it("draws the agents switch as off when the status cannot be read", async () => {
+        const settings = store({ agentsStatus: vi.fn(async () => Promise.reject(new Error("unreadable"))) });
+
+        await settings.open("agents");
+
+        expect(settings.agents?.enabled).toBe(false);
+        expect(settings.fault).toBeNull();
+    });
+
+    it("keeps the switch where it was when the change is refused", async () => {
+        const settings = store({ agentsSetEnabled: vi.fn(async () => Promise.reject(new Error("no"))) });
+        await settings.open("agents");
+
+        await settings.setAgentsEnabled(true);
+
+        expect(settings.agents?.enabled).toBe(false);
+        expect(settings.fault).not.toBeNull();
+    });
+
+    it("copies the pairing text to the clipboard and only says it was copied", async () => {
+        const say = vi.fn();
+        const copy = vi.fn(async () => {});
+        const settings = store({}, vi.fn(), say, copy);
+
+        await settings.copyPairing("pair-command");
+
+        expect(copy).toHaveBeenCalledExactlyOnceWith("pair-command");
+        expect(say).toHaveBeenCalledExactlyOnceWith("Pairing text copied");
+    });
+
+    it("opens the agents page from the hub line of the report", async () => {
+        const navigate = vi.fn();
+        const openPath = vi.fn(async () => {});
+        const settings = store({ openPath }, navigate);
+        await settings.open("about");
+
+        const href = settings.report().find((line) => line.id === "hub")?.href;
+        await settings.openLink(href ?? "");
+
+        expect(navigate).toHaveBeenCalledWith("/settings/agents");
+        expect(openPath).not.toHaveBeenCalled();
+    });
+
+    it("shows the hub line as not connected when the node is off or the call is refused", async () => {
+        const off = store({ hubStatus: vi.fn(async () => ({ url: "http://127.0.0.1:28250/mcp", role: "off" })) });
+        await off.open("about");
+        const refused = store({ hubStatus: vi.fn(async () => Promise.reject(new Error("no"))) });
+        await refused.open("about");
+
+        expect(off.report().find((line) => line.id === "hub")?.value).toBe("not connected");
+        expect(refused.report().find((line) => line.id === "hub")?.value).toBe("not connected");
     });
 
     it("holds an update only when the check returns one, and checks once per About load", async () => {

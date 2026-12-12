@@ -1,5 +1,6 @@
 import { ApiFault } from "#lib/api/ApiFault.ts";
 import type { LauncherApi } from "#lib/api/LauncherApi.ts";
+import type { AgentAccessView } from "#lib/api/AgentAccessView.ts";
 import type { AboutView } from "#lib/bindings/AboutView.ts";
 import type { DataOverviewView } from "#lib/bindings/DataOverviewView.ts";
 import type { DownloadsView } from "#lib/bindings/DownloadsView.ts";
@@ -14,6 +15,7 @@ import { DownloadsPresenter } from "#lib/present/DownloadsPresenter.ts";
 import { InstancePresenter } from "#lib/present/InstancePresenter.ts";
 import { RegistryPresenter } from "#lib/present/RegistryPresenter.ts";
 import { VersionPresenter } from "#lib/present/VersionPresenter.ts";
+import { AgentsSettingsTextSet } from "#lib/text/AgentsSettingsTextSet.ts";
 import { AboutSettingsTextSet } from "#lib/text/AboutSettingsTextSet.ts";
 import { DialogsTextSet } from "#lib/text/DialogsTextSet.ts";
 import { DownloadsSettingsTextSet } from "#lib/text/DownloadsSettingsTextSet.ts";
@@ -35,6 +37,7 @@ import {
     type WorldLocation,
     type WorldSource,
 } from "@amml/launcher-kit";
+import type { HubStatus } from "#lib/api/HubStatus.ts";
 import { RegistryFeed, type RegistryFeedEvents } from "./RegistryFeed.ts";
 import type { Navigate } from "./Navigate.ts";
 
@@ -42,6 +45,8 @@ export type SettingsApi = Pick<
     typeof LauncherApi,
     | "settingsGet"
     | "settingsSetPreview"
+    | "analyticsGet"
+    | "analyticsSet"
     | "registriesGet"
     | "registriesRefresh"
     | "registryAdd"
@@ -55,17 +60,21 @@ export type SettingsApi = Pick<
     | "downloadRemove"
     | "downloadsRemoveUnfinished"
     | "aboutGet"
+    | "hubStatus"
+    | "agentsStatus"
+    | "agentsSetEnabled"
+    | "agentsRotate"
     | "updateCheck"
     | "updateInstall"
     | "openPath"
     | "openUrl"
 >;
 
-export type SettingsSection = "registries" | "versions" | "shared" | "downloads" | "about";
+export type SettingsSection = "registries" | "versions" | "shared" | "downloads" | "agents" | "about";
 
 // The five settings pages and what they do.
 export class SettingsStore {
-    static readonly SECTIONS: readonly SettingsSection[] = ["registries", "versions", "shared", "downloads", "about"];
+    static readonly SECTIONS: readonly SettingsSection[] = ["registries", "versions", "shared", "downloads", "agents", "about"];
     static readonly VERSION_SOURCE = "github.com/MinecraftBedrockArchiver/GdkLinks";
     static readonly AUTHOR: AboutAuthor = {
         name: "Alaydriem",
@@ -96,6 +105,9 @@ export class SettingsStore {
     downloads = $state<DownloadsView | null>(null);
     about = $state<AboutView | null>(null);
     update = $state<LauncherUpdateView | null>(null);
+    analytics = $state(true);
+    hub = $state<HubStatus | null>(null);
+    agents = $state<AgentAccessView | null>(null);
     fault = $state<FaultView | null>(null);
 
     readonly texts = $derived({
@@ -104,6 +116,7 @@ export class SettingsStore {
         versions: GameVersionsSettingsTextSet.build(),
         shared: SharedDataSettingsTextSet.build(),
         downloads: DownloadsSettingsTextSet.build(),
+        agents: AgentsSettingsTextSet.build(),
         about: AboutSettingsTextSet.build(),
         addRegistry: DialogsTextSet.build().addRegistry,
         removeVersion: DialogsTextSet.removeVersion(),
@@ -167,12 +180,26 @@ export class SettingsStore {
                 case "downloads":
                     this.downloads = await this.api.downloadsGet();
                     break;
+                case "agents":
+                    this.agents = await this.agentsOrOff();
+                    break;
                 case "about":
                     this.about = await this.api.aboutGet();
                     this.update = await this.checkUpdate();
+                    this.analytics = await this.api.analyticsGet();
+                    this.hub = await this.hubStatus();
                     break;
             }
         });
+    }
+
+    // when the status cannot be read the page still draws the switch, as off
+    private async agentsOrOff(): Promise<AgentAccessView> {
+        try {
+            return await this.api.agentsStatus();
+        } catch {
+            return { enabled: false, hubUrl: "", pairingCommand: null, pairingJson: null };
+        }
     }
 
     // the nav picked a section
@@ -323,19 +350,71 @@ export class SettingsStore {
         });
     }
 
+    // ---- agents ----
+
+    // The switch shows what the backend answers, so a refused change leaves it where it was.
+    async setAgentsEnabled(on: boolean): Promise<void> {
+        await this.guard(async () => {
+            this.agents = await this.api.agentsSetEnabled(on);
+        });
+    }
+
+    async rotateAgents(): Promise<void> {
+        await this.guard(async () => {
+            this.agents = await this.api.agentsRotate();
+        });
+    }
+
+    // The pairing text goes to the clipboard and nowhere else.
+    async copyPairing(text: string): Promise<void> {
+        await this.guard(async () => {
+            await this.clipboard(text);
+            this.say(I18n.t("Pairing text copied"));
+        });
+    }
+
     // ---- about ----
+
+    // The switch moves at once; a refused change puts the old value back.
+    async setAnalytics(on: boolean): Promise<void> {
+        const before = this.analytics;
+        this.analytics = on;
+        try {
+            await this.api.analyticsSet(on);
+        } catch {
+            // the backend may have kept the change, so ask it; keep the old value when it cannot answer
+            try {
+                this.analytics = await this.api.analyticsGet();
+            } catch {
+                this.analytics = before;
+            }
+        }
+    }
 
     platform(): string {
         return I18n.t("Windows x64");
     }
 
     report(): BugReportLine[] {
-        return this.about === null ? [] : ReportTextSet.lines(this.about, this.clock());
+        return this.about === null ? [] : ReportTextSet.lines(this.about, this.clock(), this.hub);
     }
 
     // Opens the author, a project link or the logs folder.
     async openLink(href: string): Promise<void> {
+        if (href.startsWith("/settings/")) {
+            this.navigate(href);
+            return;
+        }
         await this.guard(() => (href.startsWith("https://") ? this.api.openUrl(href) : this.api.openPath(href)));
+    }
+
+    // A refused call leaves the line at "not connected".
+    private async hubStatus(): Promise<HubStatus | null> {
+        try {
+            return await this.api.hubStatus();
+        } catch {
+            return null;
+        }
     }
 
     // The updater answers `null` when there is nothing newer or the check failed; a refused call is no update either.

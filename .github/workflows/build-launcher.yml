@@ -112,6 +112,8 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AMML_POSTHOG_KEY: ${{ secrets.AMML_POSTHOG_KEY }}
+          AMML_POSTHOG_HOST: ${{ secrets.AMML_POSTHOG_HOST }}
         run: mise run launcher-app:bundle
 
       - name: Assemble the launcher files

@@ -1,6 +1,8 @@
 use amml_gdk::{AmmlPaths, GameVersion, RegisteredPackage};
+use amml_launcher_bridge::{FaultKindView, FaultView, JobSnapshot, JobStateView, JobStepStateView, JobStepView};
 use amml_launcher_core::{AmmlState, InstalledMod, InstanceState, LauncherPaths, ModId, ModSource};
 use amml_registry::AmmlRelease;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 // Small values for the mapping tests.
@@ -57,5 +59,35 @@ impl Samples {
             sha256: String::new(),
             size: 1,
         }
+    }
+
+    pub fn step(id: &str, cached: bool) -> JobStepView {
+        JobStepView { id: id.to_string(), state: JobStepStateView::Done, millis: None, cached, percent: None }
+    }
+
+    pub fn snapshot(
+        kind: &str,
+        state: JobStateView,
+        steps: Vec<JobStepView>,
+        fault: Option<FaultView>,
+        started: u64,
+    ) -> JobSnapshot {
+        JobSnapshot {
+            id: 1,
+            kind: kind.to_string(),
+            title_name: "secret-instance".to_string(),
+            version: None,
+            state,
+            steps,
+            step_number: 1,
+            step_total: 1,
+            progress: None,
+            fault,
+            started,
+        }
+    }
+
+    pub fn fault(kind: FaultKindView, code: &str) -> FaultView {
+        FaultView::new(kind, Some(code.to_string()), BTreeMap::new())
     }
 }

@@ -17,6 +17,7 @@ path = "src/lib.rs"
 
 [dependencies]
 amml-gdk = { path = "../gdk" }
+amml-launcher-analytics = { path = "../analytics" }
 amml-launcher-core = { path = "../core" }
 amml-registry = { path = "../registry" }
 curia.workspace = true

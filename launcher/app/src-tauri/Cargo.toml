@@ -27,12 +27,22 @@ tauri-build = { version = "=2.7.3", features = [] }
 [dependencies]
 amml-gdk = { path = "../../gdk" }
 amml-i18n.workspace = true
+amml-hub = { path = "../../../hub/node" }
+amml-hub-protocol = { path = "../../../hub/protocol" }
+amml-launcher-analytics = { path = "../../analytics" }
 amml-launcher-bridge = { path = "../../bridge" }
 amml-launcher-core = { path = "../../core" }
+base64.workspace = true
 curia.workspace = true
+getrandom.workspace = true
+thiserror.workspace = true
+keyring-core = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
 tauri = { version = "=2.12.4", features = [] }
+tauri-plugin-keyring = { git = "https://github.com/charlesportwoodii/tauri-plugin-keyring", tag = "1.0.0" }
 tauri-plugin-curia = { git = "https://github.com/charlesportwoodii/tauri-plugin-curia", tag = "0.2.2" }
 tauri-plugin-opener = "=2.7.2"
 tauri-plugin-single-instance = "=2.5.4"

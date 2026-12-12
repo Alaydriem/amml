@@ -46,8 +46,12 @@ export class AboutSettingsTextSet {
                     devMode: I18n.t("Developer Mode"),
                     registry: I18n.t("Registry"),
                     logs: I18n.t("Logs"),
+                    hub: I18n.t("Hub address"),
                 },
             },
+            usageHeading: I18n.t("Usage data"),
+            usageNote: I18n.t("Sends anonymous usage data to help find problems in AMML. No names, paths or worlds are sent."),
+            usageToggleLabel: I18n.t("Send anonymous usage data"),
             disclaimer: I18n.t("Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. The game is installed from your own Store licence."),
         };
     }

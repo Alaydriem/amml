@@ -1,11 +1,19 @@
-use super::{LanguagePacks, LauncherUpdater, LogSetup, RegistrySchedule, TauriJobSink, WindowFocus};
+use super::{
+    AnalyticsSchedule, AnalyticsSetup, AppUsage, HubHost, HubSlot, LanguagePacks, LauncherUpdater, LogSetup,
+    PanicReport, RegistrySchedule, TauriJobSink, WindowFocus,
+};
+use crate::agents::AgentAccess;
 use crate::commands;
+use crate::hub::LauncherNode;
 use amml_gdk::{AmmlPaths, CancelFlag};
+use amml_hub::{GateEntry, HubGate};
+use amml_launcher_analytics::{AnalyticsService, UsageEvent};
 use amml_launcher_bridge::LauncherSession;
 use amml_launcher_core::{CoreServices, LauncherPaths};
 use std::sync::Arc;
 use tauri::path::BaseDirectory;
-use tauri::{Manager, Wry};
+use tauri::{Manager, RunEvent, Wry};
+use tauri_plugin_keyring::KeyringExt;
 
 // The session every command reaches through Tauri's managed state.
 pub type Session = LauncherSession<TauriJobSink>;
@@ -15,9 +23,31 @@ pub struct LauncherApp;
 
 impl LauncherApp {
     pub fn run() {
+        Self::install_crypto();
         let context = tauri::generate_context!();
-        if let Err(error) = Self::builder().run(context) {
-            curia::error!("the launcher stopped", { error: error.to_string() });
+        match Self::builder().build(context) {
+            Ok(app) => app.run(|handle, event| Self::on_run_event(handle, &event)),
+            Err(error) => curia::error!("the launcher stopped", { error: error.to_string() }),
+        }
+    }
+
+    // http clients (the updater plugin, the hub) are built with rustls, which needs a default crypto provider; a
+    // provider that is already installed is no error
+    fn install_crypto() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+
+    // the last usage events of a run go out as the app exits
+    fn on_run_event(handle: &tauri::AppHandle, event: &RunEvent) {
+        if !matches!(event, RunEvent::Exit) {
+            return;
+        }
+        if let Some(slot) = handle.try_state::<HubSlot>() {
+            slot.stop();
+        }
+        if let Some(analytics) = handle.try_state::<Arc<AnalyticsService>>() {
+            analytics.track(UsageEvent::new("app_exited").with("session_seconds", analytics.session_seconds()));
+            analytics.flush_within(std::time::Duration::from_secs(2));
         }
     }
 
@@ -25,10 +55,15 @@ impl LauncherApp {
         tauri::Builder::default()
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| WindowFocus::main(app)))
             .plugin(tauri_plugin_curia::init())
+            .plugin(tauri_plugin_keyring::init())
             .plugin(tauri_plugin_opener::init())
             .plugin(tauri_plugin_updater::Builder::new().build())
             .setup(|app| Self::setup(app))
             .invoke_handler(tauri::generate_handler![
+                commands::agents::agents_status,
+                commands::agents::agents_set_enabled,
+                commands::agents::agents_rotate,
+                commands::hub::hub_status,
                 commands::i18n::i18n_locales,
                 commands::i18n::i18n_load,
                 commands::instances::instances_list,
@@ -80,6 +115,9 @@ impl LauncherApp {
                 commands::system::open_url,
                 commands::update::update_check,
                 commands::update::update_install,
+                commands::analytics::analytics_get,
+                commands::analytics::analytics_set,
+                commands::analytics::usage_page,
             ])
     }
 
@@ -91,13 +129,51 @@ impl LauncherApp {
         let packs = app.path().resolve("resources/i18n", BaseDirectory::Resource)?;
         app.manage(LanguagePacks::new(packs));
 
-        app.manage(LauncherUpdater::new(app.handle().clone(), LauncherUpdater::detect_kind()));
+        let kind = LauncherUpdater::detect_kind();
+        let paths = LauncherPaths::new(AmmlPaths::new(root.clone()));
+        // read before anything of this run can create the settings file
+        let settings_existed = paths.settings().exists();
+        let analytics = AnalyticsSetup::open(&root, &kind);
+        app.manage(Arc::clone(&analytics));
+        let usage = Arc::new(AppUsage::new(Arc::clone(&analytics), paths.clone()));
+        app.manage(Arc::clone(&usage));
+        PanicReport::install(Arc::clone(&analytics));
+        analytics.track(UsageEvent::new("app_started"));
+        if let Some(upgrade) = analytics.launcher_upgrade(env!("CARGO_PKG_VERSION"), settings_existed) {
+            analytics.track(upgrade);
+        }
+        if let Err(error) = AnalyticsSchedule::start(Arc::clone(&analytics)) {
+            curia::warn!("the usage schedule did not start", { error: error.to_string() });
+        }
 
         let cancel = CancelFlag::new();
-        let services = CoreServices::new(LauncherPaths::new(AmmlPaths::new(root)), None, cancel.clone());
+        let services = CoreServices::new(paths, None, cancel.clone());
         let session: Arc<Session> =
-            Arc::new(LauncherSession::new(services, TauriJobSink::new(app.handle().clone()), cancel));
+            Arc::new(LauncherSession::new(services, TauriJobSink::new(app.handle().clone(), usage), cancel));
         app.manage(Arc::clone(&session));
+
+        // the plugin sets the process default keyring store; the service name is set once, here. The launcher starts
+        // without it: agent access then reads as off.
+        if let Err(error) = app.keyring().initialize_service(GateEntry::SERVICE.to_string()) {
+            curia::warn!("the keyring service did not start, so agent access may not work", { error: error.to_string() });
+        }
+        app.manage(AgentAccess::new(HubHost::url_for(HubHost::PORT)));
+
+        let hub = match HubHost::start(
+            HubHost::PORT,
+            LauncherNode::new_shared(Arc::clone(&session)),
+            HubGate::windows_shared(),
+        ) {
+            Ok(host) => Some(host),
+            Err(error) => {
+                curia::warn!("the hub node did not start", { error: error.to_string() });
+                None
+            }
+        };
+        app.manage(HubSlot::new(hub));
+
+        app.manage(LauncherUpdater::new(app.handle().clone(), kind));
+
         RegistrySchedule::start(Arc::clone(&session))?;
 
         // finishing a cut-off install can take a while, so it runs off the window thread

@@ -1,0 +1,42 @@
+[package]
+name = "amml-hub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+amml-hub-protocol = { path = "../protocol" }
+anyhow.workspace = true
+axum = { workspace = true, features = ["tokio", "http1", "json", "query"] }
+base64.workspace = true
+curia.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+keyring-core = "1"
+reqwest = { workspace = true, features = ["query"] }
+rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
+serde.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+subtle = "2"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+tokio-util.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1"
+
+[dev-dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
