@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 
 use amml_data::{AdapterCatalog, EntryId};
 use amml_runtime::{CacheSource, DeriveSource, EntryTable, HostResolver, ModSpec};
@@ -10,8 +11,9 @@ use crate::{
     HudAdapter, InlineIconAdapter, InputAdapter, InstanceSettings, InventoryAdapter, ItemDrawAdapter, JoinEvents,
     KindsAdapter, LevelRendererAdapter, LightingAdapter, LoaderLog, LocatorBarAdapter, NetworkAdapter, OptionsAdapter,
     OverlayService, PlayerActionAdapter, PlayerMovedAdapter, RequestAdapter, RouterAdapter, ScreenAdapter,
-    SessionActions, SessionAdapter, ShapesAdapter, TestWorld, TextAdapter, TextureAdapter, TextureReloadAdapter,
-    TimeAdapter, UiDrawAdapter, UiInputAdapter, WireAdapter, WorldAdapter, WorldInfoAdapter, WorldRenderAdapter,
+    SessionActions, SessionAdapter, ShapesAdapter, TempRedirect, TestWorld, TextAdapter, TextureAdapter,
+    TextureReloadAdapter, TimeAdapter, UiDrawAdapter, UiInputAdapter, WireAdapter, WorldAdapter, WorldInfoAdapter,
+    WorldRenderAdapter,
 };
 
 /// The host where AMML starts itself, with no LeviLamina: the exe entry-point detour runs `run`
@@ -39,6 +41,7 @@ impl StandaloneHost {
             exe: paths.exe.display().to_string(),
             module_base: format!("{module_base:#x}")
         });
+        Self::install_temp(&paths);
         // The redirect has no `Drop`: it stays in place for the life of the process.
         let _redirect = Self::install_redirect(&paths);
         match Self::start(&paths, module_base) {
@@ -46,6 +49,25 @@ impl StandaloneHost {
             Err(error) => {
                 curia::error!("the loader did not start", { error: error.to_string() });
                 false
+            }
+        }
+    }
+
+    /// Makes `paths.temp` the temp folder of this process, so two instances never share the user temp folder (and
+    /// the game's chunk blob cache in it). Returns the absolute folder; on an error it is logged, the process keeps
+    /// the user temp folder, and the host goes on.
+    pub fn install_temp(paths: &HostPaths) -> Option<PathBuf> {
+        match TempRedirect::new(paths.temp.clone()).install() {
+            Ok(folder) => {
+                curia::info!("temp folder redirected", { path: folder.display().to_string() });
+                Some(folder)
+            }
+            Err(error) => {
+                curia::error!("temp folder not redirected, the game keeps the user temp folder", {
+                    folder: paths.temp.display().to_string(),
+                    error: error.to_string()
+                });
+                None
             }
         }
     }

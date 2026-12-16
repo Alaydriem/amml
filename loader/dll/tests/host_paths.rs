@@ -18,6 +18,13 @@ fn the_levilamina_layout_hangs_off_the_folder_of_the_exe() {
 }
 
 #[test]
+fn standalone_temp_is_beside_the_logs() {
+    let paths = HostPaths::standalone(Path::new(r"X:\g\Minecraft.Windows.exe"));
+
+    assert_eq!(paths.temp, PathBuf::from(r"X:\g\amml\temp"));
+}
+
+#[test]
 fn the_mods_folder_is_not_one_levilamina_scans() {
     let paths = HostPaths::levilamina(Path::new("C:/game/Minecraft.Windows.exe"));
 

@@ -76,6 +76,7 @@ mod standalone_host;
 mod startup_gate;
 mod storage_detours;
 mod support;
+mod temp_redirect;
 mod test_world;
 mod texture_pump;
 mod texture_reload_adapter;

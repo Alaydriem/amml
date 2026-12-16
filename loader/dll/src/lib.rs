@@ -71,6 +71,8 @@ pub mod shutdown_run;
 pub mod standalone_host;
 pub mod startup_gate;
 mod target_hook;
+pub mod temp_redirect;
+pub mod temp_redirect_error;
 pub mod test_world;
 pub mod time_table;
 #[cfg(feature = "folder-trace")]
@@ -200,6 +202,8 @@ pub use shutdown_latch::ShutdownLatch;
 pub use shutdown_run::ShutdownRun;
 pub use standalone_host::StandaloneHost;
 pub use startup_gate::StartupGate;
+pub use temp_redirect::TempRedirect;
+pub use temp_redirect_error::TempRedirectError;
 pub use test_world::TestWorld;
 pub use time_table::TimeTable;
 pub use ui_scope::UiScope;

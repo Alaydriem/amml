@@ -612,6 +612,37 @@ impl Instance {
 }
 
 #[test]
+fn install_temp_without_instance_file_redirects_and_logs() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Instance::layout_with_log(root.path());
+
+    let installed = StandaloneHost::install_temp(&paths);
+
+    let folder = std::path::absolute(&paths.temp).unwrap();
+    assert_eq!(installed.as_deref(), Some(folder.as_path()));
+    assert_eq!(std::env::temp_dir(), folder);
+    let log = Instance::log_after_marker(&paths);
+    assert!(log.contains("temp folder redirected"), "{log}");
+}
+
+#[test]
+fn install_temp_on_a_blocked_folder_is_none_and_logged() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Instance::layout_with_log(root.path());
+    std::fs::write(&paths.temp, b"x").unwrap();
+    let before = std::env::var_os("TMP");
+
+    let installed = StandaloneHost::install_temp(&paths);
+
+    assert!(installed.is_none());
+    assert_eq!(std::env::var_os("TMP"), before);
+    let log = Instance::log_after_marker(&paths);
+    let lines: Vec<&str> = log.lines().filter(|line| line.contains("temp folder not redirected")).collect();
+    assert_eq!(lines.len(), 1, "{log}");
+    assert!(lines[0].contains("ERROR"), "{log}");
+}
+
+#[test]
 fn install_redirect_without_instance_file_is_none() {
     let root = tempfile::tempdir().unwrap();
     let paths = Instance::layout_with_log(root.path());

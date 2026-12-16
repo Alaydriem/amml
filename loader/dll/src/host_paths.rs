@@ -29,6 +29,8 @@ pub struct HostPaths {
     pub settings: PathBuf,
     pub instance: PathBuf,
     pub logs: PathBuf,
+    /// The temp folder of the game process, `<loader>/temp`, so instances never share the user temp folder.
+    pub temp: PathBuf,
     pub mods: PathBuf,
     pub mod_data: Option<PathBuf>,
 }
@@ -39,6 +41,7 @@ impl HostPaths {
     pub const MODS_FOLDER: &'static str = "amml";
     pub const MOD_DATA_FOLDER: &'static str = "mod-data";
     pub const PLAY_DATA_FOLDER: &'static str = "data";
+    pub const TEMP_FOLDER: &'static str = "temp";
     pub const SETTINGS_FILE: &'static str = "amml.hcl";
     pub const INSTANCE_FILE: &'static str = "instance.hcl";
 
@@ -55,6 +58,7 @@ impl HostPaths {
             settings: loader.join(Self::SETTINGS_FILE),
             instance: loader.join(Self::INSTANCE_FILE),
             logs: game.join("logs").join("amml"),
+            temp: loader.join(Self::TEMP_FOLDER),
             mods: mods_root.join(Self::MODS_FOLDER),
             mod_data: Self::mod_data_root(std::env::var_os("LOCALAPPDATA")),
             loader,
@@ -74,6 +78,7 @@ impl HostPaths {
             settings: loader.join(Self::SETTINGS_FILE),
             instance: loader.join(Self::INSTANCE_FILE),
             logs: loader.join("logs"),
+            temp: loader.join(Self::TEMP_FOLDER),
             mods: game.join("mods").join(Self::MODS_FOLDER),
             mod_data: Self::mod_data_root(std::env::var_os("LOCALAPPDATA")),
             loader,
