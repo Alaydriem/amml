@@ -29,6 +29,16 @@ fn rewrites_each_servers_tab_path() {
 }
 
 #[test]
+fn rewrites_the_main_menu_layout() {
+    let url = "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenu?x=1";
+    assert_eq!(
+        ServerListRoute::rewrite(url, "http://127.0.0.1:5000"),
+        Some("http://127.0.0.1:5000/api/v1.0/layout/MainMenu?x=1".to_string())
+    );
+    assert!(!ServerListRoute::is_layout_call(url));
+}
+
+#[test]
 fn leaves_other_hosts_and_paths() {
     for url in [
         "https://layout.mktpl.minecraft-services.net/api/v1.0/session/start",
@@ -79,5 +89,38 @@ fn accepts_only_loopback_http_or_https() {
         ["http://example.net", "ftp://127.0.0.1", "", "http://127.0.0.1", "http://127.0.0.1:", "http://127.0.0.1:x"]
     {
         assert!(!ServerListRoute::accepts_base(base), "{base}");
+    }
+}
+
+#[test]
+fn main_menu_calls_are_only_the_main_menu_layout() {
+    for url in [
+        "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenu?x=1",
+        "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenu",
+    ] {
+        assert!(ServerListRoute::is_main_menu_call(url), "{url}");
+    }
+    for url in [
+        "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/ServerTab",
+        "http://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenu",
+        "https://evilminecraft-services.net/api/v1.0/layout/MainMenu",
+        "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenuX",
+    ] {
+        assert!(!ServerListRoute::is_main_menu_call(url), "{url}");
+    }
+}
+
+#[test]
+fn experience_calls_are_only_the_join_experience_path() {
+    assert!(ServerListRoute::is_experience_call(
+        "https://gatherings.franchise.minecraft-services.net/api/v2.0/join/experience"
+    ));
+    for url in [
+        "http://gatherings.franchise.minecraft-services.net/api/v2.0/join/experience",
+        "https://evilminecraft-services.net/api/v2.0/join/experience",
+        "https://gatherings.franchise.minecraft-services.net/api/v2.0/join/experiences",
+        "https://tbs8.example.gg:19132/v1/join/1",
+    ] {
+        assert!(!ServerListRoute::is_experience_call(url), "{url}");
     }
 }

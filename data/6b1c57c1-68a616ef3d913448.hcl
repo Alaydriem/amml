@@ -1335,6 +1335,20 @@ resolved "Dimension.vtable" {
   fingerprint = "05f87271b3847c35"
 }
 
+resolved "EntryFlow.evaluateOreUIEntryFlow" {
+  kind        = "function"
+  value       = "0x7506020"
+  recipes     = 2
+  fingerprint = "8c88fdb4a7525ceb"
+}
+
+resolved "EntryFlow.versionPatch" {
+  kind        = "field"
+  value       = "0x47"
+  recipes     = 1
+  fingerprint = "594295039be6d4d3"
+}
+
 resolved "FallingBlock.startFalling" {
   kind        = "function"
   value       = "0x8881f20"

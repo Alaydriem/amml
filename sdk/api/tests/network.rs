@@ -458,3 +458,34 @@ fn the_server_catalog_ends_with_the_mod() {
     fake.disable::<ServerListMod>();
     assert_eq!(fake.server_catalog(), None);
 }
+
+#[test]
+fn set_main_menu_needs_its_area_and_the_source() {
+    let fake = FakeGame::new();
+    let network = fake.ctx().network();
+    assert_eq!(network.set_main_menu(true), Err(ApiError::NotAvailable));
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    assert_eq!(network.set_main_menu(true), Err(ApiError::Refused));
+    assert!(!fake.main_menu());
+    assert_eq!(network.set_server_list_source("http://127.0.0.1:5000"), Ok(()));
+    assert!(!fake.main_menu());
+    assert_eq!(network.set_main_menu(true), Ok(()));
+    assert!(fake.main_menu());
+    assert_eq!(network.set_main_menu(false), Ok(()));
+    assert!(!fake.main_menu());
+    assert_eq!(network.set_main_menu(true), Ok(()));
+    assert_eq!(network.set_server_list_source(""), Ok(()));
+    assert!(!fake.main_menu());
+}
+
+#[test]
+fn the_main_menu_ends_with_the_mod() {
+    let fake = FakeGame::new();
+    fake.offer_area(Area::NETWORK_SERVER_LIST);
+    let network = fake.ctx().network();
+    assert_eq!(network.set_server_list_source("http://127.0.0.1:5000"), Ok(()));
+    assert_eq!(network.set_main_menu(true), Ok(()));
+
+    fake.disable::<ServerListMod>();
+    assert!(!fake.main_menu());
+}

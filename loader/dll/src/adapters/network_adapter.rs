@@ -12,9 +12,9 @@ use amml_msvc::MsvcHeap;
 use amml_runtime::{CatalogItems, CatalogRefusal, ChunkCacheSwitch, ServerCatalog, ServerListSource, SourceRefusal};
 
 use crate::{
-    CatalogCalls, ChunkCacheDetours, ClientAdapter, EventHub, HostProcess, LoaderState, NetworkEvent, NetworkEventKind,
-    NetworkListLayout, NetworkScope, ObjectRead, PacketDetours, ServerListRedirect, SessionAdapter, SkinAnimatedLayout,
-    SkinDetailsLayout, SkinGeometryLayout, SkinPacketLayout, SkinReader, ThreadNote, WireDetours,
+    CatalogCalls, ChunkCacheDetours, ClientAdapter, EntryFlowDetours, EventHub, HostProcess, LoaderState, NetworkEvent,
+    NetworkEventKind, NetworkListLayout, NetworkScope, ObjectRead, PacketDetours, ServerListRedirect, SessionAdapter,
+    SkinAnimatedLayout, SkinDetailsLayout, SkinGeometryLayout, SkinPacketLayout, SkinReader, ThreadNote, WireDetours,
 };
 
 static ADAPTER: OnceLock<NetworkAdapter> = OnceLock::new();
@@ -153,6 +153,9 @@ impl NetworkAdapter {
         // The area book offers loader-shaped areas from the start; this one needs the routed imports.
         if redirect.is_none() {
             state.areas().withdraw(Self::SERVER_LIST);
+        } else {
+            // Optional: without it the start screen is the game's own, and the Servers tab still works.
+            EntryFlowDetours::install(state, Self::PRIORITY);
         }
         let offered = |row: &Availability| match row.id {
             Self::PLAYER_LIST => list.is_some(),
@@ -268,14 +271,31 @@ impl NetworkAdapter {
         let mut source = self.server_list();
         match source.set(owner, base) {
             Ok(()) => {}
-            Err(SourceRefusal::HeldByOther) => return Err(AmmlStatus::REFUSED),
+            Err(SourceRefusal::HeldByOther | SourceRefusal::NotHeld) => return Err(AmmlStatus::REFUSED),
             Err(SourceRefusal::BadBase) => return Err(AmmlStatus::INVALID_ARGUMENT),
         }
         let held = source.base().map(str::to_string);
         let routed = held.is_some();
         ServerListRedirect::set_base(held);
+        ServerListRedirect::set_main_menu(source.main_menu());
         drop(source);
         curia::info!("servers tab source", { routed: routed });
+        Ok(())
+    }
+
+    /// The mod at `owner`, which holds the Servers tab source, turns the routing of the start screen's `MainMenu` layout
+    /// on or off. Any thread, at any time. `NOT_AVAILABLE` when the area is not offered, `REFUSED` when `owner` does
+    /// not hold the source.
+    pub fn set_main_menu(&self, owner: usize, enabled: bool) -> Result<(), AmmlStatus> {
+        if self.redirect.is_none() || !self.state.areas().is_available(Self::SERVER_LIST, Self::AREA_VERSION) {
+            return Err(AmmlStatus::NOT_AVAILABLE);
+        }
+        let mut source = self.server_list();
+        source.set_main_menu(owner, enabled).map_err(|_| AmmlStatus::REFUSED)?;
+        let routed = source.main_menu();
+        ServerListRedirect::set_main_menu(routed);
+        drop(source);
+        curia::info!("servers main menu", { routed: routed });
         Ok(())
     }
 
@@ -289,6 +309,11 @@ impl NetworkAdapter {
             || !self.state.areas().is_available(Self::SERVER_LIST, Self::AREA_VERSION)
         {
             return Err(AmmlStatus::NOT_AVAILABLE);
+        }
+        // DIAG: temporary, remove after the 26.71 join investigation.
+        if std::env::var_os("AMML_DIAG_NO_MERGE").is_some() {
+            curia::info!("diag catalog merge skipped");
+            return Ok(());
         }
         let mut catalog = self.catalog();
         match catalog.set(owner, items) {
@@ -317,6 +342,7 @@ impl NetworkAdapter {
         let mut source = self.server_list();
         if source.clear(owner) {
             ServerListRedirect::set_base(None);
+            ServerListRedirect::set_main_menu(false);
             drop(source);
             curia::info!("servers tab source ended");
         } else {

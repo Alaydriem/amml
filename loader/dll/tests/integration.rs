@@ -16,6 +16,7 @@ mod camera_table;
 mod chat_adapter;
 mod chunk_layout;
 mod client_adapter;
+mod entry_flow_detours;
 mod entry_point;
 mod entt_lookup;
 mod event_hub;

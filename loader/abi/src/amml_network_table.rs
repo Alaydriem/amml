@@ -56,10 +56,17 @@ pub type NetworkSetServerListSourceFn = unsafe extern "C" fn(module: AmmlStr, ba
 /// first frame; the game reads its catalog once, at start. A disabled mod loses the items. Area `network.server_list`.
 pub type NetworkSetServerCatalogFn = unsafe extern "C" fn(module: AmmlStr, items: AmmlStr) -> AmmlStatus;
 
+/// Turns the start screen's `MainMenu` layout routing of `module` on (`enabled` non-zero) or off (0): while on, the 26.71 start screen's
+/// `MainMenu` layout call goes to the server list source, like the Servers tab calls; while off (the default) it goes to
+/// Microsoft. The holder of the server list source only: `REFUSED` when `module` holds no source or another mod holds
+/// it, `NOT_AVAILABLE` when the area is not offered. Any thread; the next `MainMenu` refresh follows it. The setting
+/// ends when the source is withdrawn or the mod is disabled. Area `network.server_list`.
+pub type NetworkSetMainMenuFn = unsafe extern "C" fn(module: AmmlStr, enabled: u8) -> AmmlStatus;
+
 /// The network functions of `AmmlServices`: the player list and skin reads of the `PlayerListUpdate` and
 /// `PlayerSkinChanged` events (areas `network.skin`, `network.skin_animated`, `network.skin_geometry` and
 /// `network.skin_details`). The player list and skin functions give `REFUSED` when no event of the calling thread runs;
-/// `protocol_version`, `set_server_list_source` and `set_server_catalog` answer on any thread and `set_client_chunk_cache` on the game thread
+/// `protocol_version`, `set_server_list_source`, `set_server_catalog` and `set_main_menu` answer on any thread and `set_client_chunk_cache` on the game thread
 /// (`REFUSED` elsewhere). The table only
 /// grows: a function added later is appended, `size` and `version` grow, and a reader calls a function only when `size`
 /// covers it.
@@ -83,6 +90,7 @@ pub struct AmmlNetworkTable {
     pub set_client_chunk_cache: Option<NetworkSetClientChunkCacheFn>,
     pub set_server_list_source: Option<NetworkSetServerListSourceFn>,
     pub set_server_catalog: Option<NetworkSetServerCatalogFn>,
+    pub set_main_menu: Option<NetworkSetMainMenuFn>,
 }
 
 impl AmmlNetworkTable {
@@ -94,6 +102,8 @@ impl AmmlNetworkTable {
     pub const SIZE_V3: u32 = 120;
     /// `size` of a v4 network table: v3 plus `set_server_catalog`.
     pub const SIZE_V4: u32 = 128;
+    /// `size` of a v5 network table: v4 plus `set_main_menu`.
+    pub const SIZE_V5: u32 = 136;
 
     /// A copy of the table at `table`, read as far as its own `size` covers; a later field is `None`. A null table, or
     /// one shorter than v1, gives `None`.
@@ -121,4 +131,4 @@ impl AmmlNetworkTable {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<AmmlNetworkTable>() == AmmlNetworkTable::SIZE_V4 as usize);
+const _: () = assert!(core::mem::size_of::<AmmlNetworkTable>() == AmmlNetworkTable::SIZE_V5 as usize);

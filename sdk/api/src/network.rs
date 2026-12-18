@@ -59,6 +59,21 @@ impl Network {
         ApiError::check(status)
     }
 
+    /// Sends the 26.71 start screen's `MainMenu` layout call to the `set_server_list_source` base (`true`) or leaves it to
+    /// Microsoft (`false`, the default). Only the mod that holds the source can set it; withdrawing the source or this
+    /// mod's disable turns it off. Any thread; the next `MainMenu` refresh follows it. `Err(Refused)` when this mod
+    /// holds no source or another mod holds it; `Err(NotAvailable)` without the area `network.server_list` or on a
+    /// loader before network table v5.
+    #[allow(unsafe_code)]
+    pub fn set_main_menu(&self, enabled: bool) -> Result<(), ApiError> {
+        let Some(set) = self.table.and_then(|table| table.set_main_menu) else {
+            return Err(ApiError::NotAvailable);
+        };
+        // SAFETY: the table function is the loader's; the module id lives for the call.
+        let status = unsafe { set(AmmlStr::from_str(self.module), u8::from(enabled)) };
+        ApiError::check(status)
+    }
+
     /// Adds catalog items to the game's own discovery catalog: `items` is a JSON array of catalog items, each an object
     /// with a text `Id`. The game reads its catalog once, at start, and joins only experience ids it read then; items
     /// set before that read make their ids joinable for the whole session, whatever the Servers tab shows later. While

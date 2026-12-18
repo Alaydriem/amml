@@ -2,10 +2,10 @@ use amml_abi::{AmmlImageView, AmmlNetworkTable, AmmlPlayerListEntry, AmmlStatus,
 
 use crate::{Boundary, LoaderState, NetworkAdapter};
 
-const TABLE_VERSION: u32 = 4;
+const TABLE_VERSION: u32 = 5;
 
 pub(crate) static NETWORK: AmmlNetworkTable = AmmlNetworkTable {
-    size: AmmlNetworkTable::SIZE_V4,
+    size: AmmlNetworkTable::SIZE_V5,
     version: TABLE_VERSION,
     player_list_entry: NetworkTable::player_list_entry,
     player_list_text: NetworkTable::player_list_text,
@@ -22,12 +22,13 @@ pub(crate) static NETWORK: AmmlNetworkTable = AmmlNetworkTable {
     set_client_chunk_cache: Some(NetworkTable::set_client_chunk_cache),
     set_server_list_source: Some(NetworkTable::set_server_list_source),
     set_server_catalog: Some(NetworkTable::set_server_catalog),
+    set_main_menu: Some(NetworkTable::set_main_menu),
 };
 
 /// The network table behind `AmmlServices::network`, and its `extern "C"` functions. Each function checks its output
 /// pointers (`INVALID_ARGUMENT`), then delegates to `NetworkAdapter` inside the boundary. The player list and skin
 /// reads answer only on the thread that runs a network event, inside the dispatch of that event (`REFUSED` otherwise);
-/// `protocol_version`, `set_server_list_source` and `set_server_catalog` answer on any thread and `set_client_chunk_cache` on the game thread. With no network adapter
+/// `protocol_version`, `set_server_list_source`, `set_server_catalog` and `set_main_menu` answer on any thread and `set_client_chunk_cache` on the game thread. With no network adapter
 /// every call gives `NOT_AVAILABLE`.
 pub struct NetworkTable;
 
@@ -169,6 +170,23 @@ impl NetworkTable {
             };
             match NetworkAdapter::with(Err(AmmlStatus::NOT_AVAILABLE), |adapter| {
                 adapter.set_server_catalog(owner, items)
+            }) {
+                Ok(()) => AmmlStatus::OK,
+                Err(status) => status,
+            }
+        })
+    }
+
+    unsafe extern "C" fn set_main_menu(module: AmmlStr, enabled: u8) -> AmmlStatus {
+        Boundary::guard(|| {
+            let Some(state) = LoaderState::get() else { return AmmlStatus::FAILED };
+            // SAFETY: the caller promises `module` is valid for the call.
+            let owner = match unsafe { module.as_str() }.and_then(|module| state.live_mod(module)) {
+                Ok(owner) => owner,
+                Err(status) => return status,
+            };
+            match NetworkAdapter::with(Err(AmmlStatus::NOT_AVAILABLE), |adapter| {
+                adapter.set_main_menu(owner, enabled != 0)
             }) {
                 Ok(()) => AmmlStatus::OK,
                 Err(status) => status,

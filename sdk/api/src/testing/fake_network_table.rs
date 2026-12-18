@@ -14,8 +14,8 @@ pub(crate) struct FakeNetworkTable;
 impl FakeNetworkTable {
     pub(crate) fn table() -> AmmlNetworkTable {
         AmmlNetworkTable {
-            size: AmmlNetworkTable::SIZE_V4,
-            version: 4,
+            size: AmmlNetworkTable::SIZE_V5,
+            version: 5,
             player_list_entry: Self::player_list_entry,
             player_list_text: Self::player_list_text,
             player_skin: Self::player_skin,
@@ -31,6 +31,7 @@ impl FakeNetworkTable {
             set_client_chunk_cache: Some(Self::set_client_chunk_cache),
             set_server_list_source: Some(Self::set_server_list_source),
             set_server_catalog: Some(Self::set_server_catalog),
+            set_main_menu: Some(Self::set_main_menu),
         }
     }
 
@@ -67,8 +68,22 @@ impl FakeNetworkTable {
         };
         match state.network().set_server_list(base) {
             Ok(()) => AmmlStatus::OK,
-            Err(SourceRefusal::HeldByOther) => AmmlStatus::REFUSED,
+            Err(SourceRefusal::HeldByOther | SourceRefusal::NotHeld) => AmmlStatus::REFUSED,
             Err(SourceRefusal::BadBase) => AmmlStatus::INVALID_ARGUMENT,
+        }
+    }
+
+    // Any thread and no gate: only the offer of the area, then the rules of the source.
+    unsafe extern "C" fn set_main_menu(_module: AmmlStr, enabled: u8) -> AmmlStatus {
+        let Some(state) = FakeState::current() else {
+            return AmmlStatus::FAILED;
+        };
+        if !state.area_offered(Area::NETWORK_SERVER_LIST.id, Area::NETWORK_SERVER_LIST.version) {
+            return AmmlStatus::NOT_AVAILABLE;
+        }
+        match state.network().set_main_menu(enabled != 0) {
+            Ok(()) => AmmlStatus::OK,
+            Err(_) => AmmlStatus::REFUSED,
         }
     }
 

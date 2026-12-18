@@ -5,4 +5,6 @@ pub enum SourceRefusal {
     HeldByOther,
     #[error("the base URL is not an accepted base")]
     BadBase,
+    #[error("the calling mod holds no server list source")]
+    NotHeld,
 }

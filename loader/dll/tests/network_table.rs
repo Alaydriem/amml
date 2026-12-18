@@ -550,8 +550,8 @@ fn start_cache() -> (Harness, ModLoader) {
 fn protocol_reads_the_derived_value() {
     let harness = start();
     let table = table(&harness);
-    assert_eq!(table.size, AmmlNetworkTable::SIZE_V4);
-    assert_eq!(table.version, 4);
+    assert_eq!(table.size, AmmlNetworkTable::SIZE_V5);
+    assert_eq!(table.version, 5);
 
     assert_eq!(protocol(&table), (AmmlStatus::OK, NetworkGame::PROTOCOL as u32));
     // Any thread, with the gate shut.
@@ -638,7 +638,7 @@ fn server_list_area_is_offered_when_the_imports_exist() {
     let (harness, _loader) = start_server_list(&probe);
 
     assert!(harness.state.areas().is_available(SERVER_LIST, 1));
-    assert_eq!(table(&harness).size, AmmlNetworkTable::SIZE_V4);
+    assert_eq!(table(&harness).size, AmmlNetworkTable::SIZE_V5);
 }
 
 #[test]
@@ -677,6 +677,32 @@ fn server_list_a_second_mod_is_refused() {
     assert_eq!(source(&table, PROVIDER, ""), AmmlStatus::REFUSED);
     probe.set_url(3, BLOB);
     assert_eq!(probe.take(), ["url|3|GET|http://127.0.0.1:4003/api/v2.0/discovery/blob/client"]);
+}
+
+fn main_menu(table: &AmmlNetworkTable, module: &str, enabled: bool) -> AmmlStatus {
+    // SAFETY: the table is live; the view lives for the call.
+    unsafe { (table.set_main_menu.unwrap())(AmmlStr::from_str(module), u8::from(enabled)) }
+}
+
+#[test]
+fn server_list_main_menu_is_the_holders_and_ends_with_the_source() {
+    let probe = ServerListProbe::load();
+    let (harness, _loader) = start_server_list(&probe);
+    let table = table(&harness);
+    let menu = "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenu";
+
+    assert_eq!(main_menu(&table, EVENTS, true), AmmlStatus::REFUSED);
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4001"), AmmlStatus::OK);
+    probe.set_url(3, menu);
+    assert_eq!(probe.take(), [format!("url|3|GET|{menu}")]);
+    assert_eq!(main_menu(&table, PROVIDER, true), AmmlStatus::REFUSED);
+    assert_eq!(main_menu(&table, EVENTS, true), AmmlStatus::OK);
+    probe.set_url(3, menu);
+    assert_eq!(probe.take(), ["url|3|GET|http://127.0.0.1:4001/api/v1.0/layout/MainMenu"]);
+    assert_eq!(source(&table, EVENTS, ""), AmmlStatus::OK);
+    assert_eq!(source(&table, EVENTS, "http://127.0.0.1:4001"), AmmlStatus::OK);
+    probe.set_url(3, menu);
+    assert_eq!(probe.take(), [format!("url|3|GET|{menu}")]);
 }
 
 #[test]

@@ -86,6 +86,12 @@ impl CatalogCalls {
     /// The writer libHttpClient calls for every call whose writer was set: a catalog call's bytes are held, any other
     /// call's go to the game's writer.
     extern "C" fn write(call: *mut c_void, source: *const u8, available: usize, context: *mut c_void) -> HRESULT {
+        // DIAG: temporary, remove after the 26.71 join investigation.
+        let _ = catch_unwind(|| {
+            if let Some(label) = crate::ServerListRedirect::diag_label(call as usize) {
+                curia::info!("diag body bytes", { call: call as usize, url: label.as_str(), bytes: available });
+            }
+        });
         let held = catch_unwind(AssertUnwindSafe(|| Self::hold(call as usize, source, available))).unwrap_or(false);
         if held {
             return S_OK;

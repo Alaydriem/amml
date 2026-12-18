@@ -54,6 +54,15 @@ impl FakeNetwork {
         self.server_list.borrow().base().map(str::to_string)
     }
 
+    /// The fake mod turns the `MainMenu` routing on or off; the rules of the loader's `ServerListSource` apply.
+    pub(crate) fn set_main_menu(&self, enabled: bool) -> Result<(), SourceRefusal> {
+        self.server_list.borrow_mut().set_main_menu(Self::OWNER, enabled)
+    }
+
+    pub(crate) fn main_menu(&self) -> bool {
+        self.server_list.borrow().main_menu()
+    }
+
     /// The fake mod sets its catalog items; the rules of the loader's `ServerCatalog` apply.
     pub(crate) fn set_server_catalog(&self, items: &str) -> Result<(), CatalogRefusal> {
         self.server_catalog.borrow_mut().set(Self::OWNER, items)

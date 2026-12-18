@@ -42,6 +42,10 @@ static WORLD_LEFT: [AdapterShape; 1] = AdapterShape::single(
     &["ClientExitLevel.hook", "ClientInstance.update", "ClientInstance.getLocalPlayer"],
 );
 static LOADER_ONLY: [AdapterShape; 1] = AdapterShape::single("loader", &[]);
+// The Servers tab routing needs no entry. Its optional entries are the start screen switch of 26.71: without them the
+// start screen is the game's own and the calls are still routed.
+static NETWORK_SERVER_LIST: [AdapterShape; 1] =
+    [AdapterShape { name: "loader", entries: &[], optional: &["EntryFlow.evaluateOreUIEntryFlow", "IntOption.set"] }];
 // Served by the loader's window subclass. The shape is not `loader`, so nothing offers it at start: the overlay
 // install offers it when its hooks are in.
 static WINDOW_ONLY: [AdapterShape; 1] = AdapterShape::single(AdapterCatalog::WINDOW_SHAPE, &[]);
@@ -1572,7 +1576,7 @@ static NEEDS: [AdapterNeed; 157] = [
     AdapterNeed::area("network.skin_details", &NETWORK_SKIN_DETAILS),
     AdapterNeed::area("network.chunk_cache", &NETWORK_CHUNK_CACHE),
     AdapterNeed::area("network.protocol", &NETWORK_PROTOCOL),
-    AdapterNeed::area("network.server_list", &LOADER_ONLY),
+    AdapterNeed::area("network.server_list", &NETWORK_SERVER_LIST),
     AdapterNeed::event("network.packet_wire", &NETWORK_PACKET_WIRE),
     AdapterNeed::event("network.connection_started", &NETWORK_PACKET_WIRE),
     AdapterNeed::area("time.control", &TIME_CONTROL),

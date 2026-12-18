@@ -1335,6 +1335,13 @@ resolved "Dimension.vtable" {
   fingerprint = "05f87271b3847c35"
 }
 
+resolved "EntryFlow.versionPatch" {
+  kind        = "field"
+  value       = "0x46"
+  recipes     = 1
+  fingerprint = "594295039be6d4d3"
+}
+
 resolved "FallingBlock.startFalling" {
   kind        = "function"
   value       = "0x885c4f0"
@@ -3673,6 +3680,11 @@ failed "CameraComponent.sizeFactor" {
 failed "CameraComponent.sizeShift" {
   fingerprint = "245aab7862ac4188"
   reason      = "all recipes failed: no match; no match"
+}
+
+failed "EntryFlow.evaluateOreUIEntryFlow" {
+  fingerprint = "8c88fdb4a7525ceb"
+  reason      = "check failed: entry_is EntryFlow.versionPatch = 0x47"
 }
 
 failed "GameMode.getMaxPickRange" {

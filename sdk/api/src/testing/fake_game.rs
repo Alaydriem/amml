@@ -1266,6 +1266,12 @@ impl FakeGame {
         self.state.network().server_list()
     }
 
+    /// Whether the fake mod's `Network::set_main_menu` routes the `MainMenu` layout: false until it set it with a source
+    /// held, and false again after a withdraw or its disable.
+    pub fn main_menu(&self) -> bool {
+        self.state.network().main_menu()
+    }
+
     /// The option writes of the fake mod that went out, in order: `set_int vsync=0 transient` and `release vsync
     /// restored=1` (`kept=<value>` when the user changed the option meanwhile). The disable of the fake mod releases
     /// its transient values like `release_transient`. A release with no transient value held writes nothing.

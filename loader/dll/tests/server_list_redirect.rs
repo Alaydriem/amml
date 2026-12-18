@@ -299,3 +299,46 @@ fn a_layout_answer_with_a_short_ttl_reaches_the_game_byte_for_byte() {
 
     assert_eq!(probe.fetch(7, TAB, true).0, short.as_bytes());
 }
+
+const MAIN_MENU: &str = "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/MainMenu?x=1";
+const SERVER_TAB: &str = "https://layout.mktpl.minecraft-services.net/api/v1.0/layout/ServerTab";
+
+#[test]
+fn main_menu_is_not_routed_while_the_wish_is_off() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    ServerListRedirect::set_base(Some(BASE.to_string()));
+    ServerListRedirect::set_main_menu(false);
+
+    probe.set_url(7, MAIN_MENU);
+    probe.set_header(7, "authorization", "MCToken ok");
+
+    assert_eq!(probe.take(), [format!("url|7|GET|{MAIN_MENU}"), "header|7|authorization|MCToken ok".to_string()]);
+}
+
+#[test]
+fn main_menu_is_routed_while_the_wish_is_on() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    ServerListRedirect::set_base(Some(BASE.to_string()));
+    ServerListRedirect::set_main_menu(true);
+
+    probe.set_url(7, MAIN_MENU);
+    probe.set_header(7, "authorization", "MCToken secret");
+
+    assert_eq!(probe.take(), ["url|7|GET|http://127.0.0.1:4001/api/v1.0/layout/MainMenu?x=1"]);
+    ServerListRedirect::set_main_menu(false);
+}
+
+#[test]
+fn other_servers_tab_calls_are_routed_whatever_the_wish() {
+    let probe = ServerListProbe::load();
+    let _redirect = Redirect::on(&probe);
+    ServerListRedirect::set_base(Some(BASE.to_string()));
+    for wish in [false, true] {
+        ServerListRedirect::set_main_menu(wish);
+        probe.set_url(7, SERVER_TAB);
+        assert_eq!(probe.take(), ["url|7|GET|http://127.0.0.1:4001/api/v1.0/layout/ServerTab"], "wish {wish}");
+    }
+    ServerListRedirect::set_main_menu(false);
+}

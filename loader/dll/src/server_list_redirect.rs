@@ -30,6 +30,10 @@ static MARKED: Mutex<Option<HashSet<usize>>> = Mutex::new(None);
 static PINGS: Mutex<Option<HashMap<usize, PingTarget>>> = Mutex::new(None);
 // What the answered status pings showed about each server address.
 static SCHEMES: Mutex<Option<JoinSchemeBook>> = Mutex::new(None);
+// Whether the start screen's `MainMenu` layout goes to the base; off until the holder of the source asks.
+static MAIN_MENU: AtomicBool = AtomicBool::new(false);
+// DIAG: temporary, remove after the 26.71 join investigation. The watched calls, by handle: their path (and query).
+static DIAG: Mutex<Option<HashMap<usize, String>>> = Mutex::new(None);
 // The paths already logged.
 static LOGGED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
@@ -125,6 +129,43 @@ impl ServerListRedirect {
     /// marked, so their tokens stay out.
     pub fn set_base(base: Option<String>) {
         *BASE.write().unwrap_or_else(PoisonError::into_inner) = base;
+    }
+
+    /// Turns the routing of the start screen's `MainMenu` layout on or off. Off, a `MainMenu` call goes to Microsoft with
+    /// its headers even while a base is set.
+    pub fn set_main_menu(enabled: bool) {
+        MAIN_MENU.store(enabled, Ordering::Release);
+    }
+
+    // DIAG: temporary, remove after the 26.71 join investigation.
+    fn diag_note(call: usize, text: &str) {
+        let path = Self::path_of(text);
+        let mut diag = DIAG.lock().unwrap_or_else(PoisonError::into_inner);
+        let map = diag.get_or_insert_with(HashMap::new);
+        let watched = path.starts_with("/v1/join")
+            || path == "/api/v1.0/layout/MainMenu"
+            || path == "/api/v1.0/layout/fabs"
+            || path == "/api/v2.0/join/experience";
+        if !watched {
+            map.remove(&call);
+            return;
+        }
+        let (scheme, rest) = text.split_once("://").unwrap_or(("", text));
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let query = if path == "/api/v1.0/layout/fabs" { text.split_once('?').map_or("", |(_, query)| query) } else { "" };
+        let label = format!("{scheme}://{host}{path}?{query}");
+        curia::info!("diag url", { call: call, url: label.as_str() });
+        map.insert(call, label);
+    }
+
+    /// DIAG: temporary, remove after the 26.71 join investigation. The label of a watched call.
+    pub fn diag_label(call: usize) -> Option<String> {
+        DIAG.lock().unwrap_or_else(PoisonError::into_inner).as_ref()?.get(&call).cloned()
+    }
+
+    /// Whether a base is set: a mod holds the Servers tab source.
+    pub fn has_base() -> bool {
+        BASE.read().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 
     /// Whether the catalog answer can be merged: the body writer, status and perform imports were all rewritten.
@@ -230,7 +271,7 @@ impl ServerListRedirect {
     // set. The call keeps its headers: it goes to the server the person chose, as a join from the saved list does.
     fn join_scheme(url: &str) -> Option<CString> {
         BASE.read().unwrap_or_else(PoisonError::into_inner).as_ref()?;
-        let target = Self::schemes().as_ref()?.join_url(url)?;
+        let target = Self::schemes().as_mut()?.join_url(url)?;
         curia::info!("featured join sent over http", { path: Self::path_of(url) });
         CString::new(target).ok()
     }
@@ -245,8 +286,19 @@ impl ServerListRedirect {
         }
         // SAFETY: `HCHttpCallRequestSetUrl` takes a NUL-terminated URL that lives for the call.
         let text = unsafe { CStr::from_ptr(url) }.to_str().ok()?;
+        // DIAG: temporary, remove after the 26.71 join investigation.
+        Self::diag_note(call, text);
+        // DIAG: temporary, remove after the 26.71 join investigation.
+        if Self::path_of(text).starts_with("/v1/join") {
+            let rest = text.split_once("://").map_or(("", text), |(scheme, rest)| (scheme, rest));
+            let host = rest.1.split(['/', '?', '#']).next().unwrap_or("");
+            curia::info!("diag join url", { call: call, scheme: rest.0, host: host, path: Self::path_of(text) });
+        }
         Self::note_ping(call, text);
         let target = Self::target(call, text);
+        if ServerListRoute::is_experience_call(text) {
+            Self::schemes().get_or_insert_with(JoinSchemeBook::new).note_experience_call(target.is_some());
+        }
         CatalogCalls::on_url(call, text, target.is_some());
         target
     }
@@ -257,6 +309,13 @@ impl ServerListRedirect {
             return Some(target);
         }
         if CatalogCalls::holds_items() && ServerListRoute::is_catalog_call(text) {
+            return None;
+        }
+        // DIAG: temporary, remove after the 26.71 join investigation.
+        if std::env::var_os("AMML_DIAG_NO_MERGE").is_some() && ServerListRoute::is_catalog_call(text) {
+            return None;
+        }
+        if !MAIN_MENU.load(Ordering::Acquire) && ServerListRoute::is_main_menu_call(text) {
             return None;
         }
         let target = {
@@ -338,6 +397,21 @@ impl ServerListRedirect {
         if result == S_OK && !code.is_null() {
             // SAFETY: the original stored the status at `code`.
             let status = unsafe { *code };
+            // DIAG: temporary, remove after the 26.71 join investigation.
+            let _ = catch_unwind(|| {
+                if let Some(label) = Self::diag_label(call as usize) {
+                    curia::info!("diag status", { call: call as usize, url: label.as_str(), status: status });
+                }
+                if let Some(target) = Self::pings().as_ref().and_then(|map| map.get(&(call as usize)).cloned()) {
+                    curia::info!("diag ping status", { address: target.address.as_str(), secure: target.secure, status: status });
+                }
+            });
+            // DIAG: temporary, remove after the 26.71 join investigation.
+            if let Ok(pings) = catch_unwind(|| Self::pings().as_ref().and_then(|map| map.get(&(call as usize)).cloned())) {
+                if let Some(target) = pings {
+                    curia::info!("diag ping status", { call: call as usize, address: target.address.as_str(), secure: target.secure, status: status });
+                }
+            }
             let _ = catch_unwind(|| Self::note_answer(call as usize, status));
         }
         result
