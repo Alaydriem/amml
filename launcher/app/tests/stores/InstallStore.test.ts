@@ -85,6 +85,7 @@ describe("InstallStore", () => {
         events.emit(Samples.job(1, "done", { titleName: "a b" }));
         expect(navigate).toHaveBeenLastCalledWith("/instances/a%20b");
         expect(InstallStore.returnTo(Samples.job(2, "done", { kind: "copy-worlds", titleName: "appdata" }))).toBe("/settings/shared");
+        expect(InstallStore.returnTo(Samples.job(2, "done", { kind: "copy-settings", titleName: "a → b" }))).toBe("/settings/shared");
         expect(InstallStore.returnTo(Samples.job(2, "done", { kind: "install-game-input", titleName: "" }))).toBe("/instances");
     });
 

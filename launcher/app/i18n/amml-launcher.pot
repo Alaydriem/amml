@@ -6,8 +6,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/lib/text/NewInstanceTextSet.ts:35
-#: src/lib/text/NewInstanceTextSet.ts:36
+#: src/lib/text/NewInstanceTextSet.ts:38
+#: src/lib/text/NewInstanceTextSet.ts:39
 msgid "{count} default mod"
 msgid_plural "{count} default mods"
 msgstr[0] ""
@@ -22,6 +22,7 @@ msgid_plural "{count} instances"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/lib/stores/SettingsStore.svelte.ts:348
 #: src/lib/text/FirstRunAdoptTextSet.ts:17
 #: src/lib/text/FirstRunAdoptTextSet.ts:18
 msgid "{count} mod"
@@ -53,8 +54,8 @@ msgstr[1] ""
 msgid "{count} work with api {api}"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:29
 #: src/lib/text/SharedDataSettingsTextSet.ts:30
+#: src/lib/text/SharedDataSettingsTextSet.ts:31
 msgid "{count} world"
 msgid_plural "{count} worlds"
 msgstr[0] ""
@@ -76,7 +77,7 @@ msgstr ""
 msgid "{fetched}"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:32
+#: src/lib/text/SharedDataSettingsTextSet.ts:33
 msgid "{folder} · {worlds} · {modified}"
 msgstr ""
 
@@ -94,6 +95,10 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:64
 msgid "{id} · {registry}"
+msgstr ""
+
+#: src/lib/stores/SettingsStore.svelte.ts:335
+msgid "{instance} (own folder)"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:41
@@ -132,7 +137,7 @@ msgstr ""
 msgid "{n} min"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:454
+#: src/lib/stores/SettingsStore.svelte.ts:553
 #: src/lib/text/ActivityTextSet.ts:25
 msgid "{n} min ago"
 msgstr ""
@@ -149,6 +154,14 @@ msgstr ""
 msgid "{name} · {count}"
 msgstr ""
 
+#: src/lib/stores/NewInstanceStore.svelte.ts:63
+msgid "{name} · running, close it first"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:45
+msgid "{name} is not listed: it is the source."
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:81
 msgid "{name} is offline."
 msgstr ""
@@ -157,7 +170,7 @@ msgstr ""
 msgid "{name} is running."
 msgstr ""
 
-#: src/lib/text/StepTextSet.ts:69
+#: src/lib/text/StepTextSet.ts:71
 msgid "{percent}%"
 msgstr ""
 
@@ -249,7 +262,7 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:38
+#: src/lib/text/NewInstanceTextSet.ts:41
 msgid "About {size} on disk."
 msgstr ""
 
@@ -289,6 +302,10 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:11
 msgid "Add mods to **{name}**"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:25
+msgid "Adds the worlds, resource packs and behavior packs of a folder below to the shared folder."
 msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:8
@@ -337,7 +354,7 @@ msgstr ""
 msgid "AMML {amml} · {mods}"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:33
+#: src/lib/text/NewInstanceTextSet.ts:36
 msgid "AMML {version}"
 msgstr ""
 
@@ -390,6 +407,7 @@ msgstr ""
 #: src/lib/text/AddModBrowseTextSet.ts:10
 #: src/lib/text/FirstRunAdoptTextSet.ts:22
 #: src/lib/text/NewInstanceModsTextSet.ts:8
+#: src/lib/text/SharedDataSettingsTextSet.ts:56
 msgid "Back"
 msgstr ""
 
@@ -409,14 +427,15 @@ msgstr ""
 msgid "Built in"
 msgstr ""
 
-#: src/lib/text/StepTextSet.ts:71
+#: src/lib/text/StepTextSet.ts:73
 msgid "cached"
 msgstr ""
 
 #: src/lib/text/DialogsTextSet.ts:29
 #: src/lib/text/DialogsTextSet.ts:38
 #: src/lib/text/DialogsTextSet.ts:60
-#: src/lib/text/NewInstanceTextSet.ts:28
+#: src/lib/text/NewInstanceTextSet.ts:31
+#: src/lib/text/SharedDataSettingsTextSet.ts:57
 msgid "Cancel"
 msgstr ""
 
@@ -485,10 +504,6 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:26
-msgid "Copy"
-msgstr ""
-
 #: src/lib/text/AboutSettingsTextSet.ts:40
 msgid "Copy all"
 msgstr ""
@@ -498,8 +513,16 @@ msgstr ""
 msgid "Copy details"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:37
+msgid "Copy each mod's settings and server maps from one instance to another."
+msgstr ""
+
 #: src/lib/text/FaultTextSet.ts:49
 msgid "Copy failed at {copied} of {expected} files."
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:43
+msgid "Copy from"
 msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:12
@@ -511,6 +534,19 @@ msgstr ""
 msgid "Copy JSON"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:36
+#: src/lib/text/SharedDataSettingsTextSet.ts:41
+msgid "Copy mod settings"
+msgstr ""
+
+#: src/lib/text/NewInstanceTextSet.ts:28
+msgid "Copy mod settings from"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:38
+msgid "Copy mod settings…"
+msgstr ""
+
 #: src/lib/text/AgentsSettingsTextSet.ts:12
 msgid "Copy pairing command"
 msgstr ""
@@ -519,11 +555,27 @@ msgstr ""
 msgid "Copy progress"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:24
-msgid "Copy worlds in"
+#: src/lib/text/SharedDataSettingsTextSet.ts:59
+msgid "Copy settings"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:33
+#: src/lib/text/SharedDataSettingsTextSet.ts:44
+msgid "Copy to"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:27
+msgid "Copy to shared folder"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:24
+msgid "Copy worlds into the shared folder"
+msgstr ""
+
+#: src/lib/text/StepTextSet.ts:59
+msgid "Copying mod settings"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:34
 msgid "Copying never moves or deletes the source, and never overwrites a world already in the shared folder."
 msgstr ""
 
@@ -619,6 +671,10 @@ msgstr ""
 msgid "Disk space"
 msgstr ""
 
+#: src/lib/text/NewInstanceTextSet.ts:29
+msgid "Don't copy"
+msgstr ""
+
 #: src/lib/text/InstallProgressTextSet.ts:13
 msgid "Done"
 msgstr ""
@@ -663,13 +719,17 @@ msgstr ""
 msgid "Downloads folder"
 msgstr ""
 
+#: src/lib/text/NewInstanceTextSet.ts:30
+msgid "Each mod's settings and server maps. Worlds follow the choice above."
+msgstr ""
+
 #: src/lib/text/SharedDataSettingsTextSet.ts:10
 msgid "Every instance set to Shared reads and writes here."
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:44
 #: src/lib/text/ReportTextSet.ts:49
-#: src/lib/text/StepTextSet.ts:67
+#: src/lib/text/StepTextSet.ts:69
 msgid "failed"
 msgstr ""
 
@@ -699,6 +759,10 @@ msgstr ""
 
 #: src/lib/text/CheckTextSet.ts:53
 msgid "Found"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:46
+msgid "From {from} → To {to}"
 msgstr ""
 
 #: src/lib/text/ModNoteTextSet.ts:27
@@ -808,7 +872,7 @@ msgstr ""
 msgid "Installed versions · {size}"
 msgstr ""
 
-#: src/lib/text/StepTextSet.ts:60
+#: src/lib/text/StepTextSet.ts:62
 msgid "Installing {id}"
 msgstr ""
 
@@ -828,7 +892,7 @@ msgstr ""
 msgid "Installing the mod"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:32
+#: src/lib/text/NewInstanceTextSet.ts:35
 msgid "Installs **{amml}** and **{mods}**."
 msgstr ""
 
@@ -852,11 +916,15 @@ msgstr ""
 msgid "Instances found · adopted as they are"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:31
+#: src/lib/text/NewInstanceTextSet.ts:34
 msgid "instances\\{name}"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:454
+#: src/lib/text/SharedDataSettingsTextSet.ts:52
+msgid "It was not installed:"
+msgstr ""
+
+#: src/lib/stores/SettingsStore.svelte.ts:553
 msgid "just now"
 msgstr ""
 
@@ -948,6 +1016,10 @@ msgstr ""
 msgid "Measure the worlds"
 msgstr ""
 
+#: src/lib/stores/SettingsStore.svelte.ts:335
+msgid "Minecraft (without AMML)"
+msgstr ""
+
 #: src/lib/text/CheckTextSet.ts:12
 msgid "Minecraft from the Store"
 msgstr ""
@@ -1011,7 +1083,7 @@ msgstr ""
 msgid "Needs your OK"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:272
+#: src/lib/stores/SettingsStore.svelte.ts:287
 msgid "never"
 msgstr ""
 
@@ -1025,7 +1097,8 @@ msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:23
 #: src/lib/text/FirstRunChecksTextSet.ts:19
-#: src/lib/text/NewInstanceTextSet.ts:29
+#: src/lib/text/NewInstanceTextSet.ts:32
+#: src/lib/text/SharedDataSettingsTextSet.ts:58
 msgid "Next"
 msgstr ""
 
@@ -1054,6 +1127,10 @@ msgstr ""
 msgid "No list · last tried {fetched}"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:54
+msgid "No mod in both instances has settings to copy."
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:89
 msgid "No mods in {name} match “{query}”."
 msgstr ""
@@ -1074,6 +1151,10 @@ msgstr ""
 msgid "not connected"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:48
+msgid "Not copied:"
+msgstr ""
+
 #: src/lib/text/FaultTextSet.ts:58
 msgid "Not enough space on {drive}."
 msgstr ""
@@ -1086,12 +1167,20 @@ msgstr ""
 msgid "Not in any of your registries"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:51
+msgid "Not in the new-instance list. Install it, then copy settings."
+msgstr ""
+
 #: src/lib/text/ReportTextSet.ts:19
 msgid "not installed"
 msgstr ""
 
 #: src/lib/text/CheckTextSet.ts:55
 msgid "Not installed"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:50
+msgid "Not installed in {to}. Install it, then copy again."
 msgstr ""
 
 #: src/lib/text/NewInstanceTextSet.ts:20
@@ -1173,7 +1262,7 @@ msgstr ""
 msgid "Own folder"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:372
+#: src/lib/stores/SettingsStore.svelte.ts:471
 msgid "Pairing text copied"
 msgstr ""
 
@@ -1203,6 +1292,10 @@ msgstr ""
 
 #: src/lib/text/StepTextSet.ts:29
 msgid "Putting your Store version back"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:55
+msgid "Reading both instances…"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:29
@@ -1275,7 +1368,7 @@ msgstr ""
 msgid "Report a problem"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:436
+#: src/lib/stores/SettingsStore.svelte.ts:535
 msgid "Report copied"
 msgstr ""
 
@@ -1299,6 +1392,7 @@ msgstr ""
 msgid "Rotate the secret?"
 msgstr ""
 
+#: src/lib/stores/SettingsStore.svelte.ts:350
 #: src/lib/text/InstancesTextSet.ts:38
 #: src/lib/text/InstancesTextSet.ts:72
 msgid "Running"
@@ -1370,6 +1464,10 @@ msgstr ""
 
 #: src/lib/text/ShellTextSet.ts:11
 msgid "Settings"
+msgstr ""
+
+#: src/lib/text/NewInstanceModsTextSet.ts:27
+msgid "Settings not copied for {names}: they are not in this list or not ticked. Install them later, then use Settings → Shared data → Copy mod settings."
 msgstr ""
 
 #: src/lib/text/ShellTextSet.ts:21
@@ -1457,6 +1555,7 @@ msgstr ""
 #: src/lib/text/InstallProgressTextSet.ts:18
 #: src/lib/text/NewInstanceModsTextSet.ts:13
 #: src/lib/text/NewInstanceTextSet.ts:10
+#: src/lib/text/SharedDataSettingsTextSet.ts:42
 msgid "Step {current} of {total}"
 msgstr ""
 
@@ -1476,7 +1575,6 @@ msgstr ""
 msgid "Store Bedrock {version} registered"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:318
 #: src/lib/stores/SetupProgressStore.svelte.ts:35
 #: src/lib/stores/SetupStore.svelte.ts:45
 msgid "Store Minecraft"
@@ -1524,6 +1622,10 @@ msgstr ""
 
 #: src/lib/text/NewInstanceModsTextSet.ts:10
 msgid "These are the **default AMML mods** for the new instance. Untick the ones you do not want, and tick the optional ones you want. You can add other mods from the catalog after the instance is installed."
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:47
+msgid "These mods' settings in {to} will be replaced:"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:34
@@ -1677,7 +1779,7 @@ msgstr ""
 msgid "Windows would not let the launcher copy **{file}** for {version}. With Developer Mode on, it can. Windows asks for admin rights once."
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:395
+#: src/lib/stores/SettingsStore.svelte.ts:494
 msgid "Windows x64"
 msgstr ""
 

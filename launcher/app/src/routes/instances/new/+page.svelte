@@ -31,10 +31,13 @@
             selectedVersion={store.selectedVersion}
             name={store.name}
             dataMode={store.dataMode}
+            copySources={store.copySources}
+            copyFrom={store.copyFrom}
             onchannelchange={(channel) => store.setChannel(channel)}
             onversionchange={(version) => store.setVersion(version)}
             onnamechange={(name) => store.setName(name)}
             ondatamodechange={(mode) => store.setDataMode(mode)}
+            oncopyfromchange={(id) => store.setCopyFrom(id)}
             onback={() => store.cancel()}
             oncancel={() => store.cancel()}
             oncreate={() => store.next()}
@@ -45,6 +48,7 @@
             selected={store.selected}
             loading={store.modsLoading}
             canCreate={store.canCreateMods}
+            notCopied={store.notCopied}
             text={store.modsText}
             onback={() => store.back()}
             ontoggle={(id, checked) => store.toggle(id, checked)}

@@ -267,6 +267,11 @@ impl FakeInput {
         self.book.blocks_now().0 & AmmlInputBlocks::KEYS.0 != 0 && !self.book.passes(key)
     }
 
+    /// Whether an active lease blocks the real wheel.
+    pub(crate) fn blocks_wheel(&self) -> bool {
+        self.book.blocks_now().0 & AmmlInputBlocks::WHEEL.0 != 0
+    }
+
     /// Records the listeners' answer to a real key; gives whether the game gets it (`KeyTable::finish`).
     pub(crate) fn finish_real_key(&self, key: u16, down: bool, cancelled: bool) -> bool {
         self.keys.finish(key, down, cancelled)

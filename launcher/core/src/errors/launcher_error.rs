@@ -39,6 +39,8 @@ pub enum LauncherError {
     CoreMod(String),
     #[error("the game is running from the instance {0}")]
     InstanceRunning(String),
+    #[error("settings cannot be copied from {name} into itself")]
+    SameInstance { name: String },
     #[error("the confirmation does not match the instance name {name}")]
     ConfirmMismatch { name: String },
     #[error("{} is not an instance", .0.display())]

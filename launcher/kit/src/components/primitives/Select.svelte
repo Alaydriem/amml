@@ -18,7 +18,7 @@
 <div class="amml-select" class:amml-select--compact={compact} class:amml-select--disabled={disabled}>
     <select bind:this={control} class="amml-select__control" aria-label={label} {disabled} {value} onchange={picked}>
         {#each options as option (option.id)}
-            <option value={option.id}>{option.label}</option>
+            <option value={option.id} disabled={option.disabled === true}>{option.label}</option>
         {/each}
     </select>
     <span class="amml-select__chevron"><Icon name="chevron-down" size={14} weight={2.2} /></span>

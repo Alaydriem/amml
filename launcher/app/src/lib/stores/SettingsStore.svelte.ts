@@ -6,6 +6,7 @@ import type { DataOverviewView } from "#lib/bindings/DataOverviewView.ts";
 import type { DownloadsView } from "#lib/bindings/DownloadsView.ts";
 import type { LauncherUpdateView } from "#lib/bindings/LauncherUpdateView.ts";
 import type { FaultView } from "#lib/bindings/FaultView.ts";
+import type { InstanceView } from "#lib/bindings/InstanceView.ts";
 import type { RegistryView } from "#lib/bindings/RegistryView.ts";
 import type { SettingsView } from "#lib/bindings/SettingsView.ts";
 import type { VersionView } from "#lib/bindings/VersionView.ts";
@@ -25,14 +26,18 @@ import { RegistriesSettingsTextSet } from "#lib/text/RegistriesSettingsTextSet.t
 import { ReportTextSet } from "#lib/text/ReportTextSet.ts";
 import { SharedDataSettingsTextSet } from "#lib/text/SharedDataSettingsTextSet.ts";
 import { ShellTextSet } from "#lib/text/ShellTextSet.ts";
+import { ActivityTextSet } from "#lib/text/ActivityTextSet.ts";
 import {
     type AboutAuthor,
     type AboutLink,
     type BugReportLine,
+    type ChoiceItem,
     type DownloadFile,
     type GameVersion,
     type Option,
+    type CopySettingsStep,
     type RegistrySource,
+    type SettingsCopyPreview,
     type SharedDataStats,
     type WorldLocation,
     type WorldSource,
@@ -56,6 +61,9 @@ export type SettingsApi = Pick<
     | "versionRemove"
     | "dataOverview"
     | "worldsCopy"
+    | "instancesList"
+    | "settingsCopyPreview"
+    | "settingsCopy"
     | "downloadsGet"
     | "downloadRemove"
     | "downloadsRemoveUnfinished"
@@ -109,6 +117,13 @@ export class SettingsStore {
     hub = $state<HubStatus | null>(null);
     agents = $state<AgentAccessView | null>(null);
     fault = $state<FaultView | null>(null);
+    // the wizard that copies mod settings from one instance into another
+    copyOpen = $state(false);
+    copyStep = $state<CopySettingsStep>(1);
+    copyFrom = $state<string | null>(null);
+    copyTo = $state<string | null>(null);
+    copyPreview = $state<SettingsCopyPreview | undefined>(undefined);
+    copyInstances = $state<InstanceView[]>([]);
 
     readonly texts = $derived({
         shell: ShellTextSet.build(),
@@ -315,11 +330,95 @@ export class SettingsStore {
     worldSources(): WorldSource[] {
         return this.overview === null
             ? []
-            : DataPresenter.toSources(this.overview.sources, { appdata: I18n.t("Store Minecraft") }, this.clock());
+            : DataPresenter.toSources(
+                  this.overview.sources,
+                  { appdata: I18n.t("Minecraft (without AMML)"), instance: I18n.t("{instance} (own folder)") },
+                  this.clock(),
+              );
     }
 
     async openSharedFolder(): Promise<void> {
         if (this.overview) await this.guard(() => this.api.openPath(this.overview?.folder ?? ""));
+    }
+
+    // each instance as a card: its game and mod count, and when it was last played; a running one cannot be picked
+    copyOptions(): ChoiceItem[] {
+        const now = this.clock();
+        return this.copyInstances.map((instance) => {
+            const mods = I18n.tn("{count} mod", "{count} mods", instance.modCount).replace("{count}", String(instance.modCount));
+            const card = { id: instance.name, title: instance.name, detail: `${instance.game} · ${mods}` };
+            if (instance.runningSince !== null) return { ...card, meta: I18n.t("Running"), disabled: true };
+            return instance.lastPlayed === null ? card : { ...card, meta: ActivityTextSet.ago(now - instance.lastPlayed) };
+        });
+    }
+
+    async openCopyWizard(): Promise<void> {
+        await this.guard(async () => {
+            this.copyInstances = await this.api.instancesList();
+            this.copyStep = 1;
+            this.copyFrom = null;
+            this.copyTo = null;
+            this.copyPreview = undefined;
+            this.copyOpen = true;
+        });
+    }
+
+    setCopySource(name: string): void {
+        if (this.pickable(name)) this.copyFrom = name;
+    }
+
+    setCopyTarget(name: string): void {
+        if (this.pickable(name) && name !== this.copyFrom) this.copyTo = name;
+    }
+
+    // The next step; the review reads both instances when it opens.
+    async copyNext(): Promise<void> {
+        if (this.copyStep === 1 && this.copyFrom !== null) {
+            if (this.copyTo === this.copyFrom) this.copyTo = null;
+            this.copyStep = 2;
+        } else if (this.copyStep === 2 && this.copyFrom !== null && this.copyTo !== null) {
+            const from = this.copyFrom;
+            const to = this.copyTo;
+            this.copyStep = 3;
+            this.copyPreview = undefined;
+            try {
+                const view = await this.api.settingsCopyPreview(from, to);
+                if (this.copyStep === 3 && this.copyFrom === from && this.copyTo === to) {
+                    this.copyPreview = DataPresenter.toCopyPreview(view);
+                }
+            } catch (error) {
+                // a review that cannot be read goes back to the target step, with the fault shown
+                if (this.copyStep === 3) this.copyStep = 2;
+                this.fault = ApiFault.of(error);
+            }
+        }
+    }
+
+    copyBack(): void {
+        if (this.copyStep === 3) this.copyPreview = undefined;
+        if (this.copyStep > 1) this.copyStep = (this.copyStep - 1) as CopySettingsStep;
+    }
+
+    closeCopyWizard(): void {
+        this.copyOpen = false;
+    }
+
+    // the copy runs as a job; its progress is on the install screen
+    async copySettings(): Promise<void> {
+        const from = this.copyFrom;
+        const to = this.copyTo;
+        const listed = (this.copyPreview?.copied.length ?? 0) > 0;
+        if (this.copyStep !== 3 || from === null || to === null || !listed) return;
+        await this.guard(async () => {
+            await this.api.settingsCopy(from, to);
+            this.copyOpen = false;
+            this.navigate("/instances/install");
+        });
+    }
+
+    private pickable(name: string): boolean {
+        const option = this.copyOptions().find((entry) => entry.id === name);
+        return option !== undefined && option.disabled !== true;
     }
 
     // copying runs as a job; its progress is on the install screen

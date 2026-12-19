@@ -265,6 +265,16 @@ fn a_copy_job_has_check_measure_and_copy_and_no_finish() {
 }
 
 #[test]
+fn a_new_instance_that_copies_settings_has_the_copy_step_before_the_finish() {
+    let mut steps = InstallSteps::new(false, Vec::new()).with_settings_copy();
+    let ids = setup_ids(&steps);
+
+    assert_eq!(ids[ids.len() - 2..], ["copy-settings", "finish"]);
+    steps.start(Instant::now());
+    assert!(steps.apply(&CoreProgress::CopyingSettings { id: "@a/b".to_string() }, Instant::now()));
+}
+
+#[test]
 fn a_merge_failure_is_not_restored_and_a_fresh_failure_is() {
     let mut merge = InstallSteps::for_setup(true);
     merge.start(Instant::now());

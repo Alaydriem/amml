@@ -2,7 +2,7 @@ use crate::support::{RecordingSink, Samples, StallingHost};
 use amml_gdk::{CancelFlag, GdkError, InstallJournal, JournalStore};
 use amml_launcher_bridge::{
     BridgeError, CatalogSortView, FaultKindView, InstallSteps, JobError, JobKind, JobStateView, LauncherSession,
-    RegistryStatusView,
+    NotCopiedReasonView, RegistryStatusView,
 };
 use amml_launcher_core::{CoreServices, LauncherError, RegistryRef, SettingsStore};
 use std::path::Path;
@@ -541,4 +541,85 @@ fn guarded_calls_answer_busy_while_a_launch_is_in_flight_and_work_after_it() {
     drop(ticket);
     session.download_remove("a.zip").unwrap();
     assert!(!downloads.join("a.zip").exists());
+}
+
+// an instance with one mod `@a/<mod_name>` whose `config\keys.hcl` holds `keys`
+fn instance_with_mod(root: &Path, name: &str, mod_name: &str, keys: &str) -> std::path::PathBuf {
+    let folder = make_unmanaged_instance(root, name);
+    let mod_dir = folder.join("mods").join("amml").join("@a").join(mod_name);
+    std::fs::create_dir_all(mod_dir.join("config")).unwrap();
+    let manifest = format!(
+        "namespace   = \"a\"\nname        = \"{mod_name}\"\nentry       = \"{mod_name}.dll\"\napi_version = 2\nversion     = \"1.0.0\"\n\nlisting {{\n  title       = \"Mod {mod_name}\"\n  summary     = \"s\"\n  authors     = [\"x\"]\n  license     = \"MIT\"\n  source      = \"https://example.org\"\n}}\n"
+    );
+    std::fs::write(mod_dir.join("amml.hcl"), manifest).unwrap();
+    std::fs::write(mod_dir.join("config").join("keys.hcl"), keys).unwrap();
+    folder
+}
+
+#[test]
+fn a_settings_copy_of_a_missing_or_same_instance_is_refused_before_a_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "one");
+
+    let missing = session.settings_copy("nope", "one");
+    let same = session.settings_copy("one", "ONE");
+
+    assert!(matches!(missing, Err(BridgeError::Launcher(LauncherError::NotAnInstance(_)))), "{missing:?}");
+    assert!(matches!(same, Err(BridgeError::Launcher(LauncherError::SameInstance { .. }))), "{same:?}");
+    assert!(session.job().is_none());
+}
+
+#[test]
+fn a_create_with_a_missing_copy_source_is_refused_before_a_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+
+    let result = session.create("new-one", "1.26.60.5", false, false, Vec::new(), Some("nope".to_string()));
+
+    assert!(matches!(result, Err(BridgeError::Launcher(LauncherError::NotAnInstance(_)))), "{result:?}");
+    assert!(session.job().is_none());
+    assert!(!Samples::paths(dir.path()).gdk().instances().join("new-one").exists());
+}
+
+#[test]
+fn the_settings_copy_job_copies_into_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    instance_with_mod(dir.path(), "old", "x", "old keys");
+    let target = instance_with_mod(dir.path(), "new", "x", "new keys");
+
+    session.settings_copy("old", "new").unwrap();
+    session.runner().wait();
+
+    let snapshot = session.job().unwrap();
+    assert_eq!(snapshot.state, JobStateView::Done, "{snapshot:?}");
+    assert_eq!(snapshot.title_name, "old → new");
+    assert!(snapshot.steps.iter().any(|step| step.id == "copy-settings"), "{:?}", snapshot.steps);
+    let keys = target.join("mods").join("amml").join("@a").join("x").join("config").join("keys.hcl");
+    assert_eq!(std::fs::read_to_string(keys).unwrap(), "old keys");
+}
+
+#[test]
+fn the_settings_copy_preview_lists_copied_and_not_copied_mods() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    let source = instance_with_mod(dir.path(), "old", "x", "old keys");
+    let extra = source.join("mods").join("amml").join("@a").join("y");
+    std::fs::create_dir_all(extra.join("data")).unwrap();
+    std::fs::write(extra.join("amml.hcl"), "namespace = \"a\"\nname = \"y\"\nentry = \"y.dll\"\napi_version = 2\n")
+        .unwrap();
+    instance_with_mod(dir.path(), "new", "x", "new keys");
+
+    let preview = session.settings_copy_preview("old", "new").unwrap();
+
+    assert_eq!(preview.copied.len(), 1);
+    assert_eq!(preview.copied[0].id, "@a/x");
+    assert_eq!(preview.copied[0].name, "Mod x");
+    assert_eq!(preview.copied[0].parts, vec!["config".to_string()]);
+    assert_eq!(preview.not_copied.len(), 1);
+    assert_eq!(preview.not_copied[0].id, "@a/y");
+    assert_eq!(preview.not_copied[0].name, "@a/y");
+    assert_eq!(preview.not_copied[0].reason, NotCopiedReasonView::NotInTarget);
+    assert_eq!(preview.not_copied[0].detail, None);
 }

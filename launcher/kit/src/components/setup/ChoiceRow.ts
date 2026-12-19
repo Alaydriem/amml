@@ -6,6 +6,8 @@ export interface ChoiceRowProps {
     /** Right-hand mono note ("14 worlds · today"). */
     meta?: string;
     selected?: boolean;
+    /** Dimmed and not choosable. */
+    disabled?: boolean;
     /** Whether the row is the tab stop of its group. */
     stop?: boolean;
     /** Called with the row id when the row is chosen. */

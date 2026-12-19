@@ -1,12 +1,13 @@
 <script lang="ts">
     import Note from "../components/primitives/Note.svelte";
     import Panel from "../components/primitives/Panel.svelte";
+    import CopySettingsPanel from "../components/settings/CopySettingsPanel.svelte";
     import SharedFolderPanel from "../components/settings/SharedFolderPanel.svelte";
     import WorldLocationRow from "../components/settings/WorldLocationRow.svelte";
     import WorldSourceRow from "../components/settings/WorldSourceRow.svelte";
     import { SharedDataSettingsScreenRules, type SharedDataSettingsScreenProps } from "./SharedDataSettingsScreen";
 
-    let { stats, locations, sources, text, onopenfolder, oncopyworlds }: SharedDataSettingsScreenProps = $props();
+    let { stats, locations, sources, text, onopenfolder, oncopyworlds, oncopysettings }: SharedDataSettingsScreenProps = $props();
 </script>
 
 <SharedFolderPanel
@@ -23,6 +24,7 @@
 </Panel>
 
 <Panel heading={text.copyInHeading}>
+    <div class="amml-shared-data__intro"><Note>{text.copyInNote}</Note></div>
     {#each sources as source (source.id)}
         <WorldSourceRow
             id={source.id}
@@ -34,3 +36,11 @@
     {/each}
 </Panel>
 <Note>{text.note}</Note>
+
+<CopySettingsPanel text={text.copySettings} onopen={oncopysettings} />
+
+<style>
+    .amml-shared-data__intro {
+        padding: 12px 18px 4px;
+    }
+</style>

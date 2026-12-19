@@ -1,5 +1,5 @@
 import type { Snippet } from "svelte";
-import type { DataMode } from "../../model";
+import type { DataMode, Option } from "../../model";
 
 export interface NewInstanceFormText {
     nameLabel: string;
@@ -8,6 +8,12 @@ export interface NewInstanceFormText {
     worldsLabel: string;
     shared: string;
     own: string;
+    /** Label of the picker of an instance whose mod settings the new one gets. */
+    copyLabel: string;
+    /** The first choice of that picker: no copy. */
+    copyNone: string;
+    /** What a copy brings, under the picker. */
+    copyHint: string;
     cancel: string;
     create: string;
 }
@@ -32,10 +38,19 @@ export interface NewInstanceFormProps {
     /** Set false to hold Create back for a reason the form does not know (no version chosen). */
     canSubmit?: boolean;
     text: NewInstanceFormText;
+    /**
+     * Instances whose mod settings the new one may get. Without it the form has no copy picker. An option the app
+     * marks `disabled` (a running instance) shows but cannot be picked.
+     */
+    copySources?: Option[];
+    /** Id of the picked source; `null` for no copy. */
+    copyFrom?: string | null;
     /** The summary callout body. */
     summary: Snippet;
     onnamechange?: (name: string) => void;
     ondatamodechange?: (dataMode: DataMode) => void;
+    /** Called with the picked instance, or `null` for no copy. */
+    oncopyfromchange?: (id: string | null) => void;
     oncreate?: (request: NewInstanceRequest) => void;
     oncancel?: () => void;
 }

@@ -24,6 +24,9 @@ export class NewInstanceModsTextSet {
             },
             createLoading: I18n.t("Create"),
             loading: I18n.t("Loading mods"),
+            notCopied: I18n.t(
+                "Settings not copied for {names}: they are not in this list or not ticked. Install them later, then use Settings → Shared data → Copy mod settings.",
+            ),
         };
     }
 }

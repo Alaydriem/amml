@@ -12,7 +12,10 @@
     const stop = $derived(RovingFocus.stop(selected));
 
     function onkeydown(event: KeyboardEvent, index: number) {
-        const target = RovingFocus.target(event.key, index, choices.length, { axis: "vertical" });
+        const target = RovingFocus.target(event.key, index, choices.length, {
+            axis: "vertical",
+            disabled: (at) => choices[at]?.disabled === true,
+        });
         if (target === null) return;
         event.preventDefault();
         const choice = choices[target];
@@ -30,6 +33,7 @@
                 detail={choice.detail}
                 meta={choice.meta}
                 selected={index === selected}
+                disabled={choice.disabled === true}
                 stop={index === stop}
                 onselect={(id) => onchange?.(id)}
                 onkeydown={(event) => onkeydown(event, index)}

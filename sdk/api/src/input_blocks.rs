@@ -13,6 +13,7 @@ impl InputBlocks {
     pub const LOOK: Self = Self(AmmlInputBlocks::LOOK.0);
     pub const MOVE: Self = Self(AmmlInputBlocks::MOVE.0);
     pub const GAMEPAD: Self = Self(AmmlInputBlocks::GAMEPAD.0);
+    pub const WHEEL: Self = Self(AmmlInputBlocks::WHEEL.0);
     pub const FULL: Self = Self(AmmlInputBlocks::FULL.0);
 
     /// Whether every bit of `other` is set.

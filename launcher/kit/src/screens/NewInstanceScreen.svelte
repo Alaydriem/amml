@@ -25,10 +25,13 @@
         selectedVersion,
         name,
         dataMode,
+        copySources,
+        copyFrom = null,
         onchannelchange,
         onversionchange,
         onnamechange,
         ondatamodechange,
+        oncopyfromchange,
         onback,
         oncancel,
         oncreate,
@@ -96,6 +99,9 @@
                 text={text.form}
                 {onnamechange}
                 {ondatamodechange}
+                {copySources}
+                {copyFrom}
+                {oncopyfromchange}
                 {oncancel}
                 oncreate={(request) => {
                     if (selectedVersion !== undefined) oncreate?.({ ...request, version: selectedVersion });

@@ -3,6 +3,7 @@
     import Callout from "../primitives/Callout.svelte";
     import Eyebrow from "../primitives/Eyebrow.svelte";
     import Segmented from "../primitives/Segmented.svelte";
+    import Select from "../primitives/Select.svelte";
     import TextField from "../primitives/TextField.svelte";
     import { Template } from "../../text/Template";
     import type { DataMode } from "../../model";
@@ -17,8 +18,11 @@
         problem,
         text,
         summary,
+        copySources,
+        copyFrom = null,
         onnamechange,
         ondatamodechange,
+        oncopyfromchange,
         oncreate,
         oncancel,
     }: NewInstanceFormProps = $props();
@@ -61,6 +65,18 @@
             />
         </div>
     </div>
+    {#if copySources !== undefined}
+        <div class="amml-new-instance__group">
+            <Eyebrow size="md">{text.copyLabel}</Eyebrow>
+            <Select
+                label={text.copyLabel}
+                options={[{ id: "", label: text.copyNone }, ...copySources]}
+                value={copyFrom ?? ""}
+                onchange={(id) => oncopyfromchange?.(id === "" ? null : id)}
+            />
+            <span class="amml-new-instance__hint">{text.copyHint}</span>
+        </div>
+    {/if}
     <Callout tone="brand">{@render summary()}</Callout>
     <div class="amml-new-instance__actions">
         <Button variant="ghost" caps onclick={oncancel}>{text.cancel}</Button>

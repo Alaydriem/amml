@@ -9,7 +9,8 @@ use crate::{
     AboutView, AdoptCandidatesView, AdoptView, BridgeError, CardView, CatalogLayoutView, CatalogSortView, ChannelView,
     CheckView, DataModeView, DataOverviewView, DownloadsView, FaultKindView, FaultView, InstanceView, JobKind,
     JobSnapshot, JobStateView, ModDetailView, ModView, NameProblemView, NewInstanceModView, RegistryView,
-    SearchGroupView, SettingsView, SetupView, UrlCheckView, VersionView, WorldLocationView, WorldSourceView,
+    SearchGroupView, SettingsCopyPreviewView, SettingsView, SetupView, UrlCheckView, VersionView, WorldLocationView,
+    WorldSourceView,
 };
 use amml_gdk::{
     CancelFlag, CatalogueReader, Channel, DeveloperMode, DiskSpace, DownloadProgress, GameVersion, GdkError, Installer,
@@ -18,8 +19,8 @@ use amml_gdk::{
 use amml_launcher_core::{
     Adopter, AmmlLevel, CopyMode, CopyPlan, CoreProgress, CoreServices, DataMigrator, InstanceApi, InstanceGuard,
     InstanceReader, LauncherBlockStore, LauncherError, LazyInstaller, Manager, ModId, ModSource, NewInstanceRequest,
-    ProcessGameStarter, RegistryCache, RegistryClient, RegistryRef, RegistrySet, RegistryStatus, SettingsStore,
-    UpdateChecker, UpdateStatus, UreqHttpFetch, UrlInspector, WindowsWindowProbe,
+    NotCopiedReason, ProcessGameStarter, RegistryCache, RegistryClient, RegistryRef, RegistrySet, RegistryStatus,
+    SettingsStore, UpdateChecker, UpdateStatus, UreqHttpFetch, UrlInspector, WindowsWindowProbe,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -354,6 +355,16 @@ impl<S: JobSink> LauncherSession<S> {
         })
     }
 
+    // what a settings copy from `from` into `to` would do; changes nothing
+    pub fn settings_copy_preview(&self, from: &str, to: &str) -> Result<SettingsCopyPreviewView, BridgeError> {
+        let paths = self.state.services.paths().clone();
+        self.state.try_manager(|manager| {
+            let plan = manager.settings_copy_preview(from, to)?;
+            let source = InstanceReader::read(&paths.checked_instance(from)?)?;
+            Ok(ViewMapper::settings_copy_preview(&plan, &source))
+        })
+    }
+
     // the versions of one channel; a catalogue the network cannot give is an error
     pub fn version_list(&self, channel: ChannelView) -> Result<Vec<VersionView>, BridgeError> {
         let paths = self.state.services.paths().clone();
@@ -578,8 +589,20 @@ impl<S: JobSink> LauncherSession<S> {
         preview: bool,
         own_data: bool,
         mods: Vec<String>,
+        copy_from: Option<String>,
     ) -> Result<u64, BridgeError> {
-        self.start(JobKind::CreateInstance { name: name.to_string(), game: game.to_string(), preview, own_data, mods })
+        self.start(JobKind::CreateInstance {
+            name: name.to_string(),
+            game: game.to_string(),
+            preview,
+            own_data,
+            mods,
+            copy_from,
+        })
+    }
+
+    pub fn settings_copy(&self, from: &str, to: &str) -> Result<u64, BridgeError> {
+        self.start(JobKind::CopySettings { from: from.to_string(), to: to.to_string() })
     }
 
     pub fn update_amml(&self, name: &str) -> Result<u64, BridgeError> {
@@ -699,9 +722,12 @@ impl<S: JobSink> LauncherSession<S> {
         let services = &self.state.services;
         let paths = services.paths().clone();
         match kind.clone() {
-            JobKind::CreateInstance { name, game, preview, own_data, mods } => {
+            JobKind::CreateInstance { name, game, preview, own_data, mods, copy_from } => {
                 if let Some(problem) = self.name_problem(&name) {
                     return Err(BridgeError::NameProblem(problem));
+                }
+                if let Some(source) = &copy_from {
+                    self.state.try_manager(|manager| Ok(manager.check_source(source, &name)?))?;
                 }
                 let game = GameVersion::parse(&game)?;
                 let needed = VersionStore::new(paths.gdk().clone()).get(&game).is_none();
@@ -714,15 +740,31 @@ impl<S: JobSink> LauncherSession<S> {
                     amml_zip: None,
                     mods: Some(mods),
                     data: services.data_choice(own_data, &settings),
+                    copy_from: copy_from.clone(),
                 };
+                let target = request.name.clone();
                 let work: JobWork = Box::new(move |manager, progress| {
                     let outcome = manager.create(&request, &mut |event| progress(event))?;
                     for (id, reason) in &outcome.skipped_mods {
                         curia::warn!("a default mod was skipped", { mod_id: id.clone(), reason: reason.clone() });
                     }
+                    Self::warn_not_copied(&outcome.not_copied, &target);
                     Ok(())
                 });
-                Ok((InstallSteps::new(needed, Vec::new()), PlannedWork::Manager(work)))
+                let mut steps = InstallSteps::new(needed, Vec::new());
+                if copy_from.is_some() {
+                    steps = steps.with_settings_copy();
+                }
+                Ok((steps, PlannedWork::Manager(work)))
+            }
+            JobKind::CopySettings { from, to } => {
+                self.state.try_manager(|manager| Ok(manager.check_copy(&from, &to).map(|_| ())?))?;
+                let work: JobWork = Box::new(move |manager, progress| {
+                    let not_copied = manager.copy_settings(&from, &to, &mut |event| progress(event))?;
+                    Self::warn_not_copied(&not_copied, &to);
+                    Ok(())
+                });
+                Ok((InstallSteps::single("copy-settings"), PlannedWork::Manager(work)))
             }
             JobKind::UpdateAmml { name } => {
                 let work: JobWork = Box::new(move |manager, progress| {
@@ -818,6 +860,12 @@ impl<S: JobSink> LauncherSession<S> {
                 });
                 Ok((steps, PlannedWork::Plain(work)))
             }
+        }
+    }
+
+    fn warn_not_copied(rows: &[(String, NotCopiedReason)], target: &str) {
+        for (id, reason) in rows {
+            curia::warn!("mod settings were not copied", { mod_id: id.clone(), reason: reason.text(target) });
         }
     }
 

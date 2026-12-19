@@ -35,3 +35,4 @@ export type { BugReportLine, BugReportLineId } from "./BugReportLine";
 export type { FoundMod } from "./FoundMod";
 export type { NewInstanceSummary } from "./NewInstanceSummary";
 export type { NewInstanceSubmit } from "./NewInstanceSubmit";
+export type { NotCopiedReason, NotCopiedRow, SettingsCopyPreview, SettingsCopyRow } from "./SettingsCopyPreview";

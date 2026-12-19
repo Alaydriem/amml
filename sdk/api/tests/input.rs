@@ -1,10 +1,10 @@
 use std::sync::{Arc, Mutex};
 
-use amml_abi::{AmmlReleaseReason, InjectedInputReleased, InputLeaseSuspended};
+use amml_abi::{AmmlReleaseReason, InjectedInputReleased, InputLeaseSuspended, MouseInput};
 use amml_api::testing::FakeGame;
 use amml_api::{
-    ApiError, Area, HookOrder, InjectedInputReleasedExt, InputBlocks, KeyCode, LeaseMode, LeaseRequest, LeaseState,
-    Look, MouseButton, MoveIntent,
+    ApiError, Area, Event, HookOrder, InjectedInputReleasedExt, InputBlocks, KeyCode, LeaseMode, LeaseRequest,
+    LeaseState, Look, MouseButton, MoveIntent,
 };
 
 const SHARED: LeaseRequest =
@@ -235,4 +235,27 @@ fn held_by_others_sees_the_lease_of_another_mod_and_not_the_own() {
     let other = other.unwrap();
     assert_eq!((other.leases, other.any()), (1, true));
     assert!(other.blocks.contains(InputBlocks::LOOK) && !other.blocks.contains(InputBlocks::KEYS));
+}
+
+#[test]
+fn a_wheel_lease_keeps_the_real_wheel_from_the_game() {
+    let fake = running();
+    fake.offer::<MouseInput>();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&seen);
+    let listener = fake
+        .ctx()
+        .events()
+        .listen::<MouseInput>(HookOrder::NORMAL, move |event, _| log.lock().unwrap().push(event.is_cancelled()))
+        .unwrap();
+    let lease = fake.ctx().input().acquire(LeaseRequest { blocks: InputBlocks::WHEEL, ..SHARED }).unwrap();
+
+    let blocked_reached = fake.real_wheel(1.0);
+    drop(lease);
+    let free_reached = fake.real_wheel(-1.0);
+
+    assert!(!blocked_reached);
+    assert!(free_reached);
+    assert_eq!(*seen.lock().unwrap(), [true, false]);
+    drop(listener);
 }

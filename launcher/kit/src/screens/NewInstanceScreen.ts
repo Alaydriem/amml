@@ -1,4 +1,4 @@
-import type { Channel, DataMode, GameVersion, NewInstanceSummary, NewInstanceSubmit } from "../model";
+import type { Channel, DataMode, GameVersion, NewInstanceSummary, NewInstanceSubmit, Option } from "../model";
 import type { NewInstanceFormText } from "../components/instances/NewInstanceForm";
 import type { VersionRowText } from "../components/instances/VersionRow";
 import type { Plural } from "../text/Template";
@@ -48,10 +48,14 @@ export interface NewInstanceScreenProps {
     selectedVersion?: string;
     name: string;
     dataMode: DataMode;
+    /** Instances whose mod settings the new one may get; see `NewInstanceForm`. */
+    copySources?: Option[];
+    copyFrom?: string | null;
     onchannelchange?: (channel: Channel) => void;
     onversionchange?: (version: string) => void;
     onnamechange?: (name: string) => void;
     ondatamodechange?: (dataMode: DataMode) => void;
+    oncopyfromchange?: (id: string | null) => void;
     onback?: () => void;
     oncancel?: () => void;
     oncreate?: (submit: NewInstanceSubmit) => void;

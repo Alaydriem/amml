@@ -15,4 +15,6 @@ export const newInstanceModsEn: NewInstanceModsScreenText = {
     create: { one: "Create · {count} mod", other: "Create · {count} mods" },
     createLoading: "Create",
     loading: "Loading mods",
+    notCopied:
+        "Settings not copied for {names}: they are not in this list or not ticked. Install them later, then use Settings → Shared data → Copy mod settings.",
 };
