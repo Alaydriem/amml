@@ -32,7 +32,7 @@ fn alias_chain_stays_reference() {
     let resolved = TokenResolver::resolve(&tokens(TOKENS), &owners(OWNERS)).unwrap();
     let preview = resolved.iter().find(|token| token.entry.name == "--color-mode-preview").unwrap();
     assert_eq!(preview.value, TokenValue::Alias("--color-scene-camera".into()));
-    assert_eq!(preview.owner, Owner::StudioUi);
+    assert_eq!(preview.owner, Owner::studio());
     let edit = resolved.iter().find(|token| token.entry.name == "--color-mode-edit").unwrap();
     assert_eq!(edit.value, TokenValue::Alias("--color-success".into()));
 }

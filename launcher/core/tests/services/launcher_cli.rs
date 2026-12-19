@@ -302,3 +302,73 @@ fn copy_settings_with_yes_copies() {
     assert_eq!(std::fs::read_to_string(keys).unwrap(), "modmanager keys");
     assert!(out.contains("Copied mod settings from source to target"), "{out}");
 }
+
+fn pack_file(harness: &Harness) -> PathBuf {
+    let text = "{\"header\": {\"name\": \"Tools\", \"uuid\": \"u-tools\", \"version\": [1, 0, 0]}, \"modules\": [{\"type\": \"resources\"}]}";
+    crate::support::Zips::raw(&harness.root.path().join("tools.mcpack"), &[("manifest.json", text.as_bytes())])
+}
+
+fn shared_resource_packs(harness: &Harness) -> PathBuf {
+    harness
+        .root
+        .path()
+        .join("data")
+        .join("Minecraft Bedrock")
+        .join("Users")
+        .join("Shared")
+        .join("games")
+        .join("com.mojang")
+        .join("resource_packs")
+}
+
+#[test]
+fn data_import_without_yes_prints_review_and_writes_nothing() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "shared"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("tools.mcpack: resource Tools 1.0.0 new"), "{out}");
+    assert!(out.contains("--yes"), "{out}");
+    assert!(!shared_resource_packs(&harness).exists());
+}
+
+#[test]
+fn data_import_with_yes_writes() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "shared", "--yes"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(shared_resource_packs(&harness).join("Tools").join("manifest.json").is_file());
+    assert!(out.contains("Imported 1 packs and 0 worlds into shared"), "{out}");
+}
+
+#[test]
+fn data_import_unknown_target_fails() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "nope"]);
+
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("unknown data target nope"), "{out}");
+    assert!(out.contains("shared"), "{out}");
+}
+
+#[test]
+fn data_import_accepts_an_instance_name() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "one", "--yes"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(shared_resource_packs(&harness).join("Tools").join("manifest.json").is_file());
+}

@@ -21,4 +21,8 @@ pub enum CoreProgress {
     SavingSettings,
     // the `config` and `data` folders of one mod are copied from another instance
     CopyingSettings { id: String },
+    // an import writes packs and worlds; `detail` names the file
+    Importing { detail: String, progress: DownloadProgress },
+    // an export writes one world or pack file; `detail` names the file
+    Exporting { detail: String, progress: DownloadProgress },
 }

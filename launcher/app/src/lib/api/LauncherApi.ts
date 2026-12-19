@@ -10,14 +10,18 @@ import type { CatalogSortView } from "#lib/bindings/CatalogSortView.ts";
 import type { ChannelView } from "#lib/bindings/ChannelView.ts";
 import type { CheckView } from "#lib/bindings/CheckView.ts";
 import type { DataOverviewView } from "#lib/bindings/DataOverviewView.ts";
+import type { DataTargetView } from "#lib/bindings/DataTargetView.ts";
 import type { DownloadsView } from "#lib/bindings/DownloadsView.ts";
+import type { ExportDefaultView } from "#lib/bindings/ExportDefaultView.ts";
 import type { FaultView } from "#lib/bindings/FaultView.ts";
+import type { ImportReviewView } from "#lib/bindings/ImportReviewView.ts";
 import type { InstanceView } from "#lib/bindings/InstanceView.ts";
 import type { JobSnapshot } from "#lib/bindings/JobSnapshot.ts";
 import type { ModDetailView } from "#lib/bindings/ModDetailView.ts";
 import type { ModView } from "#lib/bindings/ModView.ts";
 import type { NameProblemView } from "#lib/bindings/NameProblemView.ts";
 import type { NewInstanceModView } from "#lib/bindings/NewInstanceModView.ts";
+import type { PackView } from "#lib/bindings/PackView.ts";
 import type { RegistryView } from "#lib/bindings/RegistryView.ts";
 import type { SearchGroupView } from "#lib/bindings/SearchGroupView.ts";
 import type { SettingsCopyPreviewView } from "#lib/bindings/SettingsCopyPreviewView.ts";
@@ -25,6 +29,7 @@ import type { SettingsView } from "#lib/bindings/SettingsView.ts";
 import type { SetupView } from "#lib/bindings/SetupView.ts";
 import type { UrlCheckView } from "#lib/bindings/UrlCheckView.ts";
 import type { VersionView } from "#lib/bindings/VersionView.ts";
+import type { WorldView } from "#lib/bindings/WorldView.ts";
 import type { LanguagePack } from "#lib/i18n/index.ts";
 import { ApiFault } from "./ApiFault.ts";
 
@@ -64,6 +69,47 @@ export class LauncherApi {
 
     static settingsCopy(from: string, to: string): Promise<number> {
         return LauncherApi.call("settings_copy", { from, to });
+    }
+
+    static dataTargets(): Promise<DataTargetView[]> {
+        return LauncherApi.call("data_targets");
+    }
+
+    static instanceWorlds(name: string): Promise<WorldView[]> {
+        return LauncherApi.call("instance_worlds", { name });
+    }
+
+    static instancePacks(name: string): Promise<PackView[]> {
+        return LauncherApi.call("instance_packs", { name });
+    }
+
+    static importReview(files: string[], target: string): Promise<ImportReviewView> {
+        return LauncherApi.call("import_review", { files, target });
+    }
+
+    static importStart(files: string[], target: string): Promise<number> {
+        return LauncherApi.call("import_start", { files, target });
+    }
+
+    static exportDefault(instance: string, folder: string): Promise<ExportDefaultView> {
+        return LauncherApi.call("export_default", { instance, folder });
+    }
+
+    // the save dialog; null when the player cancels
+    static exportPickPath(fileName: string, folder: string, extension: string): Promise<string | null> {
+        return LauncherApi.call("export_pick_path", { fileName, folder, extension });
+    }
+
+    static exportStart(instance: string, folder: string, dest: string): Promise<number> {
+        return LauncherApi.call("export_start", { instance, folder, dest });
+    }
+
+    static importPickFiles(): Promise<string[]> {
+        return LauncherApi.call("import_pick_files");
+    }
+
+    static importInboxTake(): Promise<string[]> {
+        return LauncherApi.call("import_inbox_take");
     }
 
     static newInstanceMods(game: string): Promise<NewInstanceModView[]> {

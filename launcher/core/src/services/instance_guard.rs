@@ -1,6 +1,7 @@
+use super::PathKey;
 use crate::LauncherError;
 use amml_gdk::ProcessInspector;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 // Refuses a change to an instance while the game runs from it.
@@ -23,21 +24,39 @@ impl<P: ProcessInspector> InstanceGuard<P> {
 
     // `InstanceRunning` when a process's image path is `<instance>\Minecraft.Windows.exe`, whatever the case or slashes
     pub fn ensure_stopped(&self, instance: &Path, name: &str) -> Result<(), LauncherError> {
-        let mut wanted = vec![Self::normal(&instance.join(Self::EXE_NAME))];
-        if let Ok(canonical) = std::fs::canonicalize(instance) {
-            wanted.push(Self::normal(&canonical.join(Self::EXE_NAME)));
-        }
-        for (_, image) in self.processes.image_paths(Self::EXE_NAME)? {
-            if !image.as_os_str().is_empty() && wanted.contains(&Self::normal(&image)) {
-                return Err(LauncherError::InstanceRunning(name.to_string()));
-            }
+        let images = self.images()?;
+        if images.iter().any(|image| Self::keys(instance).contains(image)) {
+            return Err(LauncherError::InstanceRunning(name.to_string()));
         }
         Ok(())
     }
 
-    fn normal(path: &Path) -> String {
-        let text = path.to_string_lossy().replace('/', "\\").to_lowercase();
-        let text = text.strip_prefix("\\\\?\\").unwrap_or(&text);
-        text.trim_end_matches('\\').to_string()
+    // The names of `instances` (name, folder) whose folder runs the game, in the given order, from one process read.
+    pub fn running_in(&self, instances: &[(String, PathBuf)]) -> Result<Vec<String>, LauncherError> {
+        let images = self.images()?;
+        Ok(instances
+            .iter()
+            .filter(|(_, folder)| Self::keys(folder).iter().any(|key| images.contains(key)))
+            .map(|(name, _)| name.clone())
+            .collect())
+    }
+
+    fn images(&self) -> Result<Vec<String>, LauncherError> {
+        Ok(self
+            .processes
+            .image_paths(Self::EXE_NAME)?
+            .into_iter()
+            .filter(|(_, image)| !image.as_os_str().is_empty())
+            .map(|(_, image)| PathKey::of(&image))
+            .collect())
+    }
+
+    // the game path in the folder as given and, when it exists, as resolved
+    fn keys(instance: &Path) -> Vec<String> {
+        let mut wanted = vec![PathKey::of(&instance.join(Self::EXE_NAME))];
+        if let Ok(canonical) = std::fs::canonicalize(instance) {
+            wanted.push(PathKey::of(&canonical.join(Self::EXE_NAME)));
+        }
+        wanted
     }
 }

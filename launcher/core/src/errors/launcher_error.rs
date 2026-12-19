@@ -23,6 +23,16 @@ pub enum LauncherError {
     BadSettings(String),
     #[error("bad mod id or path: {0}")]
     BadModId(String),
+    #[error("there is not enough free space: the import needs {needed} bytes")]
+    NoSpace { needed: u64 },
+    #[error("{name} in this add-on is larger than {limit} bytes")]
+    NestedTooLarge { name: String, limit: u64 },
+    #[error("unknown data target {name}; known: {known}")]
+    UnknownTarget { name: String, known: String },
+    #[error("{0} is not a world or pack folder of this instance's data")]
+    NotInData(String),
+    #[error("bad pack manifest: {0}")]
+    BadPackManifest(String),
     #[error("bad archive {}: {reason}", .file.display())]
     BadArchive { file: PathBuf, reason: String },
     #[error("checksum mismatch for {file}: expected {expected}, found {found}")]

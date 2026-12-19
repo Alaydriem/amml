@@ -13,6 +13,9 @@ impl FaultMapper {
             LauncherError::InstanceRunning(name) => {
                 Self::fault(FaultKindView::InstanceRunning, None, &[("name", name.clone())])
             }
+            LauncherError::NoSpace { needed } => {
+                Self::fault(FaultKindView::DiskSpace, None, &[("needed", needed.to_string())])
+            }
             other => Self::other(other.to_string()),
         }
     }

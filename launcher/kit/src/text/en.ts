@@ -9,6 +9,7 @@ import { firstRunAdoptEn } from "./en/firstRunAdopt";
 import { firstRunChecksEn } from "./en/firstRunChecks";
 import { gameVersionsSettingsEn } from "./en/gameVersionsSettings";
 import { installProgressEn } from "./en/installProgress";
+import { chooseTargetEn, dropZoneEn, dropZoneListEn, importReviewEn } from "./en/importReview";
 import { instanceDetailEn } from "./en/instanceDetail";
 import { instanceHeaderEn, instanceMenuEn, instanceRowEn, instancesEn } from "./en/instances";
 import { newInstanceEn } from "./en/newInstance";
@@ -35,6 +36,10 @@ export const en = {
     newInstanceMods: newInstanceModsEn,
     installProgress: installProgressEn,
     instanceDetail: instanceDetailEn,
+    importReview: importReviewEn,
+    chooseTarget: chooseTargetEn,
+    dropZone: dropZoneEn,
+    dropZoneList: dropZoneListEn,
     addModBrowse: addModBrowseEn,
     addModUrl: addModUrlEn,
     registriesSettings: registriesSettingsEn,

@@ -34,6 +34,10 @@ export interface InstanceRowProps {
     /** The name and tile were pressed: open the instance. */
     onopen?: (id: string) => void;
     onmenu?: (id: string, itemId: string) => void;
+    /** While files are dragged over the list: `target` lights the row up, `dim` fades it. */
+    drop?: "target" | "dim";
+    /** Shown at the row's right while it is the target: "Release to import here" and its data folder. */
+    dropLabel?: { title: string; detail: string };
 }
 
 export class InstanceRowRules {

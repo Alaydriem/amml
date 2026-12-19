@@ -39,6 +39,17 @@ pub enum JobKind {
         from: String,
         to: String,
     },
+    // writes the packs and worlds of import files into one data folder (`target` is a data target id)
+    Import {
+        target: String,
+        files: Vec<String>,
+    },
+    // writes one world or pack folder of an instance's data as a `.mcworld` or `.mcpack` file
+    Export {
+        instance: String,
+        folder: String,
+        dest: String,
+    },
 }
 
 impl JobKind {
@@ -53,6 +64,8 @@ impl JobKind {
             Self::InstallGameInput => "install-game-input",
             Self::SetupData { .. } => "setup-data",
             Self::CopySettings { .. } => "copy-settings",
+            Self::Import { .. } => "import",
+            Self::Export { .. } => "export",
         }
     }
 
@@ -77,7 +90,9 @@ impl JobKind {
             | Self::CopyWorlds { .. }
             | Self::InstallGameInput
             | Self::SetupData { .. }
-            | Self::CopySettings { .. } => None,
+            | Self::CopySettings { .. }
+            | Self::Import { .. }
+            | Self::Export { .. } => None,
         }
     }
 
@@ -92,6 +107,8 @@ impl JobKind {
             Self::CopyWorlds { source } => source.clone(),
             Self::SetupData { source } => source.clone(),
             Self::CopySettings { from, to } => format!("{from} → {to}"),
+            Self::Import { target, .. } => target.clone(),
+            Self::Export { instance, .. } => instance.clone(),
             Self::InstallGameInput => String::new(),
         }
     }

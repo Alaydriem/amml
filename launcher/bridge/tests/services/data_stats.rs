@@ -1,3 +1,4 @@
+use crate::support::Junction;
 use amml_launcher_bridge::DataStats;
 use std::path::Path;
 
@@ -45,4 +46,21 @@ fn a_missing_folder_is_empty() {
     let dir = tempfile::tempdir().unwrap();
     let figures = DataStats::of(&dir.path().join("none"));
     assert_eq!((figures.worlds, figures.resource_packs, figures.behavior_packs, figures.bytes), (0, 0, 0, 0));
+}
+
+#[test]
+fn linked_pack_and_world_folders_are_counted_but_not_walked() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Minecraft Bedrock");
+    let elsewhere = dir.path().join("elsewhere");
+    write(&elsewhere.join("pack").join("manifest.json"), 50);
+    write(&elsewhere.join("world").join("level.dat"), 70);
+    let games = root.join("Users").join("Shared").join("games").join("com.mojang");
+    write(&games.join("resource_packs").join("real").join("manifest.json"), 5);
+    Junction::make(&games.join("resource_packs").join("linked"), &elsewhere.join("pack"));
+    Junction::make(&games.join("minecraftWorlds").join("linked"), &elsewhere.join("world"));
+
+    let figures = DataStats::of(&root);
+
+    assert_eq!((figures.worlds, figures.resource_packs, figures.bytes), (1, 2, 5));
 }

@@ -3,6 +3,7 @@ pub mod analytics;
 pub mod catalog;
 pub mod hub;
 pub mod i18n;
+pub mod import;
 pub mod instances;
 pub mod jobs;
 pub mod settings;

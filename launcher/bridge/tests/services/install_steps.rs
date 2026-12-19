@@ -317,3 +317,22 @@ fn a_copy_of_zero_bytes_shows_no_nan_percent() {
     assert!(matches!(active.percent, None | Some(100)), "{:?}", active.percent);
     assert!(steps.progress().is_some());
 }
+
+#[test]
+fn large_import_reports_byte_progress_and_cancels() {
+    let now = Instant::now();
+    let mut steps = InstallSteps::for_import();
+    steps.start(now);
+    let event = CoreProgress::Importing {
+        detail: "shared".to_string(),
+        progress: DownloadProgress { bytes_done: 300, bytes_total: 1200 },
+    };
+    steps.apply(&event, now + Duration::from_millis(10));
+    let progress = steps.progress().unwrap();
+    assert_eq!((progress.done, progress.total), (300, 1200));
+    assert_eq!(progress.file.as_deref(), Some("shared"));
+    assert_eq!(state_of(&steps, "import").percent, Some(25));
+    // a cancel ends the job as cancelled, not as a fault
+    let cancelled = amml_launcher_core::LauncherError::Gdk(amml_gdk::GdkError::Cancelled);
+    assert!(amml_launcher_bridge::FaultMapper::is_cancelled(&cancelled));
+}

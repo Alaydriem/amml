@@ -170,6 +170,11 @@ impl UsageReporter {
                 vec![UsageEvent::new("first_run_completed").with("adopted", source != Self::NO_WORLD_SOURCE)]
             }
             JobKind::CopySettings { .. } => vec![UsageEvent::new("settings_copied").with("duration_ms", duration)],
+            // no file names and no paths: only how long it took and how many files
+            JobKind::Import { files, .. } => {
+                vec![UsageEvent::new("data_imported").with("duration_ms", duration).with("files", files.len() as u64)]
+            }
+            JobKind::Export { .. } => vec![UsageEvent::new("data_exported").with("duration_ms", duration)],
             JobKind::CopyWorlds { .. } | JobKind::InstallGameInput => Vec::new(),
         }
     }

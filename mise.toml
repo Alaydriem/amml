@@ -392,6 +392,11 @@ printf '%s' "$api" > "$game/amml/amml-api.txt"
 echo "installed loader $version+local (API $api) into $game"
 '''
 
+[tasks."launcher:test"]
+description = "Runs the tests of the launcher crates (core, bridge, app) with cargo-nextest; extra arguments filter them: mise run launcher:test -- -E 'test(importer)'"
+dir = "{{config_root}}"
+run = "cargo nextest run -p amml-launcher-core -p amml-launcher-bridge -p amml-launcher-app --no-tests=pass"
+
 [tasks."launcher-kit:install"]
 description = "Installs the launcher UI kit's node packages (launcher/kit) with yarn"
 dir = "{{config_root}}/launcher/kit"

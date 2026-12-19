@@ -11,6 +11,7 @@ import { CatalogPresenter } from "#lib/present/CatalogPresenter.ts";
 import { CheckPresenter } from "#lib/present/CheckPresenter.ts";
 import { DataPresenter } from "#lib/present/DataPresenter.ts";
 import { FaultPresenter } from "#lib/present/FaultPresenter.ts";
+import { ImportPresenter } from "#lib/present/ImportPresenter.ts";
 import { InstancePresenter } from "#lib/present/InstancePresenter.ts";
 import { ModPresenter } from "#lib/present/ModPresenter.ts";
 import { RegistryPresenter } from "#lib/present/RegistryPresenter.ts";
@@ -428,3 +429,14 @@ describe("DataPresenter.toSources", () => {
         expect(sources[1]?.name).toBe("1.26.70.03");
     });
 });
+
+describe("ImportPresenter drop files", () => {
+    it("drop_files_name_their_kind_and_tab", () => {
+        expect(ImportPresenter.dropFiles(["C:\\in\\Tree.MCWORLD", "C:\\in\\notes.txt", "D:/x/pack.mcpack", "a.mcaddon"])).toEqual([
+            { name: "Tree.MCWORLD", kind: "world" },
+            { name: "pack.mcpack", kind: "pack" },
+            { name: "a.mcaddon", kind: "addon" },
+        ]);
+    });
+});
+

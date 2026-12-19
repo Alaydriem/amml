@@ -2,7 +2,7 @@ use std::path::Path;
 
 use amml_ui::tokens::{ColorToken, OpacityToken, SpacingToken, color, opacity, spacing};
 use amml_ui_gen::app::Generator;
-use amml_ui_gen::model::{OwnershipFile, TokenFile};
+use amml_ui_gen::model::{Owner, OwnershipFile, TokenFile};
 
 #[test]
 fn accent_matches_paper() {
@@ -43,7 +43,8 @@ fn generation_is_idempotent() {
     };
     let tokens: TokenFile = serde_json::from_str(&read("tokens.json")).unwrap();
     let owners: OwnershipFile = serde_json::from_str(&read("ownership.json")).unwrap();
-    let (kit, studio) = Generator::build(&tokens, &owners).unwrap();
+    let trees = Generator::build(&tokens, &owners).unwrap();
+    let (kit, studio) = (&trees[&Owner::kit()], &trees[&Owner::studio()]);
     assert_eq!(kit.diff(&root.join("src/tokens/generated")).unwrap(), Vec::<std::path::PathBuf>::new());
     assert_eq!(studio.diff(&root.join("../studio/src/tokens/generated")).unwrap(), Vec::<std::path::PathBuf>::new());
 }

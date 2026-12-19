@@ -25,7 +25,7 @@ export type { FirstRunAdoptScreenProps, FirstRunAdoptScreenText } from "./FirstR
 export type { FirstRunChecksScreenProps, FirstRunChecksScreenText } from "./FirstRunChecksScreen";
 export type { GameVersionsSettingsScreenProps, GameVersionsSettingsScreenText } from "./GameVersionsSettingsScreen";
 export type { InstallProgressScreenProps, InstallProgressScreenText } from "./InstallProgressScreen";
-export type { InstanceDetailScreenProps, InstanceDetailScreenText } from "./InstanceDetailScreen";
+export type { InstanceDetailScreenProps, InstanceDetailScreenText, InstanceDetailTab } from "./InstanceDetailScreen";
 export type { InstancesScreenProps, InstancesScreenText } from "./InstancesScreen";
 export type { NewInstanceModsScreenProps, NewInstanceModsScreenText } from "./NewInstanceModsScreen";
 export type { NewInstanceScreenProps, NewInstanceScreenText } from "./NewInstanceScreen";

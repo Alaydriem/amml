@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::GenError;
-use crate::model::{Owner, OwnershipFile, TokenFile};
+use crate::model::{OwnershipFile, TokenFile};
 use crate::naming::TokenName;
 use crate::value::{TokenValue, ValueParser};
 
@@ -36,7 +36,7 @@ impl TokenResolver {
             let owner = owners
                 .owners
                 .get(&entry.name)
-                .copied()
+                .cloned()
                 .ok_or_else(|| GenError::Unowned { tokens: vec![entry.name.clone()] })?;
             resolved.push(ResolvedToken { entry: entry.clone(), owner, value: ValueParser::parse_entry(entry)? });
         }
@@ -58,7 +58,7 @@ impl TokenResolver {
             .get(target_name.as_str())
             .filter(|target| target.entry.kind == token.entry.kind)
             .ok_or_else(|| GenError::MissingAlias { token: name.clone(), target: target_name.clone() })?;
-        if token.owner == Owner::AmmlUi && target.owner == Owner::StudioUi {
+        if token.owner.is_kit() && !target.owner.is_kit() {
             return Err(GenError::WrongDirectionAlias { token: name.clone(), target: target_name.clone() });
         }
         // Follow the chain: a loop would generate consts that refer to each other.

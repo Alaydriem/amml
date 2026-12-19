@@ -9,6 +9,7 @@ function api(list: () => ReturnType<InstancesApi["instancesList"]>, overrides: P
         instanceLaunch: vi.fn(async () => {}),
         instanceDelete: vi.fn(async () => {}),
         openPath: vi.fn(async () => {}),
+        dataTargets: vi.fn(async () => []),
         ...overrides,
     };
 }
@@ -39,6 +40,23 @@ describe("InstancesStore", () => {
         await vi.advanceTimersByTimeAsync(InstancesStore.POLL_MILLIS * 5);
         expect(calls).toHaveBeenCalledTimes(stopped);
         store.dispose();
+    });
+
+    it("shows the rows before the data folders are read", async () => {
+        let release: (value: []) => void = () => {};
+        const targets = new Promise<[]>((resolve) => (release = resolve));
+        const store = new InstancesStore(
+            api(async () => [Samples.instance("play")], { dataTargets: vi.fn(() => targets) }),
+            vi.fn(),
+        );
+
+        const loading = store.load();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(store.loaded).toBe(true);
+        expect(store.views.map((view) => view.name)).toEqual(["play"]);
+        release([]);
+        await loading;
     });
 
     it("does not poll when no instance runs", async () => {
@@ -123,3 +141,87 @@ describe("InstancesStore", () => {
         expect(shown?.activity).toBe("never played");
     });
 });
+
+describe("InstancesStore drops", () => {
+    it("drop on instances opens choose step with dropped files", async () => {
+        const ondrop = vi.fn(async () => {});
+        const store = new InstancesStore(api(async () => []), vi.fn(), Date.now, ondrop);
+
+        await store.drop(["C:\\in\\a.mcpack", "C:\\in\\notes.txt", "C:\\in\\b.MCWORLD"]);
+
+        expect(ondrop).toHaveBeenCalledExactlyOnceWith(["C:\\in\\a.mcpack", "C:\\in\\b.MCWORLD"], null);
+    });
+
+    it("drop of only other types does nothing", async () => {
+        const ondrop = vi.fn(async () => {});
+        const store = new InstancesStore(api(async () => []), vi.fn(), Date.now, ondrop);
+
+        await store.drop(["C:\\in\\notes.txt", "C:\\in\\mod.zip"]);
+
+        expect(ondrop).not.toHaveBeenCalled();
+    });
+});
+
+describe("InstancesStore drop targets", () => {
+    const targets = [
+        { id: "shared", folder: "C:\\amml\\data", shared: true, instances: ["play", "scenes"], running: [] },
+        { id: "own:prores", folder: "C:\\amml\\instances\\prores", shared: false, instances: ["prores"], running: [] },
+    ];
+
+    async function loaded(ondrop = vi.fn(async () => {})) {
+        const list = async () => [Samples.instance("play"), Samples.instance("scenes"), Samples.instance("prores")];
+        const store = new InstancesStore(api(list, { dataTargets: vi.fn(async () => targets) }), vi.fn(), Date.now, ondrop);
+        await store.load();
+        return store;
+    }
+
+    it("over_a_shared_row_targets_every_shared_instance", async () => {
+        const store = await loaded();
+
+        store.dropOver("scenes");
+
+        expect(store.dropTarget?.ids).toEqual(["play", "scenes"]);
+        expect(store.dropTarget?.title).toBe("Release to import into shared data");
+    });
+
+    it("over_an_own_row_targets_that_instance", async () => {
+        const store = await loaded();
+
+        store.dropOver("prores");
+
+        expect(store.dropTarget).toEqual({
+            ids: ["prores"],
+            title: "Release to import here",
+            detail: "Own data folder · only this instance",
+        });
+    });
+
+    it("over_no_row_targets_nothing", async () => {
+        const store = await loaded();
+        store.dropOver("play");
+
+        store.dropOver(null);
+
+        expect(store.dropTarget).toBeNull();
+    });
+
+    it("a_drop_on_a_row_opens_the_review_for_its_target", async () => {
+        const ondrop = vi.fn(async () => {});
+        const store = await loaded(ondrop);
+
+        await store.drop(["C:\\in\\a.mcpack"], "prores");
+
+        expect(ondrop).toHaveBeenCalledExactlyOnceWith(["C:\\in\\a.mcpack"], "own:prores");
+        expect(store.dropTarget).toBeNull();
+    });
+
+    it("a_drop_off_the_rows_opens_choose_where", async () => {
+        const ondrop = vi.fn(async () => {});
+        const store = await loaded(ondrop);
+
+        await store.drop(["C:\\in\\a.mcpack"], null);
+
+        expect(ondrop).toHaveBeenCalledExactlyOnceWith(["C:\\in\\a.mcpack"], null);
+    });
+});
+

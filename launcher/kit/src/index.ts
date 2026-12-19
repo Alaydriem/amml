@@ -15,6 +15,8 @@ export * from "./components/setup";
 export * from "./components/instances";
 export * from "./components/install";
 export * from "./components/mods";
+export * from "./components/data";
+export * from "./components/import";
 export * from "./components/catalog";
 export * from "./components/settings";
 export * from "./components/dialogs";

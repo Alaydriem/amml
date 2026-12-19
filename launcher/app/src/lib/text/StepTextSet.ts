@@ -57,6 +57,10 @@ export class StepTextSet {
                 return I18n.t("Setting up your data");
             case "copy-settings":
                 return I18n.t("Copying mod settings");
+            case "import":
+                return I18n.t("Importing packs and worlds");
+            case "export":
+                return I18n.t("Exporting");
         }
         if (id.startsWith(StepTextSet.MOD_PREFIX)) {
             return I18n.tf("Installing {id}", { id: id.slice(StepTextSet.MOD_PREFIX.length) });

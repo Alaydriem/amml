@@ -11,6 +11,7 @@ mod corner_button;
 mod drag_field;
 mod dropdown;
 mod empty_state;
+mod entry_button;
 mod grid_placer;
 mod legend_card;
 mod list_row;

@@ -6,15 +6,20 @@
     import Tag from "../primitives/Tag.svelte";
     import Tile from "../primitives/Tile.svelte";
     import Button from "../primitives/Button.svelte";
+    import Icon from "../primitives/Icon.svelte";
     import RunningBadge from "./RunningBadge.svelte";
     import { InstanceRowRules, type InstanceRowProps } from "./InstanceRow";
 
-    let { instance, text, menuItems, emphasis = false, onlaunch, onopen, onmenu }: InstanceRowProps = $props();
+    let { instance, text, menuItems, emphasis = false, onlaunch, onopen, onmenu, drop, dropLabel }: InstanceRowProps = $props();
 
     const updateLabel = $derived(InstanceRowRules.updateLabel(instance, text));
 </script>
 
-<div class="amml-instance-row">
+<div
+    class="amml-instance-row"
+    class:amml-instance-row--target={drop === "target"}
+    class:amml-instance-row--dim={drop === "dim"}
+>
     <button class="amml-instance-row__open" type="button" onclick={() => onopen?.(instance.id)}>
         <Tile size="rail" swatch={instance.swatch} />
         <span class="amml-instance-row__text">
@@ -58,15 +63,72 @@
     <div class="amml-instance-row__menu">
         <Menu items={menuItems} label={text.menuLabel} onselect={(itemId) => onmenu?.(instance.id, itemId)} />
     </div>
+    {#if dropLabel}
+        <div class="amml-instance-row__drop" role="status">
+            <span class="amml-instance-row__drop-text">
+                <span class="amml-instance-row__drop-title">{dropLabel.title}</span>
+                <span class="amml-instance-row__drop-detail">{dropLabel.detail}</span>
+            </span>
+            <Icon name="download" size={22} />
+        </div>
+    {/if}
 </div>
 
 <style>
     .amml-instance-row {
+        position: relative;
         display: flex;
         align-items: center;
         gap: 20px;
         padding: 16px 4px;
         border-bottom: 1px solid var(--color-rad-line);
+    }
+
+    .amml-instance-row--dim {
+        opacity: var(--opacity-rad-disabled);
+    }
+
+    .amml-instance-row--target {
+        border-bottom-color: transparent;
+        background: var(--color-rad-brand-wash);
+    }
+
+    .amml-instance-row--target .amml-instance-row__update,
+    .amml-instance-row--target .amml-instance-row__launch,
+    .amml-instance-row--target .amml-instance-row__menu {
+        visibility: hidden;
+    }
+
+    .amml-instance-row__drop {
+        position: absolute;
+        top: 0;
+        right: 16px;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--color-rad-brand-lift);
+        pointer-events: none;
+    }
+
+    .amml-instance-row__drop-text {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 2px;
+    }
+
+    .amml-instance-row__drop-title {
+        color: var(--color-rad-tx);
+        font-size: var(--text-rad-body);
+        font-weight: var(--font-weight-rad-strong);
+        line-height: 20px;
+    }
+
+    .amml-instance-row__drop-detail {
+        color: var(--color-rad-dim);
+        font-size: var(--text-rad-small);
+        line-height: 18px;
     }
 
     .amml-instance-row__open {

@@ -1,5 +1,8 @@
 use crate::app::{AppUsage, Blocking, Session};
-use amml_launcher_bridge::{FaultView, InstanceView, NewInstanceModView, SettingsCopyPreviewView};
+use amml_launcher_bridge::{
+    DataTargetView, ExportDefaultView, FaultView, ImportReviewView, InstanceView, NewInstanceModView, PackView,
+    SettingsCopyPreviewView, WorldView,
+};
 use std::sync::Arc;
 use tauri::State;
 
@@ -35,6 +38,58 @@ pub async fn settings_copy_preview(
     to: String,
 ) -> Result<SettingsCopyPreviewView, FaultView> {
     Blocking::run(&session, move |s| s.settings_copy_preview(&from, &to)).await
+}
+
+#[tauri::command]
+pub async fn data_targets(session: State<'_, Arc<Session>>) -> Result<Vec<DataTargetView>, FaultView> {
+    Blocking::run(&session, |s| s.data_targets()).await
+}
+
+#[tauri::command]
+pub async fn instance_worlds(session: State<'_, Arc<Session>>, name: String) -> Result<Vec<WorldView>, FaultView> {
+    Blocking::run(&session, move |s| s.instance_worlds(&name)).await
+}
+
+#[tauri::command]
+pub async fn instance_packs(session: State<'_, Arc<Session>>, name: String) -> Result<Vec<PackView>, FaultView> {
+    Blocking::run(&session, move |s| s.instance_packs(&name)).await
+}
+
+#[tauri::command]
+pub async fn import_review(
+    session: State<'_, Arc<Session>>,
+    files: Vec<String>,
+    target: String,
+) -> Result<ImportReviewView, FaultView> {
+    Blocking::run(&session, move |s| s.import_review(&files, &target)).await
+}
+
+#[tauri::command]
+pub async fn import_start(
+    session: State<'_, Arc<Session>>,
+    files: Vec<String>,
+    target: String,
+) -> Result<u64, FaultView> {
+    Blocking::run(&session, move |s| s.import_start(files, &target)).await
+}
+
+#[tauri::command]
+pub async fn export_default(
+    session: State<'_, Arc<Session>>,
+    instance: String,
+    folder: String,
+) -> Result<ExportDefaultView, FaultView> {
+    Blocking::run(&session, move |s| s.export_default(&instance, &folder)).await
+}
+
+#[tauri::command]
+pub async fn export_start(
+    session: State<'_, Arc<Session>>,
+    instance: String,
+    folder: String,
+    dest: String,
+) -> Result<u64, FaultView> {
+    Blocking::run(&session, move |s| s.export_start(&instance, &folder, &dest)).await
 }
 
 #[tauri::command]

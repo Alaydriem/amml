@@ -36,3 +36,7 @@ export type { FoundMod } from "./FoundMod";
 export type { NewInstanceSummary } from "./NewInstanceSummary";
 export type { NewInstanceSubmit } from "./NewInstanceSubmit";
 export type { NotCopiedReason, NotCopiedRow, SettingsCopyPreview, SettingsCopyRow } from "./SettingsCopyPreview";
+export type { PackKind, World, WorldPack, WorldPackWhere } from "./World";
+export type { Pack, PackWhere } from "./Pack";
+export type { ImportFile, ImportItem, ImportItemStatus, ImportReview } from "./ImportReview";
+export type { ImportTarget } from "./ImportTarget";

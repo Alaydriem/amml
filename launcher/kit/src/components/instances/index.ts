@@ -1,3 +1,4 @@
+export { default as DetailTabs } from "./DetailTabs.svelte";
 export { default as InstanceHeader } from "./InstanceHeader.svelte";
 export { default as InstanceList } from "./InstanceList.svelte";
 export { default as InstanceRow } from "./InstanceRow.svelte";
@@ -15,3 +16,6 @@ export type { RunningBadgeProps } from "./RunningBadge";
 export type { UpdatesBannerProps, UpdatesBannerText } from "./UpdatesBanner";
 export type { VersionListProps } from "./VersionList";
 export type { VersionRowProps, VersionRowText } from "./VersionRow";
+export type { DetailTab, DetailTabsProps } from "./DetailTabs";
+export type { DropTarget } from "./InstanceList";
+export { InstanceListRules } from "./InstanceList";

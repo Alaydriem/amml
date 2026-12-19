@@ -32,6 +32,8 @@ impl CliProgress {
             CoreProgress::CopyingData { detail, progress } => self.download(&format!("Copying {detail}"), *progress),
             CoreProgress::SavingSettings => Some("Saving launcher settings".to_string()),
             CoreProgress::CopyingSettings { id } => Some(format!("Copying the settings of {id}")),
+            CoreProgress::Importing { detail, progress } => self.download(&format!("Importing {detail}"), *progress),
+            CoreProgress::Exporting { detail, progress } => self.download(&format!("Exporting {detail}"), *progress),
         }
     }
 

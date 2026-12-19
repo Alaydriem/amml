@@ -6,8 +6,10 @@ export interface DialogProps {
     title: string;
     /** Mono caps line above the title ("Needs your OK"). */
     eyebrow?: string;
-    /** `md` 392 px, `lg` 448 px (the add-a-mod form). */
-    size?: "md" | "lg";
+    /** Colour of the eyebrow. Default `warn`. */
+    eyebrowTone?: "warn" | "faint";
+    /** `md` 392 px, `lg` 448 px (the add-a-mod form), `xl` 520 px (the import review). */
+    size?: "md" | "lg" | "xl";
     /** Draws the card in the flow with no scrim and no focus capture (gallery sheets). */
     inline?: boolean;
     /** Called on Escape and on a click on the scrim. Only the top layer receives Escape. */

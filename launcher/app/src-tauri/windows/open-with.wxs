@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Registers AMML Launcher as an "Open with" program for .mcpack, .mcaddon and .mcworld. Only each extension's
+     OpenWithProgids list gets a value; the extension's default handler is never written. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="AmmlOpenWith" Guid="6F1C2B9E-4A63-4E0D-9C1F-2D7A8B5E3C41">
+        <RegistryValue Root="HKMU" Key="Software\Classes\AMML.Launcher.Import" Type="string" Value="Minecraft pack, add-on or world" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\AMML.Launcher.Import\DefaultIcon" Type="string" Value="[INSTALLDIR]amml-launcher-app.exe,0" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\AMML.Launcher.Import\shell\open\command" Type="string" Value="&quot;[INSTALLDIR]amml-launcher-app.exe&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mcpack\OpenWithProgids" Name="AMML.Launcher.Import" Type="string" Value="" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mcaddon\OpenWithProgids" Name="AMML.Launcher.Import" Type="string" Value="" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mcworld\OpenWithProgids" Name="AMML.Launcher.Import" Type="string" Value="" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

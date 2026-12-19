@@ -30,7 +30,10 @@ export class InstallStore {
     cancelling = $state(false);
     failure = $state<FaultView | null>(null);
 
-    readonly text = $derived(InstallProgressTextSet.build());
+    readonly text = $derived(InstallProgressTextSet.build(this.snapshot?.kind ?? null));
+    readonly name = $derived(
+        this.snapshot === null ? "" : InstallProgressTextSet.name(this.snapshot.kind, this.snapshot.titleName),
+    );
     readonly steps = $derived<InstallStep[]>(
         this.snapshot ? StepTextSet.toInstallSteps(this.snapshot.steps, this.snapshot.version) : [],
     );
@@ -46,6 +49,8 @@ export class InstallStore {
     private readonly events: Pick<typeof JobEvents, "subscribe">;
     private readonly navigate: Navigate;
     private readonly logs: () => Promise<void>;
+    // the page an import or export came from (from the `return` query); the screen goes back there
+    private readonly returnPath: string | null;
     private stop: (() => void) | undefined;
 
     constructor(
@@ -53,11 +58,13 @@ export class InstallStore {
         events: Pick<typeof JobEvents, "subscribe">,
         navigate: Navigate,
         logs: () => Promise<void>,
+        returnPath: string | null = null,
     ) {
         this.api = api;
         this.events = events;
         this.navigate = navigate;
         this.logs = logs;
+        this.returnPath = returnPath;
     }
 
     // Reads the job that is running (or the last one that ended) and follows it from then on.
@@ -100,8 +107,10 @@ export class InstallStore {
         await this.logs();
     }
 
+    // an import or export goes back to the page it came from, any other job to the list
     back(): void {
-        this.navigate("/instances");
+        const page = this.snapshot === null ? null : InstallStore.backFor(this.snapshot, this.returnPath);
+        this.navigate(page ?? "/instances");
     }
 
     // yes to the Developer Mode question: turn it on and run the install once more
@@ -127,17 +136,26 @@ export class InstallStore {
         if (next.state !== "running" || (this.snapshot !== null && next.id > this.snapshot.id)) this.cancelling = false;
         this.snapshot = next;
         if (next.state === "cancelled") {
-            this.navigate("/instances");
+            this.navigate(InstallStore.backFor(next, this.returnPath) ?? "/instances");
         } else if (next.state === "done") {
-            this.navigate(InstallStore.returnTo(next));
+            this.navigate(InstallStore.returnTo(next, this.returnPath));
         } else if (next.state === "failed" && next.fault?.kind === "consent-needed" && this.override === null) {
             this.asking = true;
         }
     }
 
+    // An import or an export goes back to the page it came from; any other path in `back` is ignored.
+    static backFor(snapshot: JobSnapshot, back: string | null): string | null {
+        const data = snapshot.kind === "import" || snapshot.kind === "export";
+        return data && back !== null && back.startsWith("/instances/") ? back : null;
+    }
+
     // where the player goes when a job is done
-    static returnTo(snapshot: JobSnapshot): string {
+    static returnTo(snapshot: JobSnapshot, back: string | null = null): string {
+        const page = InstallStore.backFor(snapshot, back);
+        if (page !== null) return page;
         switch (snapshot.kind) {
+            case "export":
             case "create-instance":
             case "update-amml":
             case "install-mods":

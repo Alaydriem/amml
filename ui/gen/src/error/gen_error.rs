@@ -12,7 +12,7 @@ pub enum GenError {
     BadName { token: String },
     #[error("token {token}: alias target {target} is not a token of the same type")]
     MissingAlias { token: String, target: String },
-    #[error("token {token}: an amml-ui token must not alias the amml-studio-ui token {target}")]
+    #[error("token {token}: an amml-ui token must not alias {target}, a token of another crate")]
     WrongDirectionAlias { token: String, target: String },
     #[error("token {token}: its aliases form a loop")]
     AliasCycle { token: String },

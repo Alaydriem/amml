@@ -183,4 +183,47 @@ describe("InstallStore", () => {
         expect(store.fault?.text.title).toBe("Copying the game files failed.");
         expect(store.snapshot?.fault?.restored).toBe(true);
     });
+
+    it("an_import_done_on_the_progress_page_returns_to_the_instance_tab", async () => {
+        const events = new FakeEvents();
+        const navigate = vi.fn();
+        const store = new InstallStore(api(null), events, navigate, async () => {}, "/instances/play?at=1&tab=packs");
+        await store.start();
+
+        events.emit(Samples.job(4, "done", { kind: "import", titleName: "shared" }));
+
+        expect(navigate).toHaveBeenCalledWith("/instances/play?at=1&tab=packs");
+    });
+
+    it("a_return_path_outside_instances_is_ignored", () => {
+        const done = Samples.job(4, "done", { kind: "import", titleName: "shared" });
+
+        expect(InstallStore.returnTo(done, "https://example.com/")).toBe("/instances");
+        expect(InstallStore.returnTo(done, "/settings/shared")).toBe("/instances");
+        expect(InstallStore.returnTo(Samples.job(4, "done", { kind: "update-mods", titleName: "play" }), "/instances/x")).toBe(
+            "/instances/play",
+        );
+        expect(InstallStore.returnTo(Samples.job(4, "done", { kind: "export", titleName: "play" }))).toBe("/instances/play");
+    });
+
+    it("back_after_a_failed_import_returns_to_the_instance_page", async () => {
+        const navigate = vi.fn();
+        const failed = Samples.job(4, "failed", { kind: "import", titleName: "shared" });
+        const store = new InstallStore(api(failed), new FakeEvents(), navigate, async () => {}, "/instances/play?at=1&tab=packs");
+        await store.start();
+
+        store.back();
+
+        expect(navigate).toHaveBeenCalledWith("/instances/play?at=1&tab=packs");
+    });
+
+    it("an_import_on_the_progress_page_uses_import_words_and_the_folder_name", async () => {
+        const store = new InstallStore(api(Samples.job(4, "running", { kind: "import", titleName: "own:prores" })), new FakeEvents(), vi.fn(), async () => {});
+        await store.start();
+
+        expect(store.name).toBe("prores");
+        expect(store.text.title).toBe("Importing into **{name}**");
+        expect(store.text.cancel).toBe("Cancel import");
+    });
 });
+

@@ -408,12 +408,10 @@ impl ServerListRedirect {
                 }
             });
             // DIAG: temporary, remove after the 26.71 join investigation.
-            if let Ok(pings) =
+            if let Ok(Some(target)) =
                 catch_unwind(|| Self::pings().as_ref().and_then(|map| map.get(&(call as usize)).cloned()))
             {
-                if let Some(target) = pings {
-                    curia::info!("diag ping status", { call: call as usize, address: target.address.as_str(), secure: target.secure, status: status });
-                }
+                curia::info!("diag ping status", { call: call as usize, address: target.address.as_str(), secure: target.secure, status: status });
             }
             let _ = catch_unwind(|| Self::note_answer(call as usize, status));
         }
