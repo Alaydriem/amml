@@ -35,6 +35,11 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
+      # mise-action unpacks mise with unzip, which the windows-2025-vs2026 image does not have
+      - name: Install unzip
+        shell: pwsh
+        run: choco install unzip --no-progress -y
+
       - name: Install mise
         uses: jdx/mise-action@v4
         with:
