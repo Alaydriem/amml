@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { NewInstanceStore, type NewInstanceApi } from "#lib/stores/NewInstanceStore.svelte.ts";
+import type { ModView } from "#lib/bindings/ModView.ts";
 import type { VersionView } from "#lib/bindings/VersionView.ts";
 import { Samples } from "../support/Samples.ts";
 
@@ -20,6 +21,7 @@ function api(overrides: Partial<NewInstanceApi> = {}): NewInstanceApi {
             Samples.newInstanceMod("@a/extra", false, null, true),
             Samples.newInstanceMod("@a/new", false, { version: "26.62.0", game: null }),
         ]),
+        modsList: vi.fn(async () => []),
         ...overrides,
     };
 }
@@ -155,7 +157,7 @@ describe("NewInstanceStore", () => {
         await store.next();
         await store.create();
 
-        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, true, ["@amml/modmanager", "@a/one"]);
+        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, true, ["@amml/modmanager", "@a/one"], null);
         expect(navigate).toHaveBeenCalledWith("/instances/install");
     });
 
@@ -276,7 +278,7 @@ describe("NewInstanceStore", () => {
         await Promise.all([first, second]);
 
         expect(instanceCreate).toHaveBeenCalledTimes(1);
-        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, false, ["@amml/modmanager"]);
+        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, false, ["@amml/modmanager"], null);
         expect(navigate).toHaveBeenCalledWith("/instances/install");
     });
 
@@ -355,5 +357,84 @@ describe("NewInstanceStore", () => {
 
         expect(store.fault).toBeNull();
         expect(store.step).toBe(1);
+    });
+});
+
+describe("NewInstanceStore copy of mod settings", () => {
+    const modView = (id: string): ModView => ({
+        id,
+        title: null,
+        origin: "registry",
+        registryBase: null,
+        enabled: true,
+        installedVersion: "1.0.0",
+        availableVersion: null,
+        api: 2,
+        update: "upToDate",
+        needsAmml: null,
+    }) as ModView;
+
+    function copyApi(overrides: Partial<NewInstanceApi> = {}): NewInstanceApi {
+        return api({
+            instancesList: vi.fn(async () => [
+                Samples.instance("old"),
+                Samples.instance("busy", { runningSince: 1 }),
+            ]),
+            modsList: vi.fn(async () => [modView("@a/extra"), modView("@a/new")]),
+            ...overrides,
+        });
+    }
+
+    it("lists every instance as a source and a running one as not pickable", async () => {
+        const store = new NewInstanceStore(copyApi(), vi.fn());
+        await store.load();
+
+        expect(store.copyFrom).toBeNull();
+        expect(store.copySources.map((source) => [source.id, source.disabled === true])).toEqual([
+            ["old", false],
+            ["busy", true],
+        ]);
+        store.setCopyFrom("busy");
+        expect(store.copyFrom).toBeNull();
+    });
+
+    it("ticks the source's listed mods, keeps the core mod, and never a mod that needs a newer AMML", async () => {
+        const store = new NewInstanceStore(copyApi(), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        store.setCopyFrom("old");
+
+        await store.next();
+
+        expect(store.selected).toEqual(["@amml/modmanager", "@a/extra"]);
+    });
+
+    it("names the source mods a copy leaves out, and follows the ticks", async () => {
+        const modsList = vi.fn(async () => [modView("@a/one"), { ...modView("@x/unlisted"), title: "Unlisted" }]);
+        const store = new NewInstanceStore(copyApi({ modsList }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        store.setCopyFrom("old");
+
+        await store.next();
+        expect(store.notCopied).toEqual(["Unlisted"]);
+        store.toggle("@a/one", false);
+
+        expect(store.notCopied).toEqual(["@a/one", "Unlisted"]);
+        store.back();
+        expect(store.notCopied).toEqual([]);
+    });
+
+    it("sends the source with the create", async () => {
+        const instanceCreate = vi.fn(async () => 5);
+        const store = new NewInstanceStore(copyApi({ instanceCreate }), vi.fn());
+        await store.load();
+        await store.setName("fresh");
+        store.setCopyFrom("old");
+        await store.next();
+
+        await store.create();
+
+        expect(instanceCreate).toHaveBeenCalledWith("fresh", "1.26.60.05", false, false, ["@amml/modmanager", "@a/extra"], "old");
     });
 });

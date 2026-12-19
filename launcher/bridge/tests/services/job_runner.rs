@@ -256,6 +256,7 @@ fn a_failed_create_names_the_game_version_it_was_making() {
         preview: false,
         own_data: false,
         mods: Vec::new(),
+        copy_from: None,
     };
     runner
         .start(create, InstallSteps::new(true, Vec::new()), |_| {
@@ -362,6 +363,8 @@ fn a_launch_is_blocked_by_a_job_for_the_same_instance_and_by_an_app_wide_job_onl
         (JobKind::InstallGameInput, true, true),
         (JobKind::SetupData { source: "scratch".to_string() }, true, true),
         (JobKind::CopyWorlds { source: "s".to_string() }, true, true),
+        // a settings copy keeps both its source and its target from starting
+        (JobKind::CopySettings { from: "other".to_string(), to: "play".to_string() }, true, true),
         (
             JobKind::CreateInstance {
                 name: "new".to_string(),
@@ -369,6 +372,7 @@ fn a_launch_is_blocked_by_a_job_for_the_same_instance_and_by_an_app_wide_job_onl
                 preview: false,
                 own_data: false,
                 mods: Vec::new(),
+                copy_from: None,
             },
             true,
             true,

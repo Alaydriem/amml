@@ -20,6 +20,7 @@ import type { NameProblemView } from "#lib/bindings/NameProblemView.ts";
 import type { NewInstanceModView } from "#lib/bindings/NewInstanceModView.ts";
 import type { RegistryView } from "#lib/bindings/RegistryView.ts";
 import type { SearchGroupView } from "#lib/bindings/SearchGroupView.ts";
+import type { SettingsCopyPreviewView } from "#lib/bindings/SettingsCopyPreviewView.ts";
 import type { SettingsView } from "#lib/bindings/SettingsView.ts";
 import type { SetupView } from "#lib/bindings/SetupView.ts";
 import type { UrlCheckView } from "#lib/bindings/UrlCheckView.ts";
@@ -46,8 +47,23 @@ export class LauncherApi {
         return LauncherApi.call("instance_get", { name });
     }
 
-    static instanceCreate(name: string, game: string, preview: boolean, ownData: boolean, mods: string[]): Promise<number> {
-        return LauncherApi.call("instance_create", { name, game, preview, ownData, mods });
+    static instanceCreate(
+        name: string,
+        game: string,
+        preview: boolean,
+        ownData: boolean,
+        mods: string[],
+        copyFrom: string | null,
+    ): Promise<number> {
+        return LauncherApi.call("instance_create", { name, game, preview, ownData, mods, copyFrom });
+    }
+
+    static settingsCopyPreview(from: string, to: string): Promise<SettingsCopyPreviewView> {
+        return LauncherApi.call("settings_copy_preview", { from, to });
+    }
+
+    static settingsCopy(from: string, to: string): Promise<number> {
+        return LauncherApi.call("settings_copy", { from, to });
     }
 
     static newInstanceMods(game: string): Promise<NewInstanceModView[]> {

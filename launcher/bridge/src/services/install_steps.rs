@@ -29,6 +29,7 @@ impl InstallSteps {
     const FINISH: &'static str = "finish";
     const MANAGER_WAIT: &'static str = "manager-wait";
     const SETUP_SETTINGS: &'static str = "setup-settings";
+    const COPY_SETTINGS: &'static str = "copy-settings";
     const COPY_STEPS: [&'static str; 3] = ["setup-check", "setup-measure", "setup-copy"];
     const MOD_PREFIX: &'static str = "mod:";
     const VERSION_STEPS: [&'static str; 9] = [
@@ -54,6 +55,12 @@ impl InstallSteps {
         ids.extend(mod_ids.into_iter().map(|id| format!("{}{id}", Self::MOD_PREFIX)));
         ids.push(Self::FINISH.to_string());
         Self::from_ids(ids)
+    }
+
+    // a new instance that also gets the mod settings of another instance: the copy step comes before the finish
+    pub fn with_settings_copy(mut self) -> InstallSteps {
+        self.insert_before_finish(Self::COPY_SETTINGS.to_string());
+        self
     }
 
     pub fn for_mods(mod_ids: Vec<String>) -> InstallSteps {
@@ -185,6 +192,7 @@ impl InstallSteps {
                 changed
             }
             CoreProgress::SavingSettings => self.activate_named(Self::SETUP_SETTINGS, now),
+            CoreProgress::CopyingSettings { .. } => self.activate_named(Self::COPY_SETTINGS, now),
         }
     }
 

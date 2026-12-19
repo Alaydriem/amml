@@ -1450,6 +1450,17 @@ impl FakeGame {
         input.finish_real_key(key, down, event.header.cancelled != 0)
     }
 
+    /// One wheel step from the user's mouse, as the loader runs a real wheel feed: raises `MouseInput` (with the fake
+    /// client), already cancelled when an active lease blocks `WHEEL`. Gives whether the game gets the step. Real
+    /// wheel steps do not show in `injected`.
+    pub fn real_wheel(&self, notches: f32) -> bool {
+        let input = self.state.input();
+        let mut event = Self::mouse_event(AmmlMouseAction::WHEEL, AmmlMouseButton::LEFT, false, notches);
+        let client = std::ptr::with_exposed_provenance(self.state.current_client());
+        let _ = self.dispatch(&mut event, <MouseInput as Event>::CANCELLABLE, client, input.blocks_wheel());
+        event.header.cancelled == 0
+    }
+
     /// Runs the input part of a frame, as the loader does at `FrameUpdate` Before: the lease notices
     /// since the last frame are raised (`InputLeaseSuspended`, `InputLeaseResumed`, `InputLeaseLost`,
     /// `InjectedInputReleased`), then the queued keys, buttons and wheel notches go through the key

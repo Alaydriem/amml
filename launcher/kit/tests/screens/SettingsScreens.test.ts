@@ -90,9 +90,24 @@ describe("SharedDataSettingsScreen", () => {
             oncopyworlds,
         });
 
-        await fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[0] as HTMLElement);
+        await fireEvent.click(screen.getAllByRole("button", { name: "Copy to shared folder" })[0] as HTMLElement);
 
         expect(oncopyworlds).toHaveBeenCalledExactlyOnceWith("store");
+    });
+
+    it("says what the worlds panel copies and where to", () => {
+        render(SharedDataSettingsScreen, {
+            stats: SettingsFixtures.sharedStats,
+            locations: SettingsFixtures.worldLocations,
+            sources: SettingsFixtures.worldSources,
+            text: sharedDataSettingsEn,
+        });
+
+        expect(screen.getByText("Copy worlds into the shared folder")).toBeInTheDocument();
+        expect(
+            screen.getByText("Adds the worlds, resource packs and behavior packs of a folder below to the shared folder."),
+        ).toBeInTheDocument();
+        expect(screen.queryByText("Copy worlds in")).toBeNull();
     });
 });
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import FirstRunAdoptScreen from "../../src/screens/FirstRunAdoptScreen.svelte";
 import InstallProgressScreen from "../../src/screens/InstallProgressScreen.svelte";
@@ -371,5 +371,87 @@ describe("FirstRunChecksScreen", () => {
         await fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
         expect(onnext).toHaveBeenCalledOnce();
+    });
+});
+
+describe("NewInstanceScreen copy of mod settings", () => {
+    const base = {
+        versions: InstanceFixtures.versions,
+        takenNames: [],
+        summary: InstanceFixtures.summary,
+        text: newInstanceEn,
+        channel: "release" as const,
+        selectedVersion: "1.26.60.5",
+        name: "players",
+        dataMode: "shared" as const,
+        copySources: [
+            { id: "1.26.70.03", label: "1.26.70.03" },
+            { id: "26.71-test", label: "26.71-test · running, close it first", disabled: true },
+        ],
+    };
+
+    it("defaults to no copy", () => {
+        render(NewInstanceScreen, base);
+
+        const select = screen.getByRole("combobox", { name: "Copy mod settings from" });
+        expect(select).toHaveValue("");
+        expect(within(select).getByRole("option", { name: "Don't copy" })).toBeInTheDocument();
+        expect(screen.getByText("Each mod's settings and server maps. Worlds follow the choice above.")).toBeInTheDocument();
+    });
+
+    it("cannot pick a running instance and sends a pick as the instance name", async () => {
+        const oncopyfromchange = vi.fn();
+        render(NewInstanceScreen, { ...base, oncopyfromchange });
+
+        const select = screen.getByRole("combobox", { name: "Copy mod settings from" });
+        expect(within(select).getByRole("option", { name: "26.71-test · running, close it first" })).toBeDisabled();
+        await fireEvent.change(select, { target: { value: "1.26.70.03" } });
+        expect(oncopyfromchange).toHaveBeenCalledExactlyOnceWith("1.26.70.03");
+        await fireEvent.change(select, { target: { value: "" } });
+        expect(oncopyfromchange).toHaveBeenLastCalledWith(null);
+    });
+
+    it("has no copy picker when the app gives no sources", () => {
+        render(NewInstanceScreen, { ...base, copySources: undefined });
+
+        expect(screen.queryByRole("combobox", { name: "Copy mod settings from" })).toBeNull();
+    });
+});
+
+describe("NewInstanceModsScreenRules.fromSource", () => {
+    it("ticks the source's mods and every locked row, never a row that needs a newer AMML", () => {
+        const mods = InstanceFixtures.newInstanceMods;
+        const locked = mods.filter((mod) => mod.lockedNote !== undefined).map((mod) => mod.id);
+        const blocked = mods.find((mod) => mod.state === "needsAmml")!.id;
+        const plain = mods.find((mod) => mod.lockedNote === undefined && mod.state !== "needsAmml")!.id;
+
+        const ticked = NewInstanceModsScreenRules.fromSource(mods, [plain, blocked, "@x/not-listed"]);
+
+        expect(ticked).toEqual(mods.filter((mod) => locked.includes(mod.id) || mod.id === plain).map((mod) => mod.id));
+    });
+});
+
+describe("NewInstanceModsScreen not-copied note", () => {
+    const mods = InstanceFixtures.newInstanceMods;
+
+    it("lists each source mod that is not ticked, by name", () => {
+        const source = [
+            { id: mods[0]!.id, name: "First" },
+            { id: "@x/unlisted", name: "Unlisted" },
+        ];
+
+        expect(NewInstanceModsScreenRules.notCopied(source, [mods[0]!.id])).toEqual(["Unlisted"]);
+        expect(NewInstanceModsScreenRules.notCopied(source, [])).toEqual(["First", "Unlisted"]);
+    });
+
+    it("shows the note under the list, and none without names", () => {
+        const base = { mods, selected: [], loading: false, canCreate: true, text: newInstanceModsEn };
+        const { unmount } = render(NewInstanceModsScreen, { ...base, notCopied: ["Stratum", "Peek"] });
+
+        expect(screen.getByRole("status")).toHaveTextContent("Settings not copied for Stratum, Peek");
+        unmount();
+
+        render(NewInstanceModsScreen, base);
+        expect(screen.queryByRole("status")).toBeNull();
     });
 });

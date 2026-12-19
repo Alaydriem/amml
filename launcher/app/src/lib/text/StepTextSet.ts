@@ -55,6 +55,8 @@ export class StepTextSet {
                 return I18n.t("Save launcher settings");
             case "setup-data":
                 return I18n.t("Setting up your data");
+            case "copy-settings":
+                return I18n.t("Copying mod settings");
         }
         if (id.startsWith(StepTextSet.MOD_PREFIX)) {
             return I18n.tf("Installing {id}", { id: id.slice(StepTextSet.MOD_PREFIX.length) });

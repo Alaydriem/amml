@@ -3,8 +3,10 @@ import type {
     AboutLink,
     BugReportLine,
     DownloadFile,
+    ChoiceItem,
     GameVersion,
     RegistrySource,
+    SettingsCopyPreview,
     SharedDataStats,
     WorldLocation,
     WorldSource,
@@ -67,6 +69,20 @@ export class SettingsFixtures {
         { id: "store", name: "Store Minecraft", folder: "%APPDATA%\\Minecraft Bedrock", worldCount: 3, modified: "5 mo ago" },
         { id: "i3", name: "1.26.52.3-prores", folder: "Own folder", worldCount: 2, modified: "3 d ago" },
     ];
+
+    static readonly copyInstances: ChoiceItem[] = [
+        { id: "1.26.70.03", title: "1.26.70.03", detail: "1.26.70.03 · 19 mods", meta: "2 d ago" },
+        { id: "1.26.65.01", title: "1.26.65.01", detail: "1.26.65.01 · 17 mods", meta: "3 wk ago" },
+        { id: "26.71-test", title: "26.71-test", detail: "1.26.71.01 · 18 mods", meta: "Running", disabled: true },
+    ];
+
+    static readonly copyPreview: SettingsCopyPreview = {
+        copied: [
+            { id: "@alaydriem/minimap", name: "Minimap", parts: ["config", "data"], bytes: 212_000_000 },
+            { id: "@alaydriem/servers", name: "Servers", parts: ["config", "data"], bytes: 40_000 },
+        ],
+        notCopied: [{ id: "@alaydriem/stratum", name: "Stratum", reason: "notInTarget" }],
+    };
 
     static readonly downloadsFolder = "%LOCALAPPDATA%\\amml\\launcher\\downloads";
     static readonly downloadsUsedBytes = 3_340_000_000;

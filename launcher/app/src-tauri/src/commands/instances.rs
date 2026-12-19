@@ -1,5 +1,5 @@
 use crate::app::{AppUsage, Blocking, Session};
-use amml_launcher_bridge::{FaultView, InstanceView, NewInstanceModView};
+use amml_launcher_bridge::{FaultView, InstanceView, NewInstanceModView, SettingsCopyPreviewView};
 use std::sync::Arc;
 use tauri::State;
 
@@ -23,8 +23,23 @@ pub async fn instance_create(
     preview: bool,
     own_data: bool,
     mods: Vec<String>,
+    copy_from: Option<String>,
 ) -> Result<u64, FaultView> {
-    Blocking::run(&session, move |s| s.create(&name, &game, preview, own_data, mods)).await
+    Blocking::run(&session, move |s| s.create(&name, &game, preview, own_data, mods, copy_from)).await
+}
+
+#[tauri::command]
+pub async fn settings_copy_preview(
+    session: State<'_, Arc<Session>>,
+    from: String,
+    to: String,
+) -> Result<SettingsCopyPreviewView, FaultView> {
+    Blocking::run(&session, move |s| s.settings_copy_preview(&from, &to)).await
+}
+
+#[tauri::command]
+pub async fn settings_copy(session: State<'_, Arc<Session>>, from: String, to: String) -> Result<u64, FaultView> {
+    Blocking::run(&session, move |s| s.settings_copy(&from, &to)).await
 }
 
 #[tauri::command]

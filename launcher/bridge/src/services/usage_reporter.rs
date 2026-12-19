@@ -112,7 +112,7 @@ impl UsageReporter {
     ) -> Vec<UsageEvent> {
         let duration = now_millis.saturating_sub(last.started);
         match kind {
-            JobKind::CreateInstance { game, preview, own_data, mods, .. } => {
+            JobKind::CreateInstance { game, preview, own_data, mods, copy_from, .. } => {
                 let download_needed =
                     last.steps.iter().any(|step| step.id.starts_with("version-download") && !step.cached);
                 let mut events = vec![
@@ -120,6 +120,7 @@ impl UsageReporter {
                         .with("game_version", Self::version_text(game))
                         .with("preview", *preview)
                         .with("own_data", *own_data)
+                        .with("copied_settings", copy_from.is_some())
                         .with("mod_count", mods.len())
                         .with("download_needed", download_needed)
                         .with("duration_ms", duration),
@@ -168,6 +169,7 @@ impl UsageReporter {
             JobKind::SetupData { source } => {
                 vec![UsageEvent::new("first_run_completed").with("adopted", source != Self::NO_WORLD_SOURCE)]
             }
+            JobKind::CopySettings { .. } => vec![UsageEvent::new("settings_copied").with("duration_ms", duration)],
             JobKind::CopyWorlds { .. } | JobKind::InstallGameInput => Vec::new(),
         }
     }

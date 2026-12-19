@@ -26,6 +26,7 @@ mod proof_matrix;
 mod registry_cache;
 mod registry_client;
 mod registry_set;
+mod settings_copier;
 mod settings_store;
 mod update_checker;
 mod ureq_http_fetch;

@@ -19,4 +19,6 @@ pub enum CoreProgress {
     // `detail` names the source and the target; `progress` counts the bytes of the files copied so far
     CopyingData { detail: String, progress: DownloadProgress },
     SavingSettings,
+    // the `config` and `data` folders of one mod are copied from another instance
+    CopyingSettings { id: String },
 }

@@ -41,6 +41,9 @@ function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
         registriesRefresh: vi.fn(async () => [registry("official", true), registry("friends")]),
         registryAdd: vi.fn(async () => {}),
         registryRemove: vi.fn(async () => {}),
+        instancesList: vi.fn(async () => []),
+        settingsCopyPreview: vi.fn(async () => ({ copied: [], notCopied: [] })),
+        settingsCopy: vi.fn(async () => 1),
         versionsOnDisk: vi.fn(async () => [Samples.version("1.26.60.05", "release", "installed")]),
         versionsList: vi.fn(async () => [Samples.version("1.26.60.05", "release")]),
         versionRemove: vi.fn(async () => true),
@@ -264,6 +267,81 @@ describe("SettingsStore", () => {
         expect(settings.analytics).toBe(false);
     });
 
+    it("walks the copy wizard and loads the review on the last step", async () => {
+        const settingsCopyPreview = vi.fn(async () => ({
+            copied: [{ id: "@a/x", name: "X", parts: ["config"], bytes: 10 }],
+            notCopied: [{ id: "@a/y", name: "@a/y", reason: "notInTarget" as const, detail: null }],
+        }));
+        const instancesList = vi.fn(async () => [
+            Samples.instance("old"),
+            Samples.instance("new"),
+            Samples.instance("busy", { runningSince: 1 }),
+        ]);
+        const settings = store({ settingsCopyPreview, instancesList });
+        await settings.open("shared");
+
+        await settings.openCopyWizard();
+        expect(settings.copyOpen).toBe(true);
+        expect(settings.copyOptions().find((option) => option.id === "busy")?.disabled).toBe(true);
+        expect(settings.copyOptions().find((option) => option.id === "busy")?.meta).toBe("Running");
+        expect(settings.copyOptions().find((option) => option.id === "old")?.detail).toMatch(/^1\.26\.60\.05 · \d+ mods?$/);
+        settings.setCopySource("busy");
+        expect(settings.copyFrom).toBeNull();
+        settings.setCopySource("old");
+        await settings.copyNext();
+        expect(settings.copyStep).toBe(2);
+        settings.setCopyTarget("new");
+        await settings.copyNext();
+
+        expect(settings.copyStep).toBe(3);
+        expect(settingsCopyPreview).toHaveBeenCalledWith("old", "new");
+        expect(settings.copyPreview?.copied[0]?.name).toBe("X");
+        expect(settings.copyPreview?.notCopied[0]).toEqual({ id: "@a/y", name: "@a/y", reason: "notInTarget" });
+        settings.copyBack();
+        expect(settings.copyStep).toBe(2);
+    });
+
+    it("goes back to the target step with the fault when the review cannot be read", async () => {
+        const settingsCopyPreview = vi.fn(async () => Promise.reject(new Error("gone")));
+        const settingsCopy = vi.fn(async () => 7);
+        const instancesList = vi.fn(async () => [Samples.instance("old"), Samples.instance("new")]);
+        const settings = store({ settingsCopyPreview, settingsCopy, instancesList });
+        await settings.open("shared");
+        await settings.openCopyWizard();
+        settings.setCopySource("old");
+        await settings.copyNext();
+        settings.setCopyTarget("new");
+
+        await settings.copyNext();
+        await settings.copySettings();
+
+        expect(settings.copyStep).toBe(2);
+        expect(settings.fault).not.toBeNull();
+        expect(settingsCopy).not.toHaveBeenCalled();
+    });
+
+    it("starts the settings copy job and opens the install screen", async () => {
+        const settingsCopy = vi.fn(async () => 7);
+        const navigate = vi.fn();
+        const settingsCopyPreview = vi.fn(async () => ({
+            copied: [{ id: "@a/x", name: "X", parts: ["config"], bytes: 10 }],
+            notCopied: [],
+        }));
+        const settings = store({ settingsCopy, settingsCopyPreview, instancesList: vi.fn(async () => [Samples.instance("old"), Samples.instance("new")]) }, navigate);
+        await settings.open("shared");
+        await settings.openCopyWizard();
+        settings.setCopySource("old");
+        await settings.copyNext();
+        settings.setCopyTarget("new");
+        await settings.copyNext();
+
+        await settings.copySettings();
+
+        expect(settingsCopy).toHaveBeenCalledExactlyOnceWith("old", "new");
+        expect(settings.copyOpen).toBe(false);
+        expect(navigate).toHaveBeenCalledWith("/instances/install");
+    });
+
     it("copies the world sources job to the install screen", async () => {
         const worldsCopy = vi.fn(async () => 5);
         const navigate = vi.fn();
@@ -274,7 +352,7 @@ describe("SettingsStore", () => {
 
         expect(worldsCopy).toHaveBeenCalledWith("appdata");
         expect(navigate).toHaveBeenCalledWith("/instances/install");
-        expect(settings.worldSources()[0]?.name).toBe("Store Minecraft");
+        expect(settings.worldSources()[0]?.name).toBe("Minecraft (without AMML)");
         expect(settings.stats()?.worlds).toBe(2);
     });
 

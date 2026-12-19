@@ -2,6 +2,7 @@ export { default as AboutSettingsScreen } from "./AboutSettingsScreen.svelte";
 export { default as AgentsSettingsScreen } from "./AgentsSettingsScreen.svelte";
 export { default as AddModBrowseScreen } from "./AddModBrowseScreen.svelte";
 export { default as AddModUrlScreen } from "./AddModUrlScreen.svelte";
+export { default as CopySettingsWizard } from "./CopySettingsWizard.svelte";
 export { default as DownloadsSettingsScreen } from "./DownloadsSettingsScreen.svelte";
 export { default as FirstRunAdoptScreen } from "./FirstRunAdoptScreen.svelte";
 export { default as FirstRunChecksScreen } from "./FirstRunChecksScreen.svelte";
@@ -18,6 +19,7 @@ export type { AboutSettingsScreenProps, AboutSettingsScreenText } from "./AboutS
 export type { AgentsSettingsScreenProps, AgentsSettingsScreenText } from "./AgentsSettingsScreen";
 export type { AddModBrowseScreenProps, AddModBrowseScreenText } from "./AddModBrowseScreen";
 export type { AddModUrlScreenProps, AddModUrlScreenText } from "./AddModUrlScreen";
+export type { CopySettingsStep, CopySettingsWizardProps, CopySettingsWizardText } from "./CopySettingsWizard";
 export type { DownloadsSettingsScreenProps, DownloadsSettingsScreenText } from "./DownloadsSettingsScreen";
 export type { FirstRunAdoptScreenProps, FirstRunAdoptScreenText } from "./FirstRunAdoptScreen";
 export type { FirstRunChecksScreenProps, FirstRunChecksScreenText } from "./FirstRunChecksScreen";
@@ -32,6 +34,7 @@ export type { SharedDataSettingsScreenProps, SharedDataSettingsScreenText } from
 export { AboutSettingsScreenRules } from "./AboutSettingsScreen";
 export { AddModBrowseScreenRules } from "./AddModBrowseScreen";
 export { AddModUrlScreenRules } from "./AddModUrlScreen";
+export { CopySettingsWizardRules } from "./CopySettingsWizard";
 export { DownloadsSettingsScreenRules } from "./DownloadsSettingsScreen";
 export { GameVersionsSettingsScreenRules } from "./GameVersionsSettingsScreen";
 export { InstanceDetailScreenRules } from "./InstanceDetailScreen";

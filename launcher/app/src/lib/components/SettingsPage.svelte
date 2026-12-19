@@ -5,6 +5,7 @@
         AddRegistryDialog,
         AgentsSettingsScreen,
         ConfirmDialog,
+        CopySettingsWizard,
         DownloadsSettingsScreen,
         GameVersionsSettingsScreen,
         RegistriesSettingsScreen,
@@ -84,6 +85,7 @@
                 text={store.texts.shared}
                 onopenfolder={() => store.openSharedFolder()}
                 oncopyworlds={(id) => store.copyWorlds(id)}
+                oncopysettings={() => store.openCopyWizard()}
             />
         {:else if store.section === "downloads" && store.downloads}
             <DownloadsSettingsScreen
@@ -124,6 +126,21 @@
             />
         {/if}
     </SettingsLayout>
+    <CopySettingsWizard
+        open={store.copyOpen}
+        step={store.copyStep}
+        instances={store.copyOptions()}
+        from={store.copyFrom}
+        to={store.copyTo}
+        preview={store.copyPreview}
+        text={store.texts.shared.copyWizard}
+        onfromchange={(id) => store.setCopySource(id)}
+        ontochange={(id) => store.setCopyTarget(id)}
+        onnext={() => store.copyNext()}
+        onback={() => store.copyBack()}
+        oncancel={() => store.closeCopyWizard()}
+        oncopy={() => store.copySettings()}
+    />
     <AddRegistryDialog
         open={store.addOpen}
         text={store.texts.addRegistry}

@@ -149,23 +149,53 @@ impl LauncherCli {
                 let state = InstanceReader::read(&self.paths.checked_instance(name)?)?;
                 Self::show(&state, out);
             }
-            InstanceCommand::New { game, name, preview, amml, amml_zip, own_data } => {
+            InstanceCommand::New { game, name, preview, amml, amml_zip, own_data, copy_from } => {
                 let settings = self.services.settings()?;
+                let game = GameVersion::parse(game)?;
+                let mut manager = self.services.manager()?;
+                // with a registry AMML, the new instance gets the source's mods that a new instance can get
+                let mods = match (copy_from, amml_zip) {
+                    (Some(source), None) => Some(manager.new_instance_mods_from(source, &game)?),
+                    _ => None,
+                };
                 let request = NewInstanceRequest {
-                    game: GameVersion::parse(game)?,
+                    game,
                     preview: *preview,
                     name: name.clone(),
                     amml: amml.clone(),
                     amml_zip: amml_zip.clone(),
-                    mods: None,
+                    mods,
                     data: self.services.data_choice(*own_data, &settings),
+                    copy_from: copy_from.clone(),
                 };
-                let mut manager = self.services.manager()?;
                 let mut printer = CliProgress::new();
                 let outcome = manager.create(&request, &mut |event| Self::progress(&mut printer, &event, out))?;
                 Self::line(out, format!("Created {} ({})", outcome.state.name, outcome.state.folder.display()));
                 for (id, reason) in &outcome.skipped_mods {
                     Self::line(out, format!("skipped {id}: {reason}"));
+                }
+                for (id, reason) in &outcome.not_copied {
+                    Self::line(out, format!("not copied {id}: {}", reason.text(name)));
+                }
+            }
+            InstanceCommand::CopySettings { from, to, yes: false } => {
+                let plan = self.services.manager()?.settings_copy_preview(from, to)?;
+                for row in &plan.copied {
+                    Self::line(out, format!("would copy {}: {}", row.id.as_str(), row.parts.join(", ")));
+                }
+                for (id, reason) in &plan.not_copied {
+                    Self::line(out, format!("not copied {}: {}", id.as_str(), reason.text(to)));
+                }
+                Self::line(out, "Nothing was changed. Run again with --yes to copy.");
+            }
+            InstanceCommand::CopySettings { from, to, yes: true } => {
+                let mut printer = CliProgress::new();
+                let not_copied = self.services.manager()?.copy_settings(from, to, &mut |event| {
+                    Self::progress(&mut printer, &event, out);
+                })?;
+                Self::line(out, format!("Copied mod settings from {from} to {to}"));
+                for (id, reason) in &not_copied {
+                    Self::line(out, format!("not copied {id}: {}", reason.text(to)));
                 }
             }
             InstanceCommand::Delete { name, confirm } => {

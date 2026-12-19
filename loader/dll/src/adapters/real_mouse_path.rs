@@ -7,7 +7,7 @@ use amml_abi::{
 use crate::{EventHub, InputService, LoaderState};
 
 /// What both mouse adapters do with one real `MouseDevice::feed` call: the `MouseInput` event, the
-/// `MOUSE_BUTTONS` block of the active leases, the button table, the last pointer position, and the
+/// `MOUSE_BUTTONS` and `WHEEL` blocks of the active leases, the button table, the last pointer position, and the
 /// thread rule of mouse injection.
 ///
 /// The thread rule is `GAME_THREAD` from the first frame on: injection runs on the game thread, and the mouse
@@ -111,7 +111,7 @@ impl RealMousePath {
     ///
     /// A move, a button and the wheel raise `MouseInput` (`x` and `y` writable). A button that an active
     /// `MOUSE_BUTTONS` lease blocks, or whose window message a listener cancelled, is raised already
-    /// cancelled; moves and the wheel are never blocked.
+    /// cancelled, and so is a wheel step that an active `WHEEL` lease blocks; moves are never blocked.
     /// An up whose down was cancelled is raised cancelled and held back. An up whose down reached the game
     /// reaches it too, whatever the listeners say, and an up whose down the loader never saw reaches the
     /// game with no event, so the game never keeps a button down. An unknown action passes with no event.
@@ -144,6 +144,8 @@ impl RealMousePath {
             Self::WHEEL => {
                 event.action = AmmlMouseAction::WHEEL;
                 event.notches = f32::from(data) / f32::from(Self::WHEEL_NOTCH);
+                let blocked = self.state.input().book().blocks_now().0 & AmmlInputBlocks::WHEEL.0 != 0;
+                event.header.cancelled = u8::from(blocked);
             }
             _ => {
                 let Some((button, slot)) = Self::button_of(action)

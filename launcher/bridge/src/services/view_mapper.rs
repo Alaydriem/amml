@@ -1,11 +1,11 @@
 use super::UnixMillis;
 use crate::{
-    DataModeView, InstanceView, ModOriginView, ModView, NeedsAmmlView, NewInstanceModView, RegistryStatusView,
-    RegistryView, UpdateStatusView,
+    DataModeView, InstanceView, ModOriginView, ModView, NeedsAmmlView, NewInstanceModView, NotCopiedReasonView,
+    NotCopiedRowView, RegistryStatusView, RegistryView, SettingsCopyPreviewView, SettingsCopyRowView, UpdateStatusView,
 };
 use amml_launcher_core::{
-    DefaultMods, InstalledMod, InstanceState, LauncherPaths, LauncherSettings, ModSource, RegistryRef, RegistryStatus,
-    ResolvedMod, RunningGame, UpdateChecker, UpdateRow, UpdateStatus,
+    DefaultMods, InstalledMod, InstanceState, LauncherPaths, LauncherSettings, ModId, ModSource, NotCopiedReason,
+    RegistryRef, RegistryStatus, ResolvedMod, RunningGame, SettingsCopyPlan, UpdateChecker, UpdateRow, UpdateStatus,
 };
 use amml_registry::RegistryRoot;
 use std::time::SystemTime;
@@ -14,6 +14,44 @@ use std::time::SystemTime;
 pub struct ViewMapper;
 
 impl ViewMapper {
+    // `source` gives the mod names; a mod without a listing is named by its id
+    pub fn settings_copy_preview(plan: &SettingsCopyPlan, source: &InstanceState) -> SettingsCopyPreviewView {
+        let name = |id: &ModId| {
+            source
+                .mods
+                .iter()
+                .find(|installed| installed.id == *id)
+                .and_then(|installed| installed.listing.as_ref())
+                .map_or_else(|| id.as_str(), |listing| listing.title.clone())
+        };
+        SettingsCopyPreviewView {
+            copied: plan
+                .copied
+                .iter()
+                .map(|row| SettingsCopyRowView {
+                    id: row.id.as_str(),
+                    name: name(&row.id),
+                    parts: row.parts.iter().map(|part| (*part).to_string()).collect(),
+                    bytes: row.bytes,
+                })
+                .collect(),
+            not_copied: plan
+                .not_copied
+                .iter()
+                .map(|(id, reason)| {
+                    let (reason, detail) = match reason {
+                        NotCopiedReason::NotInNewInstanceList => (NotCopiedReasonView::NotInNewInstanceList, None),
+                        NotCopiedReason::NotInTarget => (NotCopiedReasonView::NotInTarget, None),
+                        NotCopiedReason::FailedToInstall(error) => {
+                            (NotCopiedReasonView::FailedToInstall, Some(error.clone()))
+                        }
+                    };
+                    NotCopiedRowView { id: id.as_str(), name: name(id), reason, detail }
+                })
+                .collect(),
+        }
+    }
+
     pub fn instance(
         state: &InstanceState,
         settings: &LauncherSettings,

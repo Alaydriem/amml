@@ -2,7 +2,8 @@ use crate::{
     AmmlArchive, AmmlInstaller, AmmlLevel, AmmlState, Compatibility, CoreProgress, DefaultMods, FileHash, HttpFetch,
     InstanceApi, InstanceGuard, InstanceHclFile, InstanceReader, InstanceState, LauncherBlock, LauncherBlockStore,
     LauncherError, LauncherPaths, ModCatalogue, ModChange, ModId, ModInstaller, ModSource, NewInstanceOutcome,
-    NewInstanceRequest, Patcher, ResolvedMod, UpdateChecker, UpdateRow, UrlInspection, VerifiedFile, VersionJsonFile,
+    NewInstanceRequest, NotCopiedReason, Patcher, ResolvedMod, SettingsCopier, SettingsCopyPlan, UpdateChecker,
+    UpdateRow, UrlInspection, VerifiedFile, VersionJsonFile,
 };
 use amml_gdk::{
     Channel, GameVersion, InstallRequest, Installer, InstanceFolder, InstanceService, ProcessInspector, TreeOps,
@@ -54,6 +55,11 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         if folder_path.exists() {
             return Err(amml_gdk::GdkError::InstanceExists(request.name.clone()).into());
         }
+        // read now, so the mods to copy are the ones the source has when the job starts
+        let source = match &request.copy_from {
+            Some(source) => Some(InstanceReader::read(&self.check_source(source, &request.name)?)?),
+            None => None,
+        };
         // a local zip stands in for the registry release; the registry is not asked
         let release = match &request.amml_zip {
             Some(_) => None,
@@ -71,11 +77,18 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
 
         progress(CoreProgress::CreatingInstance);
         let folder = self.instances.create(&request.game, &request.name)?;
-        match self.populate(&folder, request, release.as_ref(), progress) {
-            Ok(skipped_mods) => {
+        let filled = self.populate(&folder, request, release.as_ref(), progress).and_then(|skipped_mods| {
+            let not_copied = match &source {
+                Some(source) => self.copy_into_new(&folder.path, &request.name, source, &skipped_mods, progress)?,
+                None => Vec::new(),
+            };
+            Ok((skipped_mods, not_copied))
+        });
+        match filled {
+            Ok((skipped_mods, not_copied)) => {
                 progress(CoreProgress::Done);
                 let state = InstanceReader::read(&folder.path)?;
-                Ok(NewInstanceOutcome { state, version_installed, skipped_mods })
+                Ok(NewInstanceOutcome { state, version_installed, skipped_mods, not_copied })
             }
             Err(error) => {
                 if let Err(cleanup) = TreeOps::remove(&folder.path) {
@@ -383,6 +396,15 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         self.catalogue.defaults_for(release.api_version, &level)
     }
 
+    // The ids of the mods of `source` that a new instance for `game` can get: core, default and optional mods.
+    pub fn new_instance_mods_from(&mut self, source: &str, game: &GameVersion) -> Result<Vec<String>, LauncherError> {
+        let state = InstanceReader::read(&self.instance_folder(source)?)?;
+        let offered = self.new_instance_mods(game)?;
+        let listed: Vec<&String> =
+            offered.mods.iter().chain(offered.optional.iter()).map(|resolved| &resolved.document.id).collect();
+        Ok(state.mods.iter().map(|installed| installed.id.as_str()).filter(|id| listed.contains(&id)).collect())
+    }
+
     // the AMML of an instance made from this release is the release itself
     fn level_of(release: &AmmlRelease) -> AmmlLevel {
         ReleaseVersion::parse(&release.version).map_or(AmmlLevel::Unknown, AmmlLevel::Release)
@@ -436,5 +458,84 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
 
     fn instance_folder(&self, name: &str) -> Result<PathBuf, LauncherError> {
         self.paths.checked_instance(name)
+    }
+
+    // The folder of `source` when settings may be copied from it into `target`: another instance, existing and
+    // stopped.
+    pub fn check_source(&self, source: &str, target: &str) -> Result<PathBuf, LauncherError> {
+        if source.eq_ignore_ascii_case(target) {
+            return Err(LauncherError::SameInstance { name: source.to_string() });
+        }
+        let folder = self.instance_folder(source)?;
+        if !folder.is_dir() {
+            return Err(LauncherError::NotAnInstance(folder));
+        }
+        self.guard.ensure_stopped(&folder, source)?;
+        Ok(folder)
+    }
+
+    // What `copy_settings` would copy. Reads both instances and changes nothing; a running instance is not refused.
+    pub fn settings_copy_preview(&self, from: &str, to: &str) -> Result<SettingsCopyPlan, LauncherError> {
+        let (source, target) = self.copy_pair(from, to)?;
+        Ok(SettingsCopier::plan(&source, &target, |_| NotCopiedReason::NotInTarget))
+    }
+
+    // Copies the mod settings of `from` into the mods `to` already has; which mods are on or off does not change.
+    // Gives the source mods `to` lacks.
+    pub fn copy_settings(
+        &mut self,
+        from: &str,
+        to: &str,
+        progress: &mut impl FnMut(CoreProgress),
+    ) -> Result<Vec<(String, NotCopiedReason)>, LauncherError> {
+        let (source, target) = self.check_copy(from, to)?;
+        let plan = SettingsCopier::plan(&source, &target, |_| NotCopiedReason::NotInTarget);
+        SettingsCopier::copy(&plan, progress)?;
+        progress(CoreProgress::Done);
+        Ok(plan.not_copied.into_iter().map(|(id, reason)| (id.as_str(), reason)).collect())
+    }
+
+    // Both instances when settings may be copied from `from` into `to`: two instances, both existing and stopped.
+    pub fn check_copy(&self, from: &str, to: &str) -> Result<(InstanceState, InstanceState), LauncherError> {
+        let (source, target) = self.copy_pair(from, to)?;
+        self.guard.ensure_stopped(&source.folder, from)?;
+        self.guard.ensure_stopped(&target.folder, to)?;
+        Ok((source, target))
+    }
+
+    fn copy_pair(&self, from: &str, to: &str) -> Result<(InstanceState, InstanceState), LauncherError> {
+        if from.eq_ignore_ascii_case(to) {
+            return Err(LauncherError::SameInstance { name: from.to_string() });
+        }
+        Ok((InstanceReader::read(&self.instance_folder(from)?)?, InstanceReader::read(&self.instance_folder(to)?)?))
+    }
+
+    // Copies the settings of `source` into a new instance and turns off the mods the source has off. A source mod
+    // the new instance lacks is reported, with the install error when it failed to install.
+    fn copy_into_new(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        source: &InstanceState,
+        skipped: &[(String, String)],
+        progress: &mut impl FnMut(CoreProgress),
+    ) -> Result<Vec<(String, NotCopiedReason)>, LauncherError> {
+        // the install can take minutes: the source may have started since the first check
+        self.guard.ensure_stopped(&source.folder, &source.name)?;
+        let target = InstanceReader::read(folder)?;
+        let plan = SettingsCopier::plan(source, &target, |id| {
+            let id = id.as_str();
+            match skipped.iter().find(|(skipped_id, _)| *skipped_id == id) {
+                Some((_, reason)) => NotCopiedReason::FailedToInstall(reason.clone()),
+                None => NotCopiedReason::NotInNewInstanceList,
+            }
+        });
+        SettingsCopier::copy(&plan, progress)?;
+        for off in source.mods.iter().filter(|found| !found.enabled) {
+            if target.mods.iter().any(|installed| installed.id == off.id) && !self.is_core(folder, &off.id)? {
+                self.mods.set_enabled(folder, name, &off.id, false, false)?;
+            }
+        }
+        Ok(plan.not_copied.into_iter().map(|(id, reason)| (id.as_str(), reason)).collect())
     }
 }

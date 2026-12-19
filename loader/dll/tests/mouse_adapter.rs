@@ -241,7 +241,7 @@ fn a_mouse_buttons_lease_cancels_real_buttons_before_listeners() {
 #[test]
 fn moves_and_the_wheel_pass_a_mouse_buttons_lease() {
     let harness = start_seven();
-    lease(&harness, AmmlInputBlocks::FULL);
+    lease(&harness, AmmlInputBlocks(AmmlInputBlocks::MOUSE_BUTTONS.0 | AmmlInputBlocks::LOOK.0));
 
     InputGame::mouse(device(), MOVE, 0, 5, 6, 1, -1);
     InputGame::mouse(device(), WHEEL, 120, 5, 6, 0, 0);
@@ -260,6 +260,35 @@ fn moves_and_the_wheel_pass_a_mouse_buttons_lease() {
             "mouse this=device action=4 data=120 x=5 y=6 dx=0 dy=0 motionless=0",
         ]
     );
+}
+
+#[test]
+fn a_wheel_lease_cancels_the_real_wheel_before_listeners() {
+    let harness = start_seven();
+    lease(&harness, AmmlInputBlocks::WHEEL);
+
+    InputGame::mouse(device(), WHEEL, 120, 5, 6, 0, 0);
+    InputGame::mouse(device(), LEFT, 1, 5, 6, 0, 0);
+
+    assert_eq!(
+        seen(),
+        [
+            "action=2 button=0 down=0 x=5 y=6 dx=0 dy=0 notches=1 cancelled=1 injected=0 thread=0",
+            "action=1 button=0 down=1 x=5 y=6 dx=0 dy=0 notches=0 cancelled=0 injected=0 thread=0",
+        ]
+    );
+    assert_eq!(InputGame::calls(), ["mouse this=device action=1 data=1 x=5 y=6 dx=0 dy=0 motionless=0"]);
+}
+
+#[test]
+fn a_full_lease_cancels_the_real_wheel() {
+    let harness = start_seven();
+    lease(&harness, AmmlInputBlocks::FULL);
+
+    InputGame::mouse(device(), WHEEL, -120, 5, 6, 0, 0);
+
+    assert_eq!(seen(), ["action=2 button=0 down=0 x=5 y=6 dx=0 dy=0 notches=-1 cancelled=1 injected=0 thread=0"]);
+    assert!(InputGame::calls().is_empty());
 }
 
 #[test]

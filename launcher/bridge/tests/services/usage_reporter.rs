@@ -36,7 +36,34 @@ fn create(own_data: bool, mods: &[&str]) -> JobKind {
         preview: true,
         own_data,
         mods: mods.iter().map(|id| id.to_string()).collect(),
+        copy_from: None,
     }
+}
+
+#[test]
+fn instance_created_has_copied_settings_flag() {
+    let mut kind = create(false, &[]);
+    assert_eq!(prop(&ended(&kind, None, None)[0], "copied_settings"), &json!(false));
+    if let JobKind::CreateInstance { copy_from, .. } = &mut kind {
+        *copy_from = Some("secret-source".to_string());
+    }
+
+    let events = ended(&kind, None, None);
+
+    assert_eq!(prop(&events[0], "copied_settings"), &json!(true));
+    assert!(!format!("{:?}", events).contains("secret-source"));
+}
+
+#[test]
+fn settings_copied_event_has_no_names() {
+    let kind = JobKind::CopySettings { from: "secret-source".to_string(), to: "secret-target".to_string() };
+
+    let events = ended(&kind, None, None);
+
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].name, "settings_copied");
+    assert_eq!(prop(&events[0], "duration_ms"), &json!(2_500));
+    assert!(!format!("{:?}", events).contains("secret"));
 }
 
 fn install(ids: &[&str]) -> JobKind {

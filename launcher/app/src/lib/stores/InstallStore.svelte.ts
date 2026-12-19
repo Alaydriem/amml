@@ -145,6 +145,7 @@ export class InstallStore {
             case "update-mods":
                 return `/instances/${encodeURIComponent(snapshot.titleName)}`;
             case "copy-worlds":
+            case "copy-settings":
                 return "/settings/shared";
             default:
                 return "/instances";
