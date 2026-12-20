@@ -1,3 +1,5 @@
+use crate::FieldFill;
+
 /// The steps the block mesher applies to the vertices the game's block tessellator wrote for one block, before the mesh
 /// is ended: each quad pushed 0.01 into its own cell along its normal (so a real face over a ghost face always wins), the
 /// alpha in every vertex colour, a back face for the one-quad shapes, the positions moved to the grid origin and the box
@@ -12,10 +14,18 @@ impl MeshPost {
     /// The render layers the chunk builder walks in the extra layer bits: 0 to 15h on both gate builds (`cmp esi,15h;
     /// jbe` with `bt edx,esi`).
     pub const LAYER_COUNT: u32 = 22;
+    /// The opaque render layer: stone, planks and every full block (read in game on 1.26.71).
+    pub const OPAQUE_LAYER: i32 = 5;
     /// The `BlockShape` values drawn from both sides: the shapes the exe names `cross_texture` (1), `rows` (6), `vine`
     /// (20), `seagrass` (97) and `chain` (123), and the three shapes whose case draws with the cross pair writer of the
     /// chain (121, 122, 129); the same values on both gate builds.
     pub const TWO_SIDED_SHAPES: [i32; 8] = [1, 6, 20, 97, 121, 122, 123, 129];
+    /// `mce::PrimitiveMode::QuadList`.
+    pub const QUAD_LIST: u8 = 1;
+    /// `mce::PrimitiveMode::TriangleList`.
+    pub const TRIANGLE_LIST: u8 = 2;
+    // The step from a quad's centre along its normal that lands in one of the two cells beside it.
+    const OWNER_STEP: f32 = 1e-3;
     // A normal shorter than this has no direction.
     const MIN_NORMAL: f32 = 1e-8;
     // A face whose centre lies closer than this to the cell centre along its normal has no inside.
@@ -80,6 +90,22 @@ impl MeshPost {
         )
     }
 
+    /// How a field of an open mesh with `base` vertices, holding `held` values, takes the vertices of a source mesh of
+    /// `vertices` vertices whose field holds `source` values: an empty mesh takes a field the source has for every vertex
+    /// and leaves out the others; a mesh that holds the field for every vertex takes the source's values, or a neutral
+    /// value when the source has none for every vertex; a field the mesh does not hold (or holds part way) stays as it
+    /// is, so every field stays whole.
+    pub fn field_fill(held: usize, base: usize, source: usize, vertices: usize) -> FieldFill {
+        let whole_source = source > 0 && source == vertices;
+        match (base, held) {
+            (0, 0) if whole_source => FieldFill::Gather,
+            (0, _) => FieldFill::Skip,
+            (base, held) if held == base && whole_source => FieldFill::Gather,
+            (base, held) if held == base => FieldFill::Neutral,
+            _ => FieldFill::Skip,
+        }
+    }
+
     /// A normal or tangent of the back face: x, y and z negated, w kept.
     pub fn turn_normal(vector: [f32; 4]) -> [f32; 4] {
         [-vector[0], -vector[1], -vector[2], vector[3]]
@@ -118,6 +144,26 @@ impl MeshPost {
         let own = 1u32.checked_shl(u32::from(main)).unwrap_or(0);
         let bits = extra & real & !own;
         std::iter::once(i32::from(main)).chain((0..Self::LAYER_COUNT as i32).filter(move |bit| bits & (1 << bit) != 0))
+    }
+
+    /// The rank of a render layer in the order a mesh holds its passes, lowest first: the opaque layer (5 on 1.26.71),
+    /// then the cut-out layers above it rising (alpha test 8, leaves 10, double-sided alpha test 11 and the others),
+    /// then the layers below it rising (blend 3, water). In one mesh the depth of a cut-out quad covers what is drawn
+    /// after it, so a cut-out block drawn before the opaque block behind it shows what lies past both through its
+    /// holes; the blend layers come last as the game draws them.
+    pub fn pass_rank(layer: i32) -> i32 {
+        match layer {
+            Self::OPAQUE_LAYER => 0,
+            layer if layer > Self::OPAQUE_LAYER => layer,
+            layer => Self::LAYER_COUNT as i32 + layer,
+        }
+    }
+
+    /// Whether `layer` is one of the layers the game draws after the opaque and cut-out layers (the layers below the opaque
+    /// layer: blend, water): their texels may be part transparent, so they draw with a blend material, never with alpha
+    /// test.
+    pub fn is_blend_layer(layer: i32) -> bool {
+        Self::pass_rank(layer) >= Self::LAYER_COUNT as i32
     }
 
     /// The cross product of the first two edges of `quad`.
@@ -168,6 +214,93 @@ impl MeshPost {
             }
         }
         true
+    }
+
+    /// Sets the red, green and blue of every packed colour (ABGR, red lowest) to `colour`, each channel clamped to 0 to 1,
+    /// and keeps the alpha. For a block the game coloured with values that are not a colour (the snow parameters the
+    /// foliage policies give a snowy block). Gives whether a colour was written: false for no colours or a colour of no
+    /// red, green and blue.
+    pub fn recolour(colors: &mut [u32], colour: [f32; 3]) -> bool {
+        let channels = colour.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
+        if colors.is_empty() || channels == [0; 3] {
+            return false;
+        }
+        for color in colors {
+            let [_, _, _, alpha] = color.to_le_bytes();
+            *color = u32::from_le_bytes([channels[0], channels[1], channels[2], alpha]);
+        }
+        true
+    }
+
+    /// The vertex index of each corner of each quad of a mesh of `vertices` vertices in primitive `mode` with `indices`,
+    /// four a quad, for a copy as a quad list. Without indices, a quad list or a triangle list of whole quads gives the
+    /// vertices in order. With indices, a quad list (`QUAD_LIST`) takes four at a time; a triangle list
+    /// (`TRIANGLE_LIST`) takes a pair of triangles `a b c a c d` (or `a b c c d a`) as the quad `a b c d` and any other
+    /// triangle `a b c` as `a b c c`, whose second triangle has no area. `None` for any other mode, an index past the
+    /// vertices, or a count that is not whole primitives.
+    pub fn quad_corners(mode: u8, indices: &[u32], vertices: usize) -> Option<Vec<u32>> {
+        if indices.is_empty() {
+            let known = mode == Self::QUAD_LIST || mode == Self::TRIANGLE_LIST;
+            return (known && vertices.is_multiple_of(Self::QUAD))
+                .then(|| (0..u32::try_from(vertices).unwrap_or(u32::MAX)).collect());
+        }
+        if indices.iter().any(|index| usize::try_from(*index).map_or(true, |index| index >= vertices)) {
+            return None;
+        }
+        match mode {
+            Self::QUAD_LIST if indices.len().is_multiple_of(Self::QUAD) => Some(indices.to_vec()),
+            Self::TRIANGLE_LIST if indices.len().is_multiple_of(3) => {
+                let triangles = indices.as_chunks::<3>().0;
+                let mut corners = Vec::with_capacity(triangles.len() * Self::QUAD);
+                let mut at = 0;
+                while at < triangles.len() {
+                    let [a, b, c] = triangles[at];
+                    let paired = triangles.get(at + 1).and_then(|next| match *next {
+                        [d, e, f] if d == a && e == c => Some(f),
+                        [d, e, f] if d == c && f == a => Some(e),
+                        _ => None,
+                    });
+                    match paired {
+                        Some(d) => {
+                            corners.extend([a, b, c, d]);
+                            at += 2;
+                        }
+                        None => {
+                            corners.extend([a, b, c, c]);
+                            at += 1;
+                        }
+                    }
+                }
+                Some(corners)
+            }
+            _ => None,
+        }
+    }
+
+    /// Moves each whole quad of `positions` (world coordinates) `PUSH` towards the centre of the cell that owns it: of
+    /// the two cells a small step either side of the quad's centre along its normal, the first for which `owns` holds.
+    /// A quad with no normal, or neither cell owned, keeps its place.
+    pub fn push_in_quads(positions: &mut [[f32; 3]], owns: impl Fn([i32; 3]) -> bool) {
+        if !positions.len().is_multiple_of(Self::QUAD) {
+            return;
+        }
+        for quad in positions.as_chunks_mut::<{ Self::QUAD }>().0 {
+            let normal = Self::cross(quad);
+            let length = Self::length(normal);
+            if length < Self::MIN_NORMAL {
+                continue;
+            }
+            let centre: [f32; 3] =
+                std::array::from_fn(|axis| quad.iter().map(|vertex| vertex[axis]).sum::<f32>() / 4.0);
+            let cell_at = |sign: f32| -> [i32; 3] {
+                std::array::from_fn(|axis| {
+                    (centre[axis] + sign * Self::OWNER_STEP * normal[axis] / length).floor() as i32
+                })
+            };
+            let Some(cell) = [cell_at(-1.0), cell_at(1.0)].into_iter().find(|cell| owns(*cell)) else { continue };
+            let cell_centre = cell.map(|axis| axis as f32 + 0.5);
+            Self::push_in(quad, cell_centre);
+        }
     }
 
     // Whether the red, green and blue of a packed colour are equal.

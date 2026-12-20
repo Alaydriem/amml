@@ -58,6 +58,7 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "Block.getRenderLayer",
             "Block.mBlockType",
             "Block.mDirectData.mLightEmission",
+            "Block.mPipelineFlag",
             "Block.mSerializationId",
             "Block.tryGetComponent.BlockMapColorComponent",
             "BlockActor._getRenderComponent",
@@ -68,6 +69,24 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "BlockActorRenderDispatcher.render",
             "BlockGraphics.getForBlock",
             "BlockGraphics.mBlockShape",
+            "BlockPipeline.bake",
+            "BlockPipeline.gateA",
+            "BlockPipeline.gateB",
+            "BlockPipeline.keyOffset",
+            "BlockPipeline.legacySet",
+            "BlockPipelineGraph.dtor",
+            "BlockPipelineGraph.make",
+            "BlockPipelineInput.destroyAt",
+            "BlockPipelineInput.inlineMode",
+            "BlockPipelineInput.modeAt",
+            "BlockPipelineInput.regionType",
+            "BlockPipelineInput.size",
+            "BlockPipelineInput.typeAt",
+            "BlockPipelineInputs.make",
+            "BlockPipelineLayers.ctor",
+            "BlockPipelineLayers.dtorList",
+            "BlockPipelineRegion.getBlockAndLight",
+            "BlockPipelineRegion.getExtraBlock",
             "BlockSerializationUtils.tryGetBlockFromNBT",
             "BlockSource.addListener",
             "BlockSource.clip",
@@ -78,7 +97,9 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "BlockSource.getChunk",
             "BlockSource.getDimensionId",
             "BlockSource.getLightColor",
+            "BlockSource.mChunkSource",
             "BlockSource.removeListener",
+            "BlockSource.vtable",
             "BlockSourceListener.onBlockChanged",
             "BlockSourceListener.onSourceDestroyed",
             "BlockSourceListener.vtable",
@@ -96,6 +117,8 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "BlockType.isInteractiveBlock",
             "BlockType.mMaterialInline",
             "BlockType.mNameInfo.mFullName",
+            "BlockType.mPipelineGate",
+            "BlockType.mPipelineKeyHolder",
             "BlockType.mTintMethod",
             "BlockTypeRegistry.instance",
             "BlockTypeRegistry.lookupByName",
@@ -258,6 +281,7 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "Item.isGlint",
             "Item.mFullName",
             "Item.useOn",
+            "ItemInHandRenderer.mMatAlphaTestBlock",
             "ItemInHandRenderer.mMatBlendBlock",
             "ItemRegistryRef.getCreativeItemRegistry",
             "ItemRenderer.isComponentTessellatedItem",
@@ -585,7 +609,7 @@ fn start_logs_coverage_defers_the_heap_check_and_works_once() {
     assert!(LoaderState::get().is_some());
     assert!(paths.mods.is_dir());
     let log = LogFile::wait_for(&paths.logs.join("loader.log"), "deferred");
-    assert!(log.contains("resolved 0/478"), "{log}");
+    assert!(log.contains("resolved 0/502"), "{log}");
     assert!(log.contains("game heap round trip deferred"), "{log}");
     assert!(!log.contains("game heap ok"), "{log}");
     assert!(StandaloneHost::start(&paths, 0x1000).is_err());

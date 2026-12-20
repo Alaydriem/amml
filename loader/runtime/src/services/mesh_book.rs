@@ -88,9 +88,9 @@ impl MeshBook {
         if entry.owner != owner {
             return Err(MeshRefusal::NotOwner);
         }
-        let handle = entry.handle;
+        let (handle, kind) = (entry.handle, entry.kind);
         state.entries.remove(&key.id);
-        state.due.push(MeshFree { key, handle });
+        state.due.push(MeshFree { key, handle, kind });
         self.pending.store(true, Ordering::Release);
         Ok(())
     }
@@ -107,7 +107,11 @@ impl MeshBook {
         let generation = state.generation;
         for id in &ids {
             if let Some(entry) = state.entries.remove(id) {
-                state.due.push(MeshFree { key: MeshKey { id: *id, generation }, handle: entry.handle });
+                state.due.push(MeshFree {
+                    key: MeshKey { id: *id, generation },
+                    handle: entry.handle,
+                    kind: entry.kind,
+                });
             }
         }
         self.mark(&state);
@@ -178,7 +182,7 @@ impl MeshBook {
         let entries = std::mem::take(&mut state.entries);
         let count = entries.len();
         for (id, entry) in entries {
-            state.due.push(MeshFree { key: MeshKey { id, generation }, handle: entry.handle });
+            state.due.push(MeshFree { key: MeshKey { id, generation }, handle: entry.handle, kind: entry.kind });
         }
         state.generation = generation.wrapping_add(1);
         self.mark(&state);

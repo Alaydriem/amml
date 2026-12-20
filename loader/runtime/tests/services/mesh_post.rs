@@ -1,4 +1,4 @@
-use amml_runtime::MeshPost;
+use amml_runtime::{FieldFill, MeshPost};
 
 // The top face of the unit cell at (0, 0, 0), at y = 1, in the corner order `order`.
 fn top_face(order: [usize; 4]) -> Vec<[f32; 3]> {
@@ -132,6 +132,44 @@ fn a_block_that_has_a_colour_is_left_alone() {
 }
 
 #[test]
+fn passes_rank_opaque_then_cut_out_rising_then_blend() {
+    // Layers as 1.26.71 gives them: opaque 5, blend 3, alpha test 8, leaves 10, double-sided alpha test 11.
+    let mut layers = vec![11, 3, 10, 5, 0, 8, 21];
+    layers.sort_by_key(|layer| MeshPost::pass_rank(*layer));
+    assert_eq!(layers, [5, 8, 10, 11, 21, 0, 3]);
+}
+
+#[test]
+fn only_the_layers_below_the_opaque_layer_are_blend_layers() {
+    // The opaque layer, the cut-out layers and the highest layer take alpha test; the layers below the opaque layer blend.
+    for layer in [5, 6, 8, 10, 11, 21] {
+        assert!(!MeshPost::is_blend_layer(layer), "layer {layer}");
+    }
+    for layer in [0, 1, 2, 3, 4] {
+        assert!(MeshPost::is_blend_layer(layer), "layer {layer}");
+    }
+}
+
+#[test]
+fn recolour_writes_the_colour_over_a_game_colour_and_keeps_the_alpha() {
+    // Snow parameters the game wrote as a colour, per vertex alpha 80h.
+    let mut colors = vec![0x80C0_20A0u32; 8];
+
+    assert!(MeshPost::recolour(&mut colors, [0.25, 0.5, 2.0]));
+
+    // Red 40h, green 80h, blue clamped to FFh; packed alpha, blue, green, red.
+    assert!(colors.iter().all(|color| *color == 0x80FF_8040), "{colors:x?}");
+}
+
+#[test]
+fn recolour_with_black_or_no_colours_changes_nothing() {
+    let mut colors = vec![0x80C0_20A0u32; 4];
+    assert!(!MeshPost::recolour(&mut colors, [0.0; 3]));
+    assert!(colors.iter().all(|color| *color == 0x80C0_20A0));
+    assert!(!MeshPost::recolour(&mut [], [0.5; 3]));
+}
+
+#[test]
 fn a_black_tint_and_a_part_list_change_nothing() {
     let positions = cube();
     let mut colors = vec![0xFFFF_FFFFu32; positions.len()];
@@ -165,4 +203,73 @@ fn the_top_only_rule_tints_the_up_facing_quad_only() {
     let mut again = vec![0xFFFF_FFFFu32; turned.len()];
     assert!(MeshPost::tint(&turned, &mut again, [0.5; 3], [0.5, 1.0, 0.25], true));
     assert!(again[..4].iter().all(|color| *color == 0xFFFF_FFFF));
+}
+
+#[test]
+fn triangle_pairs_become_one_quad() {
+    assert_eq!(MeshPost::quad_corners(MeshPost::TRIANGLE_LIST, &[0, 1, 2, 0, 2, 3], 4), Some(vec![0, 1, 2, 3]));
+    assert_eq!(MeshPost::quad_corners(MeshPost::TRIANGLE_LIST, &[4, 5, 6, 6, 7, 4], 8), Some(vec![4, 5, 6, 7]));
+}
+
+#[test]
+fn a_lone_triangle_becomes_a_quad_with_its_last_corner_repeated() {
+    assert_eq!(MeshPost::quad_corners(MeshPost::TRIANGLE_LIST, &[0, 1, 2], 3), Some(vec![0, 1, 2, 2]));
+    // A triangle that does not share the pair's edge stays alone.
+    assert_eq!(
+        MeshPost::quad_corners(MeshPost::TRIANGLE_LIST, &[0, 1, 2, 3, 4, 5], 6),
+        Some(vec![0, 1, 2, 2, 3, 4, 5, 5])
+    );
+}
+
+#[test]
+fn indexed_quads_are_taken_four_at_a_time() {
+    assert_eq!(MeshPost::quad_corners(MeshPost::QUAD_LIST, &[4, 5, 6, 7], 8), Some(vec![4, 5, 6, 7]));
+}
+
+#[test]
+fn no_indices_take_whole_quads_in_order() {
+    assert_eq!(MeshPost::quad_corners(MeshPost::QUAD_LIST, &[], 8), Some((0..8).collect()));
+    assert_eq!(MeshPost::quad_corners(MeshPost::QUAD_LIST, &[], 6), None);
+}
+
+#[test]
+fn an_unknown_shape_gives_none() {
+    assert_eq!(MeshPost::quad_corners(4, &[0, 1], 2), None);
+    assert_eq!(MeshPost::quad_corners(MeshPost::TRIANGLE_LIST, &[0, 1, 9], 3), None);
+    assert_eq!(MeshPost::quad_corners(MeshPost::TRIANGLE_LIST, &[0, 1, 2, 0], 3), None);
+    assert_eq!(MeshPost::quad_corners(MeshPost::QUAD_LIST, &[0, 1, 2], 3), None);
+}
+
+#[test]
+fn a_face_on_the_cell_boundary_moves_into_its_own_cell() {
+    // The top face of cell (2, 3, 4) at y = 4; only that cell is owned.
+    let mut positions = vec![[2.0, 4.0, 4.0], [3.0, 4.0, 4.0], [3.0, 4.0, 5.0], [2.0, 4.0, 5.0]];
+    MeshPost::push_in_quads(&mut positions, |cell| cell == [2, 3, 4]);
+    assert!(positions.iter().all(|vertex| close(vertex[1], 4.0 - MeshPost::PUSH)), "{positions:?}");
+    // Owned from the other side, the same face moves up.
+    let mut above = vec![[2.0, 4.0, 4.0], [3.0, 4.0, 4.0], [3.0, 4.0, 5.0], [2.0, 4.0, 5.0]];
+    MeshPost::push_in_quads(&mut above, |cell| cell == [2, 4, 4]);
+    assert!(above.iter().all(|vertex| close(vertex[1], 4.0 + MeshPost::PUSH)), "{above:?}");
+    // Neither side owned: it stays.
+    let mut none = vec![[2.0, 4.0, 4.0], [3.0, 4.0, 4.0], [3.0, 4.0, 5.0], [2.0, 4.0, 5.0]];
+    MeshPost::push_in_quads(&mut none, |_| false);
+    assert!(none.iter().all(|vertex| close(vertex[1], 4.0)));
+}
+
+#[test]
+fn an_empty_mesh_takes_the_fields_the_source_has_for_every_vertex() {
+    assert_eq!(MeshPost::field_fill(0, 0, 8, 8), FieldFill::Gather);
+    assert_eq!(MeshPost::field_fill(0, 0, 0, 8), FieldFill::Skip);
+    assert_eq!(MeshPost::field_fill(0, 0, 3, 8), FieldFill::Skip);
+}
+
+#[test]
+fn a_mesh_that_holds_a_field_keeps_it_whole() {
+    // Held for every vertex: the source's values, or a neutral value when the source has none.
+    assert_eq!(MeshPost::field_fill(12, 12, 8, 8), FieldFill::Gather);
+    assert_eq!(MeshPost::field_fill(12, 12, 0, 8), FieldFill::Neutral);
+    // Not held: it stays empty, whatever the source has.
+    assert_eq!(MeshPost::field_fill(0, 12, 8, 8), FieldFill::Skip);
+    // Held part way: it is not touched.
+    assert_eq!(MeshPost::field_fill(4, 12, 8, 8), FieldFill::Skip);
 }

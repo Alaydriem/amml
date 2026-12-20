@@ -23,7 +23,8 @@ fn listening(fake: &FakeGame, grid: (Vec<u16>, [u32; 3]), palette: Vec<BlockHand
                 return;
             };
             let grid = BlockGrid { dims, origin: BlockPos { x: 4, y: 64, z: -2 }, cells: &cells, palette: &palette };
-            let options = MesherOptions { alpha: 0x80, skip_matching_world: false, water_tint: false };
+            let options =
+                MesherOptions { alpha: 0x80, skip_matching_world: false, water_tint: false, pipeline_blocks: false };
             record.lock().unwrap().push(mesher.build(&grid, &options));
         })
         .unwrap();
@@ -113,7 +114,8 @@ fn grouping(fake: &FakeGame, slot: [u32; 3], appends: u32) -> GroupResults {
                 cells: &cells,
                 palette: &palette,
             };
-            let options = MesherOptions { alpha: 0xFF, skip_matching_world: false, water_tint: false };
+            let options =
+                MesherOptions { alpha: 0xFF, skip_matching_world: false, water_tint: false, pipeline_blocks: false };
             let mut group = match mesher.begin_group(slot) {
                 Ok(group) => group,
                 Err(error) => {
@@ -268,7 +270,8 @@ fn listening_states(fake: &FakeGame, cells: Vec<u16>, dims: [u32; 3], palette: V
                 return;
             };
             let grid = BlockGrid { dims, origin: BlockPos { x: 4, y: 64, z: -2 }, cells: &cells, palette: &palette };
-            let options = MesherOptions { alpha: 0x80, skip_matching_world: true, water_tint: false };
+            let options =
+                MesherOptions { alpha: 0x80, skip_matching_world: true, water_tint: false, pipeline_blocks: false };
             let built = mesher.build_with_states(&grid, &options, &mut states);
             record.lock().unwrap().push((built, states.clone(), states.capacity()));
         })

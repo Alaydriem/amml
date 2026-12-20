@@ -8,8 +8,9 @@ use amml_msvc::{MsvcHeap, MsvcVec};
 use amml_runtime::{CacheWindow, GroupBook, GroupKey, GroupRefusal, MeshPost, WindowCell};
 
 use crate::{
-    BlockTessellatorCacheLayout, BlockTessellatorLayout, ClientAdapter, GameVector, InventoryAdapter, LoaderState,
-    MeshBuilder, MeshDataBuffer, MeshDataLayout, MesherTint, ObjectRead, RegistryLookup, TessellatorLayout,
+    BlockMeshParts, BlockPipeline, BlockSourceOverride, BlockSourceReads, BlockTessellatorCacheLayout,
+    BlockTessellatorLayout, ClientAdapter, GameVector, GroupBuffers, InventoryAdapter, LoaderState, MeshBuilder,
+    MeshDataBuffer, MeshDataLayout, MesherTint, ObjectRead, PipelineAppend, RegistryLookup, TessellatorLayout,
 };
 
 /// `BlockTessellator::BlockTessellator(BlockSource&)`: rcx this, rdx the region (stored at 8, survey section 7, row M1);
@@ -34,12 +35,19 @@ type ExtraLayersFn = unsafe extern "C" fn(usize) -> u32;
 // One cell to draw: the block, its world position, its render layers and whether it gets back faces.
 type Draw = (usize, [i32; 3], Vec<i32>, bool);
 
+// How a build looks: the alpha of every vertex, whether water takes the biome colour and whether a block of the game's
+// client block pipeline takes the pipeline's geometry.
+type Look = (u8, bool, bool);
+// The grid and which palette blocks take the pipeline: what tells the cell that owns a baked quad.
+type Owner<'a> = (([u32; 3], [i32; 3], &'a [u16]), &'a [bool]);
+
 // The tessellator of the joined world, its epoch, the air block and the grass block type of that world (0 for none).
 type Made = (usize, u64, usize, usize);
 
-// What a grid left in the frame's open list: the list and its vertex count (`None` when nothing was drawn), the grid
-// indices of the skipped cells and the number of cells drawn.
-type Drawn = (Option<(*mut TessellatorLayout, usize)>, Vec<u32>, usize);
+// What a grid left in the frame's open list: the list, its vertex count and the first vertex of its blend passes (the
+// vertex count when it has none; `None` when nothing was drawn), the grid indices of the skipped cells and the number
+// of cells drawn.
+type Drawn = (Option<(*mut TessellatorLayout, usize, usize)>, Vec<u32>, usize);
 // What a draw compares with: the world block at a position (`None` when it compares nothing), and the state buffer.
 type Compare<'a> = (Option<&'a dyn Fn([i32; 3]) -> usize>, Option<&'a mut [u8]>);
 
@@ -58,6 +66,11 @@ type Compare<'a> = (Option<&'a dyn Fn([i32; 3]) -> usize>, Option<&'a mut [u8]>)
 /// logs `mesher build time`.
 ///
 /// A block whose tint method asks for a biome colour is tinted after each pass (`MesherTint`).
+///
+/// With the pipeline on (`Look`), a cell whose block the game draws through its client block pipeline
+/// (`BlockPipeline::is_pipeline`) is not tessellated: one pipeline bake covers the grid, and each baked render layer is
+/// appended to the list as plain quads (`PipelineAppend`) after the tessellated passes of the same layer, each quad
+/// pushed into its own cell, moved to the anchor and given the alpha (the bake's tint region already coloured it).
 ///
 /// A group (`GroupBook`) is a game `MeshData` buffer (`MeshDataBuffer`) that grids are appended to: an append tessellates
 /// the grid as a build does, copies the vertices of the frame's list into the buffer, with the grid moved by the append's
@@ -85,6 +98,11 @@ pub struct BlockMesher {
     logged: AtomicBool,
     slowest_us: AtomicU32,
     unmirrored_logged: AtomicBool,
+    unappended_logged: AtomicBool,
+    // The game's client block pipeline; `None` when an entry of `render.block_pipeline` is missing.
+    pipeline: Option<BlockPipeline>,
+    // The grid's answer to `BlockSource::getBlock` during a build; `None` without `BlockSource.vtable`.
+    source_override: Option<BlockSourceOverride>,
 }
 
 impl BlockMesher {
@@ -129,6 +147,12 @@ impl BlockMesher {
         let registry = RegistryLookup::new(state).ok_or("HashedString.layout")?;
         let tint = MesherTint::new(state)?;
         let buffers = MeshDataBuffer::new(state)?;
+        let pipeline = BlockPipeline::new(state)
+            .inspect_err(|entry| curia::info!("block mesher without the client block pipeline", { missing: *entry }))
+            .ok();
+        let source_override = BlockSourceOverride::new(state)
+            .inspect_err(|entry| curia::info!("block mesher reads neighbours from the world", { missing: *entry }))
+            .ok();
         // SAFETY: each address is the derived body of the named function, whose signature is the type it becomes
         // (argument registers read on both gate builds, survey section 7).
         unsafe {
@@ -151,13 +175,17 @@ impl BlockMesher {
                 logged: AtomicBool::new(false),
                 slowest_us: AtomicU32::new(0),
                 unmirrored_logged: AtomicBool::new(false),
+                unappended_logged: AtomicBool::new(false),
+                pipeline,
+                source_override,
             })
         }
     }
 
     /// Builds the grid `cells` of `dims` at the block position `origin` (palette `blocks`, live game blocks of this world)
-    /// into the frame's tessellator of `screen` and ends it into a mesh; gives the mesh handle (`None` when nothing was
-    /// drawn), its quads and the grid indices of the cells left out because `world_block` gave the same block. `look` is
+    /// into the frame's tessellator of `screen` and ends it into a mesh, or two when it drew both blend passes and other
+    /// passes (`BlockMeshParts`); gives the parts (`None` when nothing was drawn), the quads and the grid indices of the
+    /// cells left out because `world_block` gave the same block. `look` is
     /// the alpha of every vertex and whether water takes the biome colour. With `states`, the buffer is zeroed and then
     /// holds, at the grid index of each cell it covers, `Self::STATE_MATCH` for a cell left out, `Self::STATE_EMPTY` for
     /// a cell whose world block is air and `Self::STATE_WRONG` for any other world block; it stays zero for the border
@@ -177,34 +205,90 @@ impl BlockMesher {
         epoch: u64,
         grid: ([u32; 3], [i32; 3], &[u16]),
         blocks: &[usize],
-        look: (u8, bool),
+        look: Look,
         world_block: Option<&dyn Fn([i32; 3]) -> usize>,
         states: Option<&mut [u8]>,
         heap: &MsvcHeap,
-    ) -> Result<(Option<usize>, u32, Vec<u32>), AmmlStatus> {
+    ) -> Result<(Option<BlockMeshParts>, u32, Vec<u32>), AmmlStatus> {
         let started = Instant::now();
         let origin = grid.1;
         // SAFETY: the caller's contract; the grid stays where it is.
         let (list, skipped, cells) = unsafe {
             self.draw(builder, screen, source, epoch, grid, origin, blocks, look, (world_block, states), heap)
         }?;
-        let Some((list, vertices)) = list else { return Ok((None, 0, skipped)) };
-        // SAFETY: the list is open and holds the vertices of the build.
-        let handle = unsafe { builder.close(list) }?;
+        let Some((list, vertices, split)) = list else { return Ok((None, 0, skipped)) };
+        // SAFETY: the caller's contract; the list is open and holds the vertices of the build.
+        let parts = unsafe { self.close_parts(builder, screen, list, (vertices, split), look.0, heap) }?;
         let quads = u32::try_from(vertices / MeshPost::QUAD).unwrap_or(u32::MAX);
         self.note_time(cells, quads, started);
-        Ok((Some(handle), quads, skipped))
+        Ok((Some(parts), quads, skipped))
+    }
+
+    // Ends the open list into the parts of a block mesh: one mesh when the list holds only blend passes or none (the first
+    // vertex of its blend passes, `split`, is 0 or the vertex count), else the vertices from `split` on move into a buffer
+    // that ends into the second mesh and the list, cut to the vertices before, ends into the first. A first part without
+    // blend passes and with full `alpha` draws with alpha test.
+    //
+    // Safety: as `build`; `list` is the open list of the frame's tessellator holding `vertices` vertices.
+    unsafe fn close_parts(
+        &self,
+        builder: &MeshBuilder,
+        screen: usize,
+        list: *mut TessellatorLayout,
+        (vertices, split): (usize, usize),
+        alpha: u8,
+        heap: &MsvcHeap,
+    ) -> Result<BlockMeshParts, AmmlStatus> {
+        if split == 0 || split >= vertices {
+            // SAFETY: the list is open and holds the vertices of the build.
+            let first = unsafe { builder.close(list) }?;
+            return Ok(BlockMeshParts { first, second: 0, first_alpha_test: split >= vertices && alpha == u8::MAX });
+        }
+        let tail = self.buffers.make();
+        // SAFETY: the list is open on the live tessellator; the buffer is new, its vectors grow on `heap`.
+        let moved = unsafe {
+            MeshDataBuffer::add_range(heap, tail, &(*list).mesh_data, split..vertices)
+                && MeshDataBuffer::truncate(&mut (*list).mesh_data, split)
+        };
+        if !moved {
+            curia::warn!("block mesh blend passes could not move to their own mesh", { vertices: vertices, split: split });
+            // SAFETY: the list is open; the buffer is off any book, destroyed once.
+            unsafe {
+                builder.abandon(list);
+                self.buffers.destroy(tail);
+            }
+            return Err(AmmlStatus::FAILED);
+        }
+        // SAFETY: the list is open and holds the vertices before `split` now.
+        let first = unsafe {
+            (*list).count = u32::try_from(split).unwrap_or(u32::MAX);
+            Self::fit_box(list);
+            builder.close(list)
+        };
+        let made = first.and_then(|first| {
+            // SAFETY: as the function's contract; the buffer is live and holds the blend vertices.
+            let second = unsafe { self.mesh_of(builder, screen, tail, heap) };
+            if second.is_err() {
+                // SAFETY: a mesh `close` just made, on the render thread, destroyed once.
+                unsafe { builder.destroy(first) };
+            }
+            second.map(|second| (first, second))
+        });
+        // SAFETY: the buffer is off any book, destroyed once: empty when it moved into the mesh, else whole.
+        unsafe { self.buffers.destroy(tail) };
+        let (first, second) = made?;
+        Ok(BlockMeshParts { first, second, first_alpha_test: alpha == u8::MAX })
     }
 
     /// Opens a mesh group of the mod `owner`: an empty game `MeshData` buffer. `REFUSED` when the mod holds the most
     /// groups it may.
     pub fn group_begin(&self, owner: usize) -> Result<AmmlMeshGroup, AmmlStatus> {
-        let handle = self.buffers.make();
+        let handle = GroupBuffers { cut: self.buffers.make(), blend: self.buffers.make(), solid: true }.into_handle();
         match self.groups.open(owner, handle) {
             Ok(key) => Ok(AmmlMeshGroup { id: key.id, generation: key.generation }),
             Err(refusal) => {
-                // SAFETY: a buffer `make` gave that no group holds, destroyed once; the caller is on the game thread.
-                unsafe { self.buffers.destroy(handle) };
+                // SAFETY: a box `into_handle` gave that no group holds, destroyed once; the caller is on the game thread.
+                unsafe { self.destroy_group(handle) };
                 Err(Self::refused(refusal))
             }
         }
@@ -236,7 +320,7 @@ impl BlockMesher {
         grid: ([u32; 3], [i32; 3], &[u16]),
         offset: [i32; 3],
         blocks: &[usize],
-        look: (u8, bool),
+        look: Look,
         world_block: Option<&dyn Fn([i32; 3]) -> usize>,
         heap: &MsvcHeap,
     ) -> Result<(), AmmlStatus> {
@@ -247,16 +331,28 @@ impl BlockMesher {
         let (list, _, _) = unsafe {
             self.draw(builder, screen, source, epoch, grid, anchor, blocks, look, (world_block, None), heap)
         }?;
-        let Some((list, vertices)) = list else { return Ok(()) };
-        // SAFETY: the group is open, so its buffer is live, on the game thread.
-        let held = unsafe { MeshDataBuffer::layout(handle) }.positions.len();
+        let Some((list, vertices, split)) = list else { return Ok(()) };
+        // SAFETY: the group is open, so its box and buffers are live, on the game thread.
+        let buffers = unsafe { *GroupBuffers::layout(handle) };
+        // SAFETY: as above.
+        let held = unsafe {
+            MeshDataBuffer::layout(buffers.cut).positions.len() + MeshDataBuffer::layout(buffers.blend).positions.len()
+        };
         if held.saturating_add(vertices) > Self::MAX_GROUP_VERTICES {
             // SAFETY: the list is open.
             unsafe { builder.abandon(list) };
             return Err(AmmlStatus::REFUSED);
         }
-        // SAFETY: the buffer is live and its vectors are on `heap`; the list is open on the live tessellator.
-        let added = unsafe { MeshDataBuffer::add(heap, handle, &(*list).mesh_data) };
+        // SAFETY: the buffers are live and their vectors are on `heap`; the list is open on the live tessellator.
+        let added = unsafe {
+            let data = &(*list).mesh_data;
+            MeshDataBuffer::add_range(heap, buffers.cut, data, 0..split)
+                && MeshDataBuffer::add_range(heap, buffers.blend, data, split..vertices)
+        };
+        if look.0 != u8::MAX {
+            // SAFETY: as above.
+            unsafe { GroupBuffers::layout(handle) }.solid = false;
+        }
         // The copy is made, so the game's tessellator is free again in this frame.
         // SAFETY: the list is open.
         unsafe { builder.abandon(list) };
@@ -283,20 +379,42 @@ impl BlockMesher {
         builder: &MeshBuilder,
         screen: usize,
         heap: &MsvcHeap,
-    ) -> Result<(Option<usize>, u32), AmmlStatus> {
+    ) -> Result<(Option<BlockMeshParts>, u32), AmmlStatus> {
         let handle = self.groups.finish(owner, Self::key(group)).map_err(Self::refused)?;
-        // SAFETY: the buffer is live, off the book now, and used on the game thread only.
-        let vertices = unsafe { MeshDataBuffer::layout(handle) }.positions.len();
-        let made = if vertices == 0 {
-            Ok(None)
-        } else {
-            // SAFETY: as the function's contract; the buffer is live.
-            unsafe { self.mesh_of(builder, screen, handle, heap) }.map(Some)
+        // SAFETY: the box is live, off the book now, and used on the game thread only.
+        let buffers = unsafe { *GroupBuffers::layout(handle) };
+        // SAFETY: as above; the buffers are live.
+        let counts = unsafe {
+            [MeshDataBuffer::layout(buffers.cut).positions.len(), MeshDataBuffer::layout(buffers.blend).positions.len()]
         };
-        // SAFETY: the buffer is off the book, destroyed once: empty when it moved into a mesh, else whole.
-        unsafe { self.buffers.destroy(handle) };
-        let quads = u32::try_from(vertices / MeshPost::QUAD).unwrap_or(u32::MAX);
-        made.map(|mesh| (mesh, quads))
+        let mut meshes = [0usize; 2];
+        let mut made = Ok(());
+        for (index, buffer) in [buffers.cut, buffers.blend].into_iter().enumerate() {
+            if counts[index] == 0 || made.is_err() {
+                continue;
+            }
+            // SAFETY: as the function's contract; the buffer is live and holds vertices.
+            match unsafe { self.mesh_of(builder, screen, buffer, heap) } {
+                Ok(mesh) => meshes[index] = mesh,
+                Err(status) => made = Err(status),
+            }
+        }
+        // SAFETY: the box is off the book, destroyed once with its buffers: empty when they moved into a mesh, else whole.
+        unsafe { self.destroy_group(handle) };
+        if let Err(status) = made {
+            for mesh in meshes.into_iter().filter(|mesh| *mesh != 0) {
+                // SAFETY: a mesh `mesh_of` just made, on the render thread, destroyed once.
+                unsafe { builder.destroy(mesh) };
+            }
+            return Err(status);
+        }
+        let quads = u32::try_from((counts[0] + counts[1]) / MeshPost::QUAD).unwrap_or(u32::MAX);
+        let parts = match meshes {
+            [0, 0] => None,
+            [0, blend] => Some(BlockMeshParts { first: blend, second: 0, first_alpha_test: false }),
+            [cut, blend] => Some(BlockMeshParts { first: cut, second: blend, first_alpha_test: buffers.solid }),
+        };
+        Ok((parts, quads))
     }
 
     // Ends the vertices of the buffer at `handle` into a mesh of the frame's tessellator: a triangle list holding the
@@ -342,8 +460,21 @@ impl BlockMesher {
     // Drops the group `group` of `owner` and destroys its buffer.
     fn group_drop(&self, owner: usize, group: AmmlMeshGroup) {
         if let Ok(handle) = self.groups.finish(owner, Self::key(group)) {
-            // SAFETY: the buffer is off the book, destroyed once, on the game thread (the caller's).
-            unsafe { self.buffers.destroy(handle) };
+            // SAFETY: the box is off the book, destroyed once, on the game thread (the caller's).
+            unsafe { self.destroy_group(handle) };
+        }
+    }
+
+    // Destroys the two buffers of the group box at `handle` and frees the box.
+    //
+    // Safety: `handle` is a box `GroupBuffers::into_handle` gave, off the book, destroyed once, on the game thread.
+    unsafe fn destroy_group(&self, handle: usize) {
+        // SAFETY: the caller's contract.
+        let buffers = unsafe { GroupBuffers::take(handle) };
+        // SAFETY: the box held the only handles of its two buffers, each destroyed here once.
+        unsafe {
+            self.buffers.destroy(buffers.cut);
+            self.buffers.destroy(buffers.blend);
         }
     }
 
@@ -373,7 +504,7 @@ impl BlockMesher {
         grid: ([u32; 3], [i32; 3], &[u16]),
         anchor: [i32; 3],
         blocks: &[usize],
-        look: (u8, bool),
+        look: Look,
         compare: Compare<'_>,
         heap: &MsvcHeap,
     ) -> Result<Drawn, AmmlStatus> {
@@ -387,6 +518,13 @@ impl BlockMesher {
         let (tessellator, air, grass) = unsafe { self.tessellator(source, epoch) }?;
         // SAFETY: a live tessellator of this mesher, the live block source and the air block of this world.
         unsafe { self.prepare(tessellator, source, origin, air, &window, blocks) };
+        let pipeline = self.pipeline.as_ref().filter(|_| look.2);
+        // Whether each palette block takes the pipeline; empty with the pipeline off.
+        let piped: Vec<bool> = pipeline.map_or_else(Vec::new, |pipeline| {
+            // SAFETY: every palette block is a live game block of this world, on the game thread.
+            blocks.iter().map(|block| unsafe { pipeline.is_pipeline(*block) }).collect()
+        });
+        let mut pipeline_cells = 0usize;
         let mut skipped = Vec::new();
         let mut draws: Vec<Draw> = Vec::new();
         for [x, y, z] in CacheWindow::interior(dims) {
@@ -413,27 +551,79 @@ impl BlockMesher {
                     continue;
                 }
             }
+            if piped.get(usize::from(value)).copied().unwrap_or(false) {
+                pipeline_cells += 1;
+                continue;
+            }
             // SAFETY: a live block of this world, on the game thread.
             let (passes, two_sided) = unsafe { self.describe(block) };
             draws.push((block, pos, passes, two_sided));
         }
-        if draws.is_empty() {
+        // Each baked layer and its mesh, which lives in the pipeline's layer map until the next bake.
+        let mut baked: Vec<(i32, *const MeshDataLayout)> = Vec::new();
+        if let Some(pipeline) = pipeline.filter(|_| pipeline_cells > 0) {
+            // SAFETY: the caller's contract: the game thread inside `renderLevel`, the live block source of this world,
+            // live palette blocks, the game's heap.
+            unsafe {
+                pipeline.bake(source, epoch, grid, blocks, air, heap, |layer, mesh| {
+                    baked.push((layer, std::ptr::from_ref(mesh)));
+                })
+            };
+        }
+        if draws.is_empty() && baked.is_empty() {
             return Ok((None, skipped, 0));
         }
+        // SAFETY: each baked mesh lives in the pipeline's map until the next bake.
+        let baked_vertices: usize =
+            baked.iter().map(|(_, mesh)| unsafe { (**mesh).indices.len().max((**mesh).positions.len()) }).sum();
         let reserve: usize = draws
             .iter()
             .map(|(_, _, passes, two_sided)| passes.len() * Self::VERTICES_PER_PASS * if *two_sided { 2 } else { 1 })
-            .sum();
+            .sum::<usize>()
+            + baked_vertices;
         // SAFETY: the caller guarantees the running `renderLevel` call of `screen`, on its thread.
         let list = unsafe { builder.open(screen, i32::try_from(reserve).unwrap_or(i32::MAX)) }?;
         let scope = (source, grass, look.1);
-        for (block, pos, passes, two_sided) in &draws {
-            for layer in passes {
+        // Every pass of every cell, in the layer order of `MeshPost::pass_rank`, cells in grid order inside a layer, then
+        // the baked pipeline layer of that rank.
+        let mut order: Vec<(i32, bool, usize, i32)> = draws
+            .iter()
+            .enumerate()
+            .flat_map(|(index, (_, _, passes, _))| {
+                passes.iter().map(move |layer| (MeshPost::pass_rank(*layer), false, index, *layer))
+            })
+            .chain(
+                baked.iter().enumerate().map(|(index, (layer, _))| (MeshPost::pass_rank(*layer), true, index, *layer)),
+            )
+            .collect();
+        order.sort_unstable();
+        let owner = (grid, piped.as_slice());
+        let mut split = None;
+        let passes = || {
+            for (_, is_baked, index, layer) in order {
+                if split.is_none() && MeshPost::is_blend_layer(layer) {
+                    // SAFETY: the list is open on the live frame tessellator.
+                    split = Some(unsafe { (*list).mesh_data.positions.len() });
+                }
+                if is_baked {
+                    // SAFETY: the list is open; the baked mesh lives in the pipeline's map until the next bake.
+                    unsafe { self.append_baked(list, baked[index].1, owner, anchor, look.0, heap) };
+                    continue;
+                }
+                let (block, pos, _, two_sided) = &draws[index];
                 // SAFETY: a live tessellator of this mesher; the list is open on the frame's tessellator.
                 unsafe {
-                    self.pass(tessellator, list, (*block, *pos, anchor), *layer, (look.0, scope), *two_sided, heap)
+                    self.pass(tessellator, list, (*block, *pos, anchor), layer, (look.0, scope), *two_sided, heap)
                 };
             }
+        };
+        match &self.source_override {
+            Some(source_override) => {
+                let reads = BlockSourceReads::new(source, grid, blocks, air);
+                // SAFETY: the caller's contract: `source` is the live block source of this build, on the game thread.
+                unsafe { source_override.publish(source, &reads, passes) }
+            }
+            None => passes(),
         }
         // SAFETY: the list is open on the live frame tessellator.
         let vertices = unsafe { Self::fit_box(list) };
@@ -442,7 +632,7 @@ impl BlockMesher {
             unsafe { builder.abandon(list) };
             return Ok((None, skipped, draws.len()));
         }
-        Ok((Some((list, vertices)), skipped, draws.len()))
+        Ok((Some((list, vertices, split.unwrap_or(vertices).min(vertices))), skipped, draws.len()))
     }
 
     /// The world is left: every group is dropped, and the groups' buffers and the tessellator are destroyed now on the
@@ -451,6 +641,9 @@ impl BlockMesher {
         self.groups.world_left();
         if on_game_thread {
             self.destroy_groups();
+        }
+        if let Some(pipeline) = &self.pipeline {
+            pipeline.world_left(on_game_thread);
         }
         let Some((tessellator, _, _, _)) = Self::lock(&self.made).take() else { return };
         if on_game_thread {
@@ -472,6 +665,11 @@ impl BlockMesher {
         self.groups.device_reset()
     }
 
+    /// Whether pipeline blocks can be baked: every entry of `render.block_pipeline` resolved.
+    pub(crate) fn offers_pipeline(&self) -> bool {
+        self.pipeline.is_some()
+    }
+
     /// Whether the water colour of a biome can be read: the entry resolved and the chunk reads give a biome.
     pub(crate) fn offers_water(&self) -> bool {
         self.tint.offers_water()
@@ -479,7 +677,9 @@ impl BlockMesher {
 
     /// Whether a tessellator or a group buffer waits for `destroy_due`.
     pub(crate) fn has_due(&self) -> bool {
-        Self::lock(&self.pending).is_some() || self.groups.has_due()
+        Self::lock(&self.pending).is_some()
+            || self.groups.has_due()
+            || self.pipeline.as_ref().is_some_and(BlockPipeline::has_due)
     }
 
     /// Before the game's `renderLevel`, on its thread: destroys a tessellator whose world was left off that thread and
@@ -489,14 +689,18 @@ impl BlockMesher {
             // SAFETY: a tessellator this mesher made, taken out of the slot, on the `renderLevel` thread.
             unsafe { self.destroy(tessellator) };
         }
+        if let Some(pipeline) = &self.pipeline {
+            pipeline.destroy_due();
+        }
         self.destroy_groups();
     }
 
     // Destroys the buffers of the groups the book dropped, each once.
     fn destroy_groups(&self) {
         for handle in self.groups.take_due() {
-            // SAFETY: a buffer `make` gave, off the book, taken out of the queue so destroyed once, on the game thread.
-            unsafe { self.buffers.destroy(handle) };
+            // SAFETY: a box `GroupBuffers::into_handle` gave, off the book, taken out of the queue so destroyed once, on
+            // the game thread.
+            unsafe { self.destroy_group(handle) };
         }
     }
 
@@ -691,6 +895,58 @@ impl BlockMesher {
                 }
             }
         }
+    }
+
+    // Appends the baked pipeline mesh `mesh` to the open list as quads, pushes each quad into the cell of the grid that
+    // owns it (a cell whose block takes the pipeline), moves them to coordinates relative to `anchor` and writes `alpha`.
+    //
+    // Safety: a quad list open on the live `list`; `mesh` is a live mesh; `heap` is the game's allocator.
+    unsafe fn append_baked(
+        &self,
+        list: *mut TessellatorLayout,
+        mesh: *const MeshDataLayout,
+        owner: Owner<'_>,
+        anchor: [i32; 3],
+        alpha: u8,
+        heap: &MsvcHeap,
+    ) {
+        let ((dims, origin, cells), piped) = owner;
+        // SAFETY: the list is open; the mesh is live and is not the list's own.
+        let data = unsafe { &mut (*list).mesh_data };
+        let first = data.positions.len();
+        // SAFETY: the list's vectors are the game's, on `heap`.
+        let Some(added) = (unsafe { PipelineAppend::append(heap, data, &*mesh) }) else {
+            if !self.unappended_logged.swap(true, Ordering::Relaxed) {
+                // SAFETY: as above.
+                let (mode, indices) = unsafe { ((*mesh).mode, (*mesh).indices.len()) };
+                curia::warn!("pipeline layer left out, its mesh shape is not quads or triangles", {
+                    mode: mode,
+                    indices: indices
+                });
+            }
+            return;
+        };
+        let owns = |cell: [i32; 3]| {
+            let offset =
+                |axis: usize| u32::try_from(cell[axis] - origin[axis]).ok().filter(|offset| *offset < dims[axis]);
+            offset(0)
+                .zip(offset(1))
+                .zip(offset(2))
+                .and_then(|((x, y), z)| cells.get(CacheWindow::grid_index(dims, x, y, z)))
+                .and_then(|value| piped.get(usize::from(*value)))
+                .copied()
+                .unwrap_or(false)
+        };
+        let positions = &mut Self::slice(&mut data.positions)[first..];
+        // The bake writes positions from the region origin, the box minimum: one cell in from the grid origin.
+        MeshPost::shift(positions, BlockPipeline::box_min(origin).map(|axis| -axis));
+        MeshPost::push_in_quads(positions, owns);
+        MeshPost::shift(positions, anchor);
+        if data.colors.len() == first + added {
+            MeshPost::set_alpha(&mut Self::slice(&mut data.colors)[first..], alpha);
+        }
+        // SAFETY: the list is open.
+        unsafe { (*list).count += u32::try_from(added).unwrap_or(0) };
     }
 
     // Appends the back faces of the vertices from `first` on to every per-vertex vector; gives the vertices added. `None`,

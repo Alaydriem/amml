@@ -60,7 +60,7 @@ fn free_off_thread_is_queued_to_the_render_call() {
     // The mod sees the mesh gone at once; the game object waits for the render thread.
     assert_eq!(book.handle(OWNER, key), Err(MeshRefusal::Stale));
     assert!(book.has_due());
-    assert_eq!(book.take_due(), vec![MeshFree { key, handle: 0x100 }]);
+    assert_eq!(book.take_due(), vec![MeshFree { key, handle: 0x100, kind: MeshKind::Colour }]);
     assert!(!book.has_due());
 }
 
@@ -117,5 +117,5 @@ fn a_block_mesh_keeps_its_kind_and_follows_the_same_free_rules() {
     assert_eq!(book.entry(OTHER, block), Err(MeshRefusal::NotOwner));
     book.free(OWNER, block).unwrap();
     assert_eq!(book.entry(OWNER, block), Err(MeshRefusal::Stale));
-    assert_eq!(book.take_due(), vec![MeshFree { key: block, handle: 0x200 }]);
+    assert_eq!(book.take_due(), vec![MeshFree { key: block, handle: 0x200, kind: MeshKind::Block }]);
 }

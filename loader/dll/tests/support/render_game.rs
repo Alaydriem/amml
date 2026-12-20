@@ -69,6 +69,7 @@ impl RenderGame {
             ("BaseActorRenderer.size", field(0xB8)),
             ("ClientInstance.getItemInHandRenderer", slot(2)),
             ("ItemInHandRenderer.mMatBlendBlock", field(MeshGame::BLEND_AT as u64)),
+            ("ItemInHandRenderer.mMatAlphaTestBlock", field(MeshGame::ALPHA_TEST_AT as u64)),
             ("LevelRenderer.mAtlasTexture", field(Self::ATLAS_AT as u64)),
         ]);
         entries.extend(MeshGame::entries());

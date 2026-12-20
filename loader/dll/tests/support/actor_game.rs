@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU8, AtomicU32, AtomicUsize, Ordering};
 
 use amml_data::{EntryKind, Resolved};
 
@@ -58,7 +58,7 @@ static DIMENSION: DimensionObject = DimensionObject { vtable: &DIMENSION_VTABLE,
 static BLOCK_SOURCE_VTABLE: FakeVtable<9> = FakeVtable([
     ActorGame::unused as *const (),
     ActorGame::unused as *const (),
-    ActorGame::unused as *const (),
+    ChunkGame::block_source_get_block as *const (),
     ChunkGame::get_chunk as *const (),
     BlockGame::add_listener as *const (),
     BlockGame::remove_listener as *const (),
@@ -66,7 +66,8 @@ static BLOCK_SOURCE_VTABLE: FakeVtable<9> = FakeVtable([
     RayGame::clip as *const (),
     RayGame::fetch as *const (),
 ]);
-static BLOCK_SOURCE: BlockSourceObject = BlockSourceObject { vtable: &BLOCK_SOURCE_VTABLE };
+static BLOCK_SOURCE: BlockSourceObject =
+    BlockSourceObject { vtable: AtomicPtr::new(std::ptr::from_ref(&BLOCK_SOURCE_VTABLE).cast_mut()) };
 static OTHER_BLOCK_SOURCE: [u8; 8] = [2; 8];
 
 // The stand-in player: its vtable, then the three component pointers at 8h, 10h and 18h, then the entity context
@@ -81,11 +82,11 @@ struct PlayerObject {
     level: AtomicUsize,
 }
 
-// The stand-in block source: its vtable, with `getChunk` in slot 3, the listener calls in slots 4 to 6, `clip` in slot 7
-// and `fetchEntities` in slot 8.
+// The stand-in block source: its vtable, with `getBlock` in slot 2, `getChunk` in slot 3, the listener calls in slots 4
+// to 6, `clip` in slot 7 and `fetchEntities` in slot 8. The vtable word is writable, as a game object's is.
 #[repr(C)]
 struct BlockSourceObject {
-    vtable: &'static FakeVtable<9>,
+    vtable: AtomicPtr<FakeVtable<9>>,
 }
 
 // The stand-in dimension: its vtable, then `mSkyDarken` at 8h.
@@ -164,6 +165,11 @@ impl ActorGame {
     /// The block source of the stand-in dimension of the player, and a block source of another dimension.
     pub fn block_source() -> usize {
         std::ptr::from_ref(&BLOCK_SOURCE).addr()
+    }
+
+    /// The vtable of the player's stand-in block source (`BlockSource.vtable`), and the one its object points to now.
+    pub fn block_source_vtables() -> (usize, usize) {
+        (std::ptr::from_ref(&BLOCK_SOURCE_VTABLE).addr(), BLOCK_SOURCE.vtable.load(Ordering::SeqCst).addr())
     }
 
     pub fn other_block_source() -> usize {

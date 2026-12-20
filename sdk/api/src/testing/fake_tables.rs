@@ -2105,7 +2105,9 @@ impl FakeTables {
             // SAFETY: the caller promises `palette_len` handles readable at `palette` for the call.
             unsafe { std::slice::from_raw_parts(grid.palette, grid.palette_len as usize) }
         };
-        match state.render().mesher_build(frame, grid.dims, cells, palette) {
+        // SAFETY: the caller promises readable options for the call (checked non-null above).
+        let pipeline = unsafe { options.read() }.pipeline_blocks != 0;
+        match state.render().mesher_build(frame, grid.dims, cells, palette, pipeline) {
             Ok((mesh, quads)) => {
                 let mesh = mesh.map(AmmlMeshId::from).unwrap_or_default();
                 Self::write(out, AmmlMeshBuilt { mesh, quads, skipped_count: 0 })
@@ -2186,10 +2188,11 @@ impl FakeTables {
         if grid.is_null() || offset.is_null() || options.is_null() {
             return AmmlStatus::INVALID_ARGUMENT;
         }
-        // SAFETY: the caller promises a readable grid and offset for the call.
-        let (grid, offset) = unsafe { (grid.read(), offset.read()) };
+        // SAFETY: the caller promises a readable grid, offset and options for the call.
+        let (grid, offset, options) = unsafe { (grid.read(), offset.read(), options.read()) };
         let (cells, palette) = Self::grid_slices(&grid);
-        match state.render().group_append(frame, group, (grid.dims, cells, palette), [offset.x, offset.y, offset.z]) {
+        let at = [offset.x, offset.y, offset.z];
+        match state.render().group_append(frame, group, (grid.dims, cells, palette), at, options.pipeline_blocks != 0) {
             Ok(()) => AmmlStatus::OK,
             Err(status) => status,
         }

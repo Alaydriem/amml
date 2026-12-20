@@ -186,6 +186,27 @@ impl ChunkGame {
         }
     }
 
+    /// The stand-in block kinds.
+    pub const KINDS: usize = KINDS;
+
+    /// Writes `value` into word `word` of the stand-in block of kind index `kind`.
+    pub fn set_block_word(kind: usize, word: usize, value: u64) {
+        BLOCKS[kind].0[word].store(value, Ordering::SeqCst);
+    }
+
+    /// Writes `value` into word `word` of the stand-in block type of kind index `kind`.
+    pub fn set_type_word(kind: usize, word: usize, value: u64) {
+        TYPES[kind].0[word].store(value, Ordering::SeqCst);
+    }
+
+    /// Word `word` of the stand-in block at `address`; 0 for an address that is no stand-in block.
+    pub fn block_word(address: usize, word: usize) -> u64 {
+        BLOCKS
+            .iter()
+            .find(|block| std::ptr::from_ref(*block).addr() == address)
+            .map_or(0, |block| block.0[word].load(Ordering::SeqCst))
+    }
+
     /// Puts the function at `function` in `slot` of the vtable of every stand-in block type.
     pub fn set_type_slot(slot: usize, function: usize) {
         TYPE_VTABLE[slot].store(function, Ordering::SeqCst);

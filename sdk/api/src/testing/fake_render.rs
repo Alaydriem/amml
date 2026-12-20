@@ -28,6 +28,11 @@ impl FakeRender {
     // The most quads one mesh holds.
     const MAX_QUADS: usize = 8191;
 
+    // The mark a mesher call line gets when the mod asked for pipeline blocks (`MesherOptions::pipeline_blocks`).
+    fn pipeline_mark(pipeline: bool) -> &'static str {
+        if pipeline { " pipeline" } else { "" }
+    }
+
     /// A dispatch starts; gives its frame id.
     pub(crate) fn enter(&self, canvas: &FakeCanvas) -> u64 {
         let frame = self.next_frame.get() + 1;
@@ -99,10 +104,11 @@ impl FakeRender {
         dims: [u32; 3],
         cells: &[u16],
         palette: &[AmmlBlockHandle],
+        pipeline: bool,
     ) -> Result<(Option<MeshId>, u32), AmmlStatus> {
         let quads = self.in_frame(frame, |run| {
             let (drawn, quads) = FakeMesher::build(dims, cells, palette)?;
-            run.calls.push(format!("mesher build cells={drawn} quads={quads}"));
+            run.calls.push(format!("mesher build cells={drawn} quads={quads}{}", Self::pipeline_mark(pipeline)));
             Ok(quads)
         })?;
         Ok(((quads > 0).then(|| self.add_mesh()), quads))
@@ -132,6 +138,7 @@ impl FakeRender {
         group: AmmlMeshGroup,
         grid: ([u32; 3], &[u16], &[AmmlBlockHandle]),
         offset: [i32; 3],
+        pipeline: bool,
     ) -> Result<(), AmmlStatus> {
         self.in_frame(frame, |run| {
             let key = GroupKey { id: group.id, generation: group.generation };
@@ -140,8 +147,11 @@ impl FakeRender {
             let (drawn, quads) = FakeMesher::build(dims, cells, palette)?;
             *self.group_quads.borrow_mut().entry(key.id).or_default() += quads;
             run.calls.push(format!(
-                "mesher group append cells={drawn} quads={quads} offset={},{},{}",
-                offset[0], offset[1], offset[2]
+                "mesher group append cells={drawn} quads={quads} offset={},{},{}{}",
+                offset[0],
+                offset[1],
+                offset[2],
+                Self::pipeline_mark(pipeline)
             ));
             Ok(())
         })

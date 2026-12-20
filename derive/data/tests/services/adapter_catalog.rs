@@ -785,7 +785,8 @@ fn the_world_canvas_area_needs_the_view_and_mesh_entries_but_not_render_mesh() {
     assert_eq!((row.kind, row.shape, row.version), (NeedKind::Area, Some("default"), 3));
     // `Mesh.renderMesh` fails on 70.26: the draw goes through the list overload only.
     assert!(!row_entries.contains(&"Mesh.renderMesh"));
-    // The white texture of `draw` is a per-call need: the `ui.textures` entries are optional entries of the row.
+    // The white texture of `draw` is a per-call need: the `ui.textures` entries are optional entries of the row, and so is
+    // the alpha-test material of a block mesh, without which a block mesh draws with the blend material only.
     let optional: Vec<&str> = AdapterCatalog::needs()
         .iter()
         .filter(|need| need.id == "render.world_canvas")
@@ -793,14 +794,15 @@ fn the_world_canvas_area_needs_the_view_and_mesh_entries_but_not_render_mesh() {
         .flat_map(|shape| shape.optional)
         .copied()
         .collect();
-    let textures: Vec<&str> = AdapterCatalog::needs()
+    let mut expected: Vec<&str> = AdapterCatalog::needs()
         .iter()
         .filter(|need| need.id == "ui.textures")
         .flat_map(|need| need.shapes)
         .flat_map(|shape| shape.entries)
         .copied()
         .collect();
-    assert_eq!(optional, textures);
+    expected.push("ItemInHandRenderer.mMatAlphaTestBlock");
+    assert_eq!(optional, expected);
     for needed in [
         "FrameRenderObject.mViews",
         "ViewRenderObject.size",
@@ -1080,6 +1082,23 @@ fn water_tint_row_needs_the_chunk_the_biome_and_the_water_colour() {
     for entry in &all {
         let without: Vec<&str> = all.iter().copied().filter(|name| name != entry).collect();
         assert_eq!(availability_of(&without, "render.water_tint").missing, vec![*entry]);
+    }
+}
+
+#[test]
+fn block_pipeline_row_needs_the_decision_the_bake_and_the_region_slots() {
+    let all = entries_of("render.block_pipeline");
+    assert_eq!(AdapterCatalog::served_version(NeedKind::Area, "render.block_pipeline"), Some(1));
+    assert_eq!(all.len(), 22);
+    assert!(availability_of(&all, "render.block_pipeline").shape.is_some());
+    for entry in [
+        "BlockPipeline.bake",
+        "BlockPipelineRegion.getBlockAndLight",
+        "BlockPipeline.legacySet",
+        "BlockSource.mChunkSource",
+    ] {
+        let without: Vec<&str> = all.iter().copied().filter(|name| *name != entry).collect();
+        assert_eq!(availability_of(&without, "render.block_pipeline").missing, vec![entry]);
     }
 }
 

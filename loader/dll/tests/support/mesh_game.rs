@@ -12,6 +12,8 @@ static POPPED: Mutex<[u32; 3]> = Mutex::new([0; 3]);
 // The positions and the colours the tessellator held at the last `end`, and the box of its mesh data.
 type EndData = (Vec<[f32; 3]>, Vec<u32>, [[f32; 3]; 2]);
 static LAST_END: Mutex<Option<EndData>> = Mutex::new(None);
+// The same for every `end` so far, in order.
+static ENDS: Mutex<Vec<EndData>> = Mutex::new(Vec::new());
 // The leaked objects of the stand-in game, made once.
 static OBJECTS: OnceLock<MeshObjects> = OnceLock::new();
 
@@ -26,6 +28,8 @@ struct MeshObjects {
     material: usize,
     blend_info: usize,
     blend_material: usize,
+    alpha_test_info: usize,
+    alpha_test_material: usize,
     item_renderer: usize,
     camera_matrices: usize,
 }
@@ -56,6 +60,8 @@ impl MeshGame {
     const CAMERA_DIRTY: usize = 0x40 + 0x38;
     /// `ItemInHandRenderer.mMatBlendBlock` in the stand-in item renderer.
     pub const BLEND_AT: usize = 0x98;
+    /// `ItemInHandRenderer.mMatAlphaTestBlock` in the stand-in item renderer.
+    pub const ALPHA_TEST_AT: usize = 0x78;
     /// The `BaseTextureData` and `ResourceLocation` words of the stand-in atlas `TexturePtr` of the level renderer.
     pub const ATLAS_WORDS: [usize; 2] = [0xA71A_5000, 0xA71A_6000];
 
@@ -71,6 +77,8 @@ impl MeshGame {
                 material: leak(0x40),
                 blend_info: leak(0x10),
                 blend_material: leak(0x40),
+                alpha_test_info: leak(0x10),
+                alpha_test_material: leak(0x40),
                 item_renderer: leak(0x40),
                 camera_matrices: leak(0x40),
             };
@@ -85,6 +93,7 @@ impl MeshGame {
                 Self::put(objects.screen + 0x30, objects.shader_color);
                 Self::put(objects.info + 0x48, objects.material);
                 Self::put(objects.blend_info + 0x48, objects.blend_material);
+                Self::put(objects.alpha_test_info + 0x48, objects.alpha_test_material);
             }
             objects
         })
@@ -112,13 +121,16 @@ impl MeshGame {
         Self::objects().info
     }
 
-    /// The `MaterialPtr` the stand-in item renderer holds, filled (`ready`) or empty (16 zero bytes).
+    /// The blend `MaterialPtr` the stand-in item renderer holds, filled (`ready`) or empty (16 zero bytes); its
+    /// alpha-test `MaterialPtr` is filled the same way.
     pub fn set_blend_ready(ready: bool) {
         let objects = Self::objects();
-        let words = if ready { [objects.blend_info, 0xC0DE_0000] } else { [0, 0] };
-        for (index, word) in words.into_iter().enumerate() {
-            // SAFETY: the item renderer block is 200h bytes.
-            unsafe { Self::put(objects.item_renderer + Self::BLEND_AT + index * 8, word) };
+        for (at, info) in [(Self::BLEND_AT, objects.blend_info), (Self::ALPHA_TEST_AT, objects.alpha_test_info)] {
+            let words = if ready { [info, 0xC0DE_0000] } else { [0, 0] };
+            for (index, word) in words.into_iter().enumerate() {
+                // SAFETY: the item renderer block is 200h bytes.
+                unsafe { Self::put(objects.item_renderer + at + index * 8, word) };
+            }
         }
     }
 
@@ -196,6 +208,11 @@ impl MeshGame {
     /// The positions, the colours and the mesh data box the tessellator held at the last `end`.
     pub fn last_end() -> Option<EndData> {
         LAST_END.lock().unwrap().clone()
+    }
+
+    /// The same for every `end` so far, in order.
+    pub fn ends() -> Vec<EndData> {
+        ENDS.lock().unwrap().clone()
     }
 
     /// The game calls so far.
@@ -303,6 +320,7 @@ impl MeshGame {
             let count = ((this + Self::COUNT) as *const u32).read();
             let name = (*name)[1];
             *LAST_END.lock().unwrap() = Some(Self::snapshot(this));
+            ENDS.lock().unwrap().push(Self::snapshot(this));
             Self::record(format!("end upload={upload} vertices={vertices} count={count} name={name} mode={mode}"));
             out.write(vertices as u64);
             Self::empty(this);
@@ -348,6 +366,8 @@ impl MeshGame {
                 "wireframe"
             } else if *material == objects.blend_info {
                 "blend"
+            } else if *material == objects.alpha_test_info {
+                "alpha_test"
             } else {
                 "name_tag"
             };

@@ -13,8 +13,8 @@ use amml_runtime::{
 };
 
 use crate::{
-    ActorAdapter, BlockHandles, BlockMesher, BlockReadAdapter, ClientAdapter, EventHub, LoaderState, MeshCalls,
-    MeshParts, RenderCall, RenderLevelDetours, SessionAdapter, TextureAdapter, ThreadNote, ViewCameraReader,
+    ActorAdapter, BlockHandles, BlockMeshParts, BlockMesher, BlockReadAdapter, ClientAdapter, EventHub, LoaderState,
+    MeshCalls, MeshParts, RenderCall, RenderLevelDetours, SessionAdapter, TextureAdapter, ThreadNote, ViewCameraReader,
 };
 
 static ADAPTER: OnceLock<WorldRenderAdapter> = OnceLock::new();
@@ -70,6 +70,8 @@ impl WorldRenderAdapter {
     const MESHER_VERSION: u32 = 1;
     pub const WATER_TINT: &'static str = "render.water_tint";
     const WATER_VERSION: u32 = 1;
+    pub const BLOCK_PIPELINE: &'static str = "render.block_pipeline";
+    const PIPELINE_VERSION: u32 = 1;
 
     /// Hooks `LevelRenderer::renderLevel` (the one shared detour) when a row of this adapter resolved, and offers
     /// `render.world_rendered` and `render.world_canvas`. The canvas is offered only when every mirror of the mesh
@@ -99,6 +101,7 @@ impl WorldRenderAdapter {
         let mesher = Self::mesher_for(state, &mut rows, calls.is_some());
         Self::states_for(&mut rows, mesher.as_ref());
         Self::water_for(&mut rows, mesher.as_ref());
+        Self::pipeline_for(&mut rows, mesher.as_ref());
         let hooked = rows.iter().any(|row| row.shape.is_some()) && RenderLevelDetours::install(state);
         let adapter = Self {
             state,
@@ -164,6 +167,7 @@ impl WorldRenderAdapter {
                     || row.id == Self::BLOCK_MESHER
                     || row.id == Self::MESHER_CELL_STATES
                     || row.id == Self::WATER_TINT
+                    || row.id == Self::BLOCK_PIPELINE
             }
         }
     }
@@ -203,6 +207,26 @@ impl WorldRenderAdapter {
         if row.shape.is_some() && mesher.is_none() {
             row.shape = None;
             row.missing = vec![Self::BLOCK_MESHER];
+        }
+    }
+
+    // The pipeline row keeps its shape only with the block mesher and its pipeline; else it loses it and names what is
+    // missing.
+    fn pipeline_for(rows: &mut [Availability], mesher: Option<&BlockMesher>) {
+        let Some(row) = rows.iter_mut().find(|row| row.kind == NeedKind::Area && row.id == Self::BLOCK_PIPELINE) else {
+            return;
+        };
+        if row.shape.is_none() {
+            return;
+        }
+        let missing = match mesher {
+            None => Some("render.block_mesher"),
+            Some(mesher) if !mesher.offers_pipeline() => Some("block mesher pipeline"),
+            Some(_) => None,
+        };
+        if let Some(reason) = missing {
+            row.shape = None;
+            row.missing = vec![reason];
         }
     }
 
@@ -301,7 +325,13 @@ impl WorldRenderAdapter {
         if let Some(mesher) = &self.mesher {
             mesher.device_reset();
         }
-        let dropped = self.meshes.take_due().len();
+        let due = self.meshes.take_due();
+        for free in due.iter().filter(|free| free.kind == MeshKind::Block) {
+            // SAFETY: a block mesh handle is a parts box, given once by the book; its game meshes are dropped with the
+            // device, as the colour meshes are.
+            unsafe { BlockMeshParts::take(free.handle) };
+        }
+        let dropped = due.len();
         if dropped > 0 {
             curia::info!("meshes dropped", { reason: "device_reset", count: dropped });
         }
@@ -339,9 +369,19 @@ impl WorldRenderAdapter {
         match &self.mesh {
             Some(parts) => {
                 for free in &due {
-                    // SAFETY: each handle is a mesh `MeshBuilder::build` made, given once by the book; this is the
-                    // `renderLevel` thread, and a device reset would have taken the queue before.
-                    unsafe { parts.builder.destroy(free.handle) };
+                    match free.kind {
+                        // SAFETY: each colour handle is a mesh `MeshBuilder::build` made, given once by the book; this
+                        // is the `renderLevel` thread, and a device reset would have taken the queue before.
+                        MeshKind::Colour => unsafe { parts.builder.destroy(free.handle) },
+                        MeshKind::Block => {
+                            // SAFETY: each block handle is a parts box the mesher gave, given once by the book.
+                            let block = unsafe { BlockMeshParts::take(free.handle) };
+                            for mesh in [block.first, block.second].into_iter().filter(|mesh| *mesh != 0) {
+                                // SAFETY: each part is a mesh `MeshBuilder` made, held only by the box; as above.
+                                unsafe { parts.builder.destroy(mesh) };
+                            }
+                        }
+                    }
                 }
             }
             None => curia::warn!("meshes due without a mesh path", { count: due.len() }),
@@ -426,12 +466,13 @@ impl WorldRenderAdapter {
         unsafe { parts.drawer.clip_matrix(CALL.with(Cell::get).screen) }.ok_or(AmmlStatus::FAILED)
     }
 
-    /// Adds the game mesh at `handle` (a mesh the block mesher ended, made by `MeshBuilder`) to the mesh book as a
+    /// Adds the game meshes `parts` (the meshes the block mesher ended, made by `MeshBuilder`) to the mesh book as one
     /// block mesh of the mod at `owner`, and gives its id. It follows the rules of every mesh of the book: a free, a
-    /// world leave, a device reset, a graphics mode switch and the disable of the mod end it, and its game object is
-    /// destroyed on the `renderLevel` thread. It is drawn with the blend-block material and the terrain atlas.
-    pub fn adopt_block_mesh(&self, owner: usize, handle: usize) -> AmmlMeshId {
-        let key = self.meshes.create_block(owner, handle);
+    /// world leave, a device reset, a graphics mode switch and the disable of the mod end it, and its game objects are
+    /// destroyed on the `renderLevel` thread. It is drawn with the terrain atlas: an alpha-tested first part with the
+    /// alpha-test material when the entry resolved, every other part with the blend-block material.
+    pub fn adopt_block_mesh(&self, owner: usize, parts: BlockMeshParts) -> AmmlMeshId {
+        let key = self.meshes.create_block(owner, parts.into_handle());
         AmmlMeshId { id: key.id, generation: key.generation, _reserved: 0 }
     }
 
@@ -500,7 +541,7 @@ impl WorldRenderAdapter {
         // SAFETY: the dispatch runs inside the `renderLevel` call whose screen context this is, on the game thread
         // (checked); `source` is the live block source of the local player of this world; each palette block is a live
         // game block of this world (its handle is not stale); the heap is the game's allocator.
-        let (handle, quads, skipped) = unsafe {
+        let (built, quads, skipped) = unsafe {
             mesher.build(
                 &parts.builder,
                 call.screen,
@@ -514,15 +555,18 @@ impl WorldRenderAdapter {
                 &heap,
             )
         }?;
-        let mesh = handle.map(|handle| self.adopt_block_mesh(owner, handle)).unwrap_or_default();
+        let mesh = built.map(|built| self.adopt_block_mesh(owner, built)).unwrap_or_default();
         let skipped_count = u32::try_from(skipped.len()).map_err(|_| AmmlStatus::FAILED)?;
         Ok((AmmlMeshBuilt { mesh, quads, skipped_count }, skipped))
     }
 
-    // The alpha of every vertex and whether water takes the biome colour: the option is on and the area is offered.
-    fn look(&self, options: &AmmlMesherOptions) -> (u8, bool) {
-        let water = options.water_tint != 0 && self.state.areas().is_available(Self::WATER_TINT, Self::WATER_VERSION);
-        (options.alpha, water)
+    // The alpha of every vertex, whether water takes the biome colour and whether pipeline blocks take the pipeline:
+    // each option is on and its area is offered.
+    fn look(&self, options: &AmmlMesherOptions) -> (u8, bool, bool) {
+        let areas = self.state.areas();
+        let water = options.water_tint != 0 && areas.is_available(Self::WATER_TINT, Self::WATER_VERSION);
+        let pipeline = options.pipeline_blocks != 0 && areas.is_available(Self::BLOCK_PIPELINE, Self::PIPELINE_VERSION);
+        (options.alpha, water, pipeline)
     }
 
     /// The checks of a block mesher call in the frame `frame`: `NOT_AVAILABLE` without the area, `REFUSED` outside the dispatch of
@@ -612,8 +656,8 @@ impl WorldRenderAdapter {
         let call = CALL.with(Cell::get);
         // SAFETY: the dispatch runs inside the `renderLevel` call whose screen context this is, on the game thread
         // (checked); the heap is the game's allocator.
-        let (handle, quads) = unsafe { mesher.group_finish(owner, group, &parts.builder, call.screen, &heap) }?;
-        let mesh = handle.map(|handle| self.adopt_block_mesh(owner, handle)).unwrap_or_default();
+        let (built, quads) = unsafe { mesher.group_finish(owner, group, &parts.builder, call.screen, &heap) }?;
+        let mesh = built.map(|built| self.adopt_block_mesh(owner, built)).unwrap_or_default();
         Ok(AmmlMeshBuilt { mesh, quads, skipped_count: 0 })
     }
     /// Ends the group `group` of the mod at `owner` without a mesh, from any thread: the slot is free at once and the
@@ -745,8 +789,10 @@ impl WorldRenderAdapter {
         unsafe { parts.drawer.draw(call.screen, handle, material, texture, matrix) }
     }
 
-    // A block mesh: the client's blend-block material and a copy of the renderer's terrain atlas, in every graphics
-    // mode. The material is read before the atlas is copied, so a refusal holds no use of the atlas.
+    // A block mesh: a copy of the renderer's terrain atlas for each part, in every graphics mode. The first part draws
+    // with the client's alpha-test material when it is alpha-tested and the entry resolved, else with the blend-block
+    // material; the second part, the blend passes, with the blend-block material. The materials are read before an
+    // atlas is copied, so a refusal holds no use of the atlas.
     fn draw_block(&self, parts: &MeshParts, handle: usize, matrix: &[[f32; 4]; 4]) -> Result<(), AmmlStatus> {
         self.check_area(Self::GHOST_VERSION)?;
         let game = self.state.events().gate().on_game_thread();
@@ -754,15 +800,23 @@ impl WorldRenderAdapter {
             curia::info!("world thread", { hook: "ClientInstance.getItemInHandRenderer", game: game });
         }
         let client = SessionAdapter::primary_client().ok_or(AmmlStatus::FAILED)?;
+        // SAFETY: the book gives a block handle only while its parts box lives.
+        let block = unsafe { BlockMeshParts::read(handle) };
         // SAFETY: the primary client is live while a world is joined; the dispatch runs on the game thread on both gate
         // builds (`world thread` above says so at run time).
-        let material = unsafe { parts.ghost.blend_material(client) }.ok_or(AmmlStatus::FAILED)?;
+        let blend = unsafe { parts.ghost.blend_material(client) }.ok_or(AmmlStatus::FAILED)?;
+        // SAFETY: as above.
+        let alpha_test = block.first_alpha_test.then(|| unsafe { parts.ghost.alpha_test_material(client) }).flatten();
         let call = CALL.with(Cell::get);
-        // SAFETY: the dispatch runs inside the `renderLevel` call of this renderer, on this thread.
-        let texture = unsafe { parts.ghost.atlas_copy(call.renderer) }.ok_or(AmmlStatus::NOT_READY)?;
-        // SAFETY: the screen context of the running call, a live mesh of this book, a live material and a copy of the
-        // atlas that holds its own uses.
-        unsafe { parts.drawer.draw(call.screen, handle, material, texture, matrix) }
+        let draws = [(block.first, alpha_test.unwrap_or(blend)), (block.second, blend)];
+        for (mesh, material) in draws.into_iter().filter(|(mesh, _)| *mesh != 0) {
+            // SAFETY: the dispatch runs inside the `renderLevel` call of this renderer, on this thread.
+            let texture = unsafe { parts.ghost.atlas_copy(call.renderer) }.ok_or(AmmlStatus::NOT_READY)?;
+            // SAFETY: the screen context of the running call, a live mesh of this book, a live material and a copy of
+            // the atlas that holds its own uses.
+            unsafe { parts.drawer.draw(call.screen, mesh, material, texture, matrix) }?;
+        }
+        Ok(())
     }
 
     // A build from colour quads gives the one overlay style: alpha blend, depth test, no depth write, full light, the

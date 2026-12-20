@@ -4,8 +4,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use amml::{
-    MeshLayout, ModListener, ModLoader, RenderLevelDetours, SessionAdapter, TextureAdapter, TextureCalls,
-    WorldRenderAdapter,
+    BlockMeshParts, MeshLayout, ModListener, ModLoader, RenderLevelDetours, SessionAdapter, TextureAdapter,
+    TextureCalls, WorldRenderAdapter,
 };
 use amml_abi::{
     AmmlApi, AmmlBand, AmmlBlockPos, AmmlColorQuad, AmmlEventContext, AmmlEventHeader, AmmlMeshId, AmmlMeshStyle,
@@ -616,6 +616,8 @@ fn color_quads_with_ghost_style_are_not_available() {
 
 // The ghost mesh the listener adopted, as `id`, `generation`; 0 before the first frame.
 static GHOST: Mutex<(u64, u32)> = Mutex::new((0, 0));
+// How the listener's ghost mesh is made: whether its first part is alpha-tested and whether it has a second part.
+static GHOST_PARTS: Mutex<(bool, bool)> = Mutex::new((false, false));
 
 // A zeroed game mesh that the loader destroys with the game destructor; its first word is the stand-in vertex count.
 fn ghost_handle() -> usize {
@@ -636,7 +638,10 @@ unsafe extern "C" fn on_rendered_ghost(
     let frame = unsafe { &*event.cast::<WorldRendered>() }.frame_id;
     let mut ghost = GHOST.lock().unwrap();
     if ghost.0 == 0 {
-        let mesh = WorldRenderAdapter::get().unwrap().adopt_block_mesh(0, ghost_handle());
+        let (first_alpha_test, two) = *GHOST_PARTS.lock().unwrap();
+        let second = if two { ghost_handle() } else { 0 };
+        let parts = BlockMeshParts { first: ghost_handle(), second, first_alpha_test };
+        let mesh = WorldRenderAdapter::get().unwrap().adopt_block_mesh(0, parts);
         *ghost = (mesh.id, mesh.generation);
         return AmmlStatus::OK;
     }
@@ -656,7 +661,12 @@ unsafe extern "C" fn on_rendered_ghost(
 // The render adapters over the stand-ins with one loaded mod and the ghost listener. The item renderer holds a blend
 // material.
 fn start_ghosting() -> Harness {
-    let harness = Harness::start_with_entries(&RenderGame::entries(&[]));
+    start_ghosting_without(&[])
+}
+
+// As `start_ghosting`, with the game entries `without` left out.
+fn start_ghosting_without(without: &[&str]) -> Harness {
+    let harness = Harness::start_with_entries(&RenderGame::entries(without));
     SessionAdapter::install(harness.state);
     WorldRenderAdapter::install(harness.state);
     let plain = EventsMod::build("plain", &[]);
@@ -900,4 +910,64 @@ fn clip_matrix_with_an_empty_stack_gives_failed() {
 
     let line = CLIPS.lock().unwrap()[0].clone();
     assert!(line.starts_with(&format!("own={} ", AmmlStatus::FAILED.0)), "{line}");
+}
+
+#[test]
+fn an_alpha_tested_first_part_draws_with_alpha_test_and_the_second_part_blends() {
+    let _harness = start_ghosting();
+    *GHOST_PARTS.lock().unwrap() = (true, true);
+    ghost_scene(Some([control_block(1), control_block(1)]));
+
+    RenderGame::render();
+    RenderGame::render();
+
+    assert_eq!(drawn(), [ghost_ok()]);
+    let renders = renders();
+    assert_eq!(renders.len(), 2, "{renders:?}");
+    assert!(renders[0].contains(" material=alpha_test "), "{renders:?}");
+    assert!(renders[1].contains(" material=blend "), "{renders:?}");
+    // Each draw had its own copy of the atlas.
+    assert!(renders.iter().all(|line| line.contains(" atlas=true ")), "{renders:?}");
+}
+
+#[test]
+fn a_first_part_that_is_not_alpha_tested_blends() {
+    let _harness = start_ghosting();
+    *GHOST_PARTS.lock().unwrap() = (false, true);
+    ghost_scene(Some([control_block(1), control_block(1)]));
+
+    RenderGame::render();
+    RenderGame::render();
+
+    let renders = renders();
+    assert_eq!(renders.len(), 2, "{renders:?}");
+    assert!(renders.iter().all(|line| line.contains(" material=blend ")), "{renders:?}");
+}
+
+#[test]
+fn without_the_alpha_test_entry_an_alpha_tested_part_blends() {
+    let _harness = start_ghosting_without(&["ItemInHandRenderer.mMatAlphaTestBlock"]);
+    *GHOST_PARTS.lock().unwrap() = (true, false);
+    ghost_scene(Some([control_block(1), control_block(1)]));
+
+    RenderGame::render();
+    RenderGame::render();
+
+    assert_eq!(drawn(), [ghost_ok()]);
+    let renders = renders();
+    assert_eq!(renders.len(), 1, "{renders:?}");
+    assert!(renders[0].contains(" material=blend "), "{renders:?}");
+}
+
+#[test]
+fn a_freed_two_part_mesh_destroys_both_parts_once() {
+    let _harness = start_ghosting();
+    *GHOST_PARTS.lock().unwrap() = (true, true);
+    ghost_scene(Some([control_block(1), control_block(1)]));
+    RenderGame::render();
+
+    SessionGame::exit();
+    RenderGame::render();
+
+    assert_eq!(dtors(), 2, "{:?}", MeshGame::log());
 }

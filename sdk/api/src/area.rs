@@ -124,6 +124,10 @@ impl Area {
     /// `MesherOptions::water_tint`: water cells of a block mesh take the biome colour of their chunk. Offered only with
     /// `RENDER_BLOCK_MESHER`; without it water stays the texture's grey.
     pub const RENDER_WATER_TINT: Self = Self::v1("render.water_tint");
+    /// `MesherOptions::pipeline_blocks`: a block the game draws through its client block pipeline (from 1.26.70,
+    /// `minecraft:ice_crystal`) is drawn with the geometry of the game's own pipeline. Offered only with
+    /// `RENDER_BLOCK_MESHER`; without it such a block is drawn with the block tessellator, as a default cube.
+    pub const RENDER_BLOCK_PIPELINE: Self = Self::v1("render.block_pipeline");
     /// `BlockMesher::build_with_states`: one `CellState` per cell of a build, from the comparison with the world block
     /// that `MesherOptions::skip_matching_world` makes. Offered with `RENDER_BLOCK_MESHER`, by a loader with render table
     /// version 7.

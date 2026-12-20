@@ -265,8 +265,21 @@ static RENDER_WORLD_CANVAS: [AdapterShape; 1] = [AdapterShape {
         "ClientInstance.getItemInHandRenderer",
         "ItemInHandRenderer.mMatBlendBlock",
     ],
-    optional: &UI_TEXTURES_ENTRIES,
+    optional: &CANVAS_OPTIONAL_ENTRIES,
 }];
+// The optional entries of `render.world_canvas`: the per-call needs of `WorldCanvas::draw`, and the client's alpha-test
+// `MaterialPtr` (`ItemInHandRenderer.mMatAlphaTestBlock`), which draws the opaque and cut-out passes of a full-opacity
+// block mesh; without it every part of a block mesh draws with the blend-block material.
+const CANVAS_OPTIONAL_ENTRIES: [&str; 17] = {
+    let mut entries = [""; 17];
+    let mut index = 0;
+    while index < UI_TEXTURES_ENTRIES.len() {
+        entries[index] = UI_TEXTURES_ENTRIES[index];
+        index += 1;
+    }
+    entries[16] = "ItemInHandRenderer.mMatAlphaTestBlock";
+    entries
+};
 // The block mesher: a loader-owned `BlockTessellator` (game heap, constructor, `setRegion` to the block source of the
 // local player, the cache window at `mBlockCache` filled from the mod's grid, `tessellateInWorld` once per render layer
 // of a cell: `Block::getRenderLayer` and the `getExtraRenderLayers` slot), the shape of a cell's graphics for the back
@@ -277,10 +290,12 @@ static RENDER_WORLD_CANVAS: [AdapterShape; 1] = [AdapterShape {
 // finish, `dtor` frees it, also for a group the mod discards, on the `renderLevel` thread); the biome tint takes the tessellation policy of the block type's tint method
 // (`getTessellationPolicy`, the virtual `get`).
 // `render.mesher_cell_states` shares this shape: the states come from the comparison with the world block the mesher
-// already makes.
-static RENDER_BLOCK_MESHER: [AdapterShape; 1] = AdapterShape::single(
-    "default",
-    &[
+// already makes. The optional `BlockSource.vtable` lets a build answer `BlockSource::getBlock` from the grid (a copy of the
+// table whose `getBlock` slot reads the grid), so a shape that reads its neighbours through the block source (a door's
+// other half) reads the ghost; without it those reads go to the world.
+static RENDER_BLOCK_MESHER: [AdapterShape; 1] = [AdapterShape {
+    name: "default",
+    entries: &[
         "BlockTessellator.ctor",
         "BlockTessellator.dtor",
         "BlockTessellator.setRegion",
@@ -311,13 +326,45 @@ static RENDER_BLOCK_MESHER: [AdapterShape; 1] = AdapterShape::single(
         "TessellationPolicy.get",
         "BlockType.mTintMethod",
     ],
-);
+    optional: &["BlockSource.vtable"],
+}];
 // Water cells of a block mesh take the biome colour: the chunk of the block source (`BlockSource::getChunk`), its biome at
 // the cell (`LevelChunk::getBiome`) and the biome's water colour (`BiomeColorSampling::getWaterColor`). The loader offers
 // it only with `render.block_mesher`.
 static RENDER_WATER_TINT: [AdapterShape; 1] = AdapterShape::single(
     "default",
     &["BlockSource.getChunk", "LevelChunk.getBiome", "BiomeColorSampling.getWaterColor"],
+);
+// Blocks of the game's client block pipeline in a block mesh: the decision the game makes (the pipeline flag of the
+// block, the key of its block type looked up in the legacy set, the two gate pointers), the pass graph, the layer map,
+// the inputs over the local player's chunk source (`BlockSource::mChunkSource`) and the bake, with the two block region
+// slots the loader answers from the mod's grid. The loader offers it only with `render.block_mesher`.
+static RENDER_BLOCK_PIPELINE: [AdapterShape; 1] = AdapterShape::single(
+    "default",
+    &[
+        "Block.mPipelineFlag",
+        "BlockType.mPipelineKeyHolder",
+        "BlockPipeline.keyOffset",
+        "BlockType.mPipelineGate",
+        "BlockPipeline.legacySet",
+        "BlockPipeline.gateA",
+        "BlockPipeline.gateB",
+        "BlockPipelineGraph.make",
+        "BlockPipelineGraph.dtor",
+        "BlockPipelineLayers.ctor",
+        "BlockPipelineLayers.dtorList",
+        "BlockPipelineInputs.make",
+        "BlockPipelineInput.regionType",
+        "BlockPipelineInput.typeAt",
+        "BlockPipelineInput.modeAt",
+        "BlockPipelineInput.inlineMode",
+        "BlockPipelineInput.size",
+        "BlockPipelineInput.destroyAt",
+        "BlockPipeline.bake",
+        "BlockPipelineRegion.getBlockAndLight",
+        "BlockPipelineRegion.getExtraBlock",
+        "BlockSource.mChunkSource",
+    ],
 );
 // `BlockEntityPass`: the hook on the body every level renderer camera shares for its block entities, and the vtable of
 // the local player's camera, which the loader compares to tell the player's camera from the others.
@@ -1428,7 +1475,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 157] = [
+static NEEDS: [AdapterNeed; 158] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1504,6 +1551,7 @@ static NEEDS: [AdapterNeed; 157] = [
     AdapterNeed::area("render.block_mesher", &RENDER_BLOCK_MESHER),
     AdapterNeed::area("render.mesher_cell_states", &RENDER_BLOCK_MESHER),
     AdapterNeed::area("render.water_tint", &RENDER_WATER_TINT),
+    AdapterNeed::area("render.block_pipeline", &RENDER_BLOCK_PIPELINE),
     AdapterNeed::event("render.block_entity_pass", &RENDER_BLOCK_ENTITY_PASS),
     AdapterNeed::area("render.block_entities", &RENDER_BLOCK_ENTITIES),
     AdapterNeed::area("render.chest_pair", &RENDER_CHEST_PAIR),

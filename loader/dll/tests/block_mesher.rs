@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use amml::{
-    ActorAdapter, BlockHandles, BlockReadAdapter, ClientAdapter, ModListener, ModLoader, SessionAdapter, WorldAdapter,
-    WorldRenderAdapter,
+    ActorAdapter, BlockHandles, BlockReadAdapter, BlockSourceReads, ClientAdapter, ModListener, ModLoader,
+    SessionAdapter, WorldAdapter, WorldRenderAdapter,
 };
 use amml_abi::{
     AmmlApi, AmmlBand, AmmlBlockGrid, AmmlBlockHandle, AmmlBlockPos, AmmlEventContext, AmmlEventHeader, AmmlMeshBuilt,
@@ -14,8 +14,8 @@ use amml_abi::{
 use amml_runtime::{ModRegistry, ResourceId};
 
 use crate::support::{
-    ChunkGame, ChunkKind, ClientGame, EventsMod, GAME_CLIENT_A, Harness, HeapProbe, LogFile, MeshGame, MesherGame,
-    RenderGame, SessionGame,
+    ActorGame, ChunkGame, ChunkKind, ClientGame, EventsMod, GAME_CLIENT_A, Harness, HeapProbe, LogFile, MeshGame,
+    MesherGame, PipelineGame, RenderGame, SessionGame,
 };
 
 // The module of the mod that `start` loads; its mod index is 0.
@@ -209,7 +209,7 @@ fn plan(harness: &Harness, options: AmmlMesherOptions) -> Plan {
 }
 
 fn options(alpha: u8, skip: bool) -> AmmlMesherOptions {
-    AmmlMesherOptions { alpha, skip_matching_world: u8::from(skip), water_tint: 0, _reserved: 0 }
+    AmmlMesherOptions { alpha, skip_matching_world: u8::from(skip), water_tint: 0, pipeline_blocks: 0 }
 }
 
 fn render_with(plan: Plan) {
@@ -446,7 +446,7 @@ fn single(harness: &Harness, kind: ChunkKind, options: AmmlMesherOptions) -> Pla
 }
 
 fn with_water_tint(alpha: u8) -> AmmlMesherOptions {
-    AmmlMesherOptions { alpha, skip_matching_world: 0, water_tint: 1, _reserved: 0 }
+    AmmlMesherOptions { alpha, skip_matching_world: 0, water_tint: 1, pipeline_blocks: 0 }
 }
 
 // The vertex colours of the last mesh the stand-in tessellator ended.
@@ -479,13 +479,70 @@ fn tint_method_none_writes_no_colour() {
 fn a_tinted_block_takes_the_policy_colour_at_its_position() {
     let harness = start();
     join(&harness);
-    MesherGame::set_tint(ChunkKind::Stone, 3);
+    // Method 7 is not a sampler policy: its colour comes from the policy's `get`.
+    MesherGame::set_tint(ChunkKind::Stone, 7);
 
     render_with(single(&harness, ChunkKind::Stone, options(0x80, false)));
 
     // The game's policy of the method, for the block, the world position of the cell and no tint cache.
-    assert_eq!(policy_lines(), ["policy get method=3 block=stone pos=3,11,4 region=true cache=null"]);
+    assert_eq!(policy_lines(), ["policy get method=7 block=stone pos=3,11,4 region=true cache=null"]);
     // (0.5, 1, 0.25) on a grey vertex, the alpha kept.
+    assert!(end_colors().iter().all(|color| *color == 0x8040_FF80), "{:x?}", end_colors());
+}
+
+#[test]
+fn a_foliage_method_takes_the_biome_sampler_colour_not_get() {
+    let harness = start();
+    join(&harness);
+    // Method 1, the default foliage: `get` would write snow shader parameters for leaves in a snowy biome.
+    MesherGame::set_tint(ChunkKind::Stone, 1);
+
+    render_with(single(&harness, ChunkKind::Stone, options(0x80, false)));
+
+    // The policy's own sampler, with the biome of the chunk at the cell; `get` is never called.
+    assert_eq!(policy_lines(), ["policy sampler method=1 pos=3,11,4"]);
+    assert_eq!(water_lines(), ["biome column=3,4 y=75"]);
+    // 0x108040 is red 10h, green 80h, blue 40h; the packed vertex colour is alpha, blue, green, red.
+    assert!(end_colors().iter().all(|color| *color == 0x8040_8010), "{:x?}", end_colors());
+}
+
+#[test]
+fn a_foliage_block_the_game_coloured_takes_the_biome_colour() {
+    let harness = start();
+    join(&harness);
+    MesherGame::set_tint(ChunkKind::Stone, 1);
+    // The snow parameters the game's tessellator writes for leaves in a snowy biome, as a vertex colour.
+    MesherGame::set_vertex_color(0xFFC0_20A0);
+
+    render_with(single(&harness, ChunkKind::Stone, options(0x80, false)));
+
+    // The biome foliage colour replaces the game's values; the ghost alpha is set after.
+    assert!(end_colors().iter().all(|color| *color == 0x8040_8010), "{:x?}", end_colors());
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "mesher tint replaced a game colour");
+    assert!(log.contains("0xffc020a0"), "{log}");
+}
+
+#[test]
+fn a_block_of_another_method_the_game_coloured_keeps_its_colour() {
+    let harness = start();
+    join(&harness);
+    MesherGame::set_tint(ChunkKind::Stone, 7);
+    MesherGame::set_vertex_color(0xFFC0_20A0);
+
+    render_with(single(&harness, ChunkKind::Stone, options(0x80, false)));
+
+    assert!(end_colors().iter().all(|color| *color == 0x80C0_20A0), "{:x?}", end_colors());
+}
+
+#[test]
+fn a_foliage_method_without_a_biome_read_takes_the_policy_get() {
+    let harness = start_without(&["LevelChunk.getBiome"]);
+    join(&harness);
+    MesherGame::set_tint(ChunkKind::Stone, 2);
+
+    render_with(single(&harness, ChunkKind::Stone, options(0x80, false)));
+
+    assert_eq!(policy_lines(), ["policy get method=2 block=stone pos=3,11,4 region=true cache=null"]);
     assert!(end_colors().iter().all(|color| *color == 0x8040_FF80), "{:x?}", end_colors());
 }
 
@@ -686,8 +743,8 @@ fn finish_makes_one_mesh_of_every_append() {
     let ends = MeshGame::log().into_iter().filter(|line| line.starts_with("end upload=0")).collect::<Vec<_>>();
     assert_eq!(ends.len(), 1, "{ends:?}");
     assert!(ends[0].starts_with("end upload=0 vertices=16 count=16 "), "{ends:?}");
-    // The finished group's buffer was moved out: it is destroyed empty, once.
-    assert_eq!(data_lines("mesh data dtor"), ["mesh data dtor vertices=0"]);
+    // The finished group's two buffers are destroyed once, empty: the blend one was moved out, the other held nothing.
+    assert_eq!(data_lines("mesh data dtor"), ["mesh data dtor vertices=0", "mesh data dtor vertices=0"]);
     assert!(!MeshGame::tessellating());
 }
 
@@ -706,15 +763,16 @@ fn group_is_stale_after_world_left() {
 
     SessionGame::exit();
 
-    // The buffer is destroyed at the world leave, on the game thread, with its vertices.
-    assert_eq!(data_lines("mesh data dtor"), ["mesh data dtor vertices=12"]);
+    // The two buffers are destroyed at the world leave, on the game thread: the empty one of the cut-out passes, and the
+    // one of the blend passes with its vertices (every stand-in block is in layer 0, a blend layer).
+    assert_eq!(data_lines("mesh data dtor"), ["mesh data dtor vertices=0", "mesh data dtor vertices=12"]);
     SessionGame::start_join(&crate::support::CLIENT_A, [0; 7]);
     join(&harness);
     let (appended, finished) =
         dispatch(move |frame| (group_append(frame, group, &kept, NO_OFFSET), group_finish(frame, group).0));
     assert_eq!((appended, finished), (AmmlStatus::STALE, AmmlStatus::STALE));
     // Never destroyed twice.
-    assert_eq!(data_lines("mesh data dtor").len(), 1);
+    assert_eq!(data_lines("mesh data dtor").len(), 2);
 }
 
 #[test]
@@ -813,13 +871,13 @@ fn a_discarded_group_gives_its_slot_back_and_its_buffer_is_destroyed_once() {
     // A discarded group is stale; a second discard frees nothing.
     assert_eq!(group_discard(last), AmmlStatus::STALE);
 
-    // The buffers are destroyed on the `renderLevel` thread at its next call, each once.
+    // The two buffers of each group are destroyed on the `renderLevel` thread at its next call, each once.
     RenderGame::render();
     let dtors = data_lines("mesh data dtor");
-    assert_eq!(dtors.len(), 66, "{dtors:?}");
+    assert_eq!(dtors.len(), 132, "{dtors:?}");
     assert_eq!(dtors.iter().filter(|line| *line == "mesh data dtor vertices=12").count(), 1, "{dtors:?}");
     RenderGame::render();
-    assert_eq!(data_lines("mesh data dtor").len(), 66);
+    assert_eq!(data_lines("mesh data dtor").len(), 132);
 }
 
 const STATE_NONE: u8 = 0;
@@ -925,4 +983,273 @@ fn states_all_zero_without_skip_matching() {
     let built = builds();
     assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
     assert_eq!(built[0].states, vec![STATE_NONE; 36]);
+}
+
+// The pipeline key of the stand-in slab, the block these tests draw through the client block pipeline.
+const SLAB_KEY: u32 = 0x5AB;
+
+fn with_pipeline(alpha: u8) -> AmmlMesherOptions {
+    AmmlMesherOptions { alpha, skip_matching_world: 0, water_tint: 0, pipeline_blocks: 1 }
+}
+
+// The grid of `plan` with a slab (a pipeline block) in the inner cell (3, 11, 5) instead of the flower.
+fn pipeline_plan(harness: &Harness, options: AmmlMesherOptions) -> Plan {
+    PipelineGame::mark(ChunkKind::Slab, SLAB_KEY);
+    let mut plan = plan(harness, options);
+    plan.palette[2] = handle(harness, ChunkGame::block(ChunkKind::Slab));
+    plan
+}
+
+fn pipeline_lines(prefix: &str) -> Vec<String> {
+    PipelineGame::log().into_iter().filter(|line| line.starts_with(prefix)).collect()
+}
+
+#[test]
+fn a_pipeline_block_takes_the_bake_not_tessellate() {
+    let harness = start();
+    join(&harness);
+
+    render_with(pipeline_plan(&harness, with_pipeline(0x80)));
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    // The stone is tessellated; the slab is baked: one quad each.
+    assert_eq!(tessellated().len(), 1, "{:?}", tessellated());
+    assert!(tessellated()[0].starts_with("tessellate stone"));
+    assert_eq!(built[0].out.quads, 2);
+    // One bake over the interior box of the grid, with the identity transform and the player's chunk source.
+    assert_eq!(
+        pipeline_lines("inputs"),
+        ["inputs box=[3.0, 11.0, 4.0, 4.0, 12.0, 6.0] identity=true chunk_source=true"]
+    );
+    // The baked layer (11) is a cut-out layer and the stone's layer (0) a blend layer: the bake ends in the first mesh,
+    // the stone in a second one.
+    let ends = MeshGame::ends();
+    assert_eq!(ends.len(), 2, "{:?}", MeshGame::log());
+    let (positions, colors, _) = ends[0].clone();
+    assert_eq!(positions.len(), colors.len());
+    // The baked top face of the slab at (3, 11, 5), y 12, moved to the grid origin (2, 10, 3) and pushed 0.01 into the
+    // slab's own cell.
+    let baked = &positions[0..4];
+    assert!(baked.iter().all(|vertex| (vertex[1] - 1.99).abs() < 1e-4), "{baked:?}");
+    assert_eq!(baked[0], [1.0, baked[0][1], 2.0]);
+    // The bake's colour with the ghost alpha.
+    assert!(colors[0..4].iter().all(|color| *color == (PipelineGame::BAKED_COLOR & 0x00FF_FFFF) | 0x8000_0000));
+}
+
+#[test]
+fn the_region_reads_the_grid_not_the_world() {
+    let harness = start();
+    join(&harness);
+
+    render_with(pipeline_plan(&harness, with_pipeline(0xFF)));
+
+    // The block region answers from the grid, with full light and no extra block; the game's slots are not called.
+    assert_eq!(pipeline_lines("bake block"), ["bake block at 3,11,5 light=0xf0f extra=air"]);
+    assert!(pipeline_lines("game").is_empty(), "{:?}", PipelineGame::log());
+    // The inputs are destroyed after the bake, the region still pointing at the loader's vtable copy.
+    assert_eq!(pipeline_lines("input destroyed"), ["input destroyed box", "input destroyed region vtable=loader"]);
+}
+
+#[test]
+fn a_block_in_the_legacy_set_takes_tessellate() {
+    let harness = start();
+    join(&harness);
+    let plan = pipeline_plan(&harness, with_pipeline(0xFF));
+    PipelineGame::set_legacy(&[SLAB_KEY]);
+
+    render_with(plan);
+
+    assert_eq!(tessellated().len(), 2, "{:?}", tessellated());
+    assert!(pipeline_lines("inputs").is_empty());
+}
+
+#[test]
+fn pipeline_off_keeps_tessellate() {
+    let harness = start();
+    join(&harness);
+
+    render_with(pipeline_plan(&harness, options(0xFF, false)));
+
+    assert_eq!(tessellated().len(), 2, "{:?}", tessellated());
+    assert!(PipelineGame::log().is_empty(), "{:?}", PipelineGame::log());
+}
+
+#[test]
+fn a_grid_of_only_pipeline_cells_takes_the_baked_fields() {
+    let harness = start();
+    join(&harness);
+    let mut plan = pipeline_plan(&harness, with_pipeline(0x40));
+    plan.cells[cell(DIMS, 1, 1, 1)] = u16::MAX;
+    plan.cells[cell(DIMS, 1, 2, 1)] = u16::MAX;
+
+    render_with(plan);
+
+    assert!(tessellated().is_empty());
+    assert_eq!(builds()[0].out.quads, 1);
+    let (positions, colors, _) = MeshGame::last_end().unwrap();
+    assert_eq!(positions.len(), 4);
+    assert_eq!(colors, vec![(PipelineGame::BAKED_COLOR & 0x00FF_FFFF) | 0x4000_0000; 4]);
+}
+
+#[test]
+fn a_grid_without_pipeline_cells_does_not_bake() {
+    let harness = start();
+    join(&harness);
+    PipelineGame::mark(ChunkKind::Slab, SLAB_KEY);
+
+    render_with(plan(&harness, with_pipeline(0xFF)));
+
+    assert_eq!(tessellated().len(), 2);
+    assert!(PipelineGame::log().is_empty(), "{:?}", PipelineGame::log());
+}
+
+#[test]
+fn graph_and_map_are_made_once_per_world_and_destroyed_at_the_leave() {
+    let harness = start();
+    join(&harness);
+    let plan = pipeline_plan(&harness, with_pipeline(0xFF));
+
+    render_with(plan.clone());
+    render_with(plan);
+    assert_eq!(pipeline_lines("graph make"), ["graph make set=[7]"]);
+    assert_eq!(pipeline_lines("layers ctor").len(), 1);
+    assert_eq!(pipeline_lines("inputs").len(), 2);
+
+    SessionGame::exit();
+
+    assert_eq!(pipeline_lines("layers dtor").len(), 1);
+    assert_eq!(pipeline_lines("graph dtor").len(), 1);
+    assert_eq!(HeapProbe::freed().iter().filter(|(_, size)| *size == 0x58).count(), 1);
+}
+
+// The render layer of the opaque cells in these tests: the opaque layer of 1.26.71. The stand-in flower stays in layer
+// 0, a blend layer.
+const OPAQUE_LAYER: u8 = 5;
+
+fn begins() -> Vec<String> {
+    MeshGame::log().into_iter().filter(|line| line.starts_with("begin")).collect()
+}
+
+#[test]
+fn blend_passes_end_in_a_second_mesh_after_the_other_passes() {
+    let harness = start();
+    join(&harness);
+    MesherGame::set_layer(ChunkKind::Stone, OPAQUE_LAYER);
+
+    render_with(plan(&harness, options(0xFF, false)));
+
+    let built = builds();
+    assert_eq!(built[0].status, AmmlStatus::OK, "{built:?}");
+    // The stone's top face and the two-sided flower's face and back face.
+    assert_eq!(built[0].out.quads, 3);
+    // Two meshes: the stone's quad list, then the flower's blend pass moved into a triangle list of its own.
+    let ends = MeshGame::ends();
+    assert_eq!(ends.len(), 2, "{:?}", MeshGame::log());
+    assert!(begins()[0].contains("mode=1") && begins()[1].contains("mode=2"), "{:?}", begins());
+    let (stone, _, stone_box) = &ends[0];
+    let (flower, flower_colors, _) = &ends[1];
+    assert_eq!(stone.len(), 4);
+    assert_eq!(flower.len(), 8);
+    // The stone at (3, 11, 4) and the flower at (3, 11, 5), each top face moved to the grid origin (2, 10, 3).
+    assert_eq!(stone[0], [1.0, stone[0][1], 1.0]);
+    assert_eq!(flower[0], [1.0, flower[0][1], 2.0]);
+    assert_eq!(flower_colors.len(), 8);
+    // The first mesh's box holds the stone only.
+    assert_eq!((stone_box[0][2], stone_box[1][2]), (1.0, 2.0));
+    // The moved buffer is destroyed once, empty.
+    assert_eq!(data_lines("mesh data dtor"), ["mesh data dtor vertices=0"]);
+    assert!(!MeshGame::tessellating());
+}
+
+#[test]
+fn a_build_with_no_blend_pass_ends_in_one_mesh() {
+    let harness = start();
+    join(&harness);
+    MesherGame::set_layer(ChunkKind::Stone, OPAQUE_LAYER);
+    MesherGame::set_layer(ChunkKind::Flower, 10);
+
+    render_with(plan(&harness, options(0xFF, false)));
+
+    assert_eq!(builds()[0].out.quads, 3);
+    assert_eq!(MeshGame::ends().len(), 1);
+    assert!(data_lines("mesh data").is_empty(), "{:?}", MesherGame::log());
+}
+
+#[test]
+fn a_group_ends_its_blend_passes_in_a_second_mesh() {
+    let harness = start();
+    join(&harness);
+    MesherGame::set_layer(ChunkKind::Stone, OPAQUE_LAYER);
+    let first = plan(&harness, options(0xFF, false));
+    let second = single(&harness, ChunkKind::Stone, options(0xFF, false));
+
+    let (finished, built) = dispatch(move |frame| {
+        let (_, group) = group_begin(frame);
+        assert_eq!(group_append(frame, group, &first, NO_OFFSET), AmmlStatus::OK);
+        assert_eq!(group_append(frame, group, &second, AmmlBlockPos { x: 5, y: 0, z: 0 }), AmmlStatus::OK);
+        group_finish(frame, group)
+    });
+
+    assert_eq!(finished, AmmlStatus::OK);
+    assert_eq!(built.quads, 4);
+    // The two stones in one mesh, the flower's two quads in the other, each moved out of its buffer once.
+    assert_eq!(data_lines("mesh data move"), ["mesh data move vertices=8", "mesh data move vertices=8"]);
+    // Each append's list was dropped; the finish ended two meshes, each uploaded.
+    let uploaded = MeshGame::log().into_iter().filter(|line| line.starts_with("end upload=0")).count();
+    assert_eq!(uploaded, 2, "{:?}", MeshGame::log());
+    assert_eq!(data_lines("mesh data dtor"), ["mesh data dtor vertices=0", "mesh data dtor vertices=0"]);
+}
+
+fn reads_above() -> Vec<String> {
+    MesherGame::log().into_iter().filter(|line| line.starts_with("reads above")).collect()
+}
+
+#[test]
+fn a_shape_that_reads_its_neighbour_through_the_block_source_reads_the_grid() {
+    let harness = start();
+    join(&harness);
+    // Above the stone (3, 11, 4) the grid holds dirt in a border cell and the world a slab; above the flower
+    // (3, 11, 5) the grid holds nothing and the world a slab.
+    ChunkGame::set_block(3, 4, 12, ChunkKind::Slab);
+    ChunkGame::set_block(3, 5, 12, ChunkKind::Slab);
+    MesherGame::read_above(ChunkKind::Stone);
+    MesherGame::read_above(ChunkKind::Flower);
+
+    render_with(plan(&harness, options(0xFF, false)));
+
+    assert_eq!(builds()[0].status, AmmlStatus::OK);
+    assert_eq!(reads_above(), ["reads above=dirt", "reads above=air"]);
+    // The block source has the game's vtable again after the build.
+    let (game, now) = ActorGame::block_source_vtables();
+    assert_eq!(now, game);
+}
+
+#[test]
+fn without_the_block_source_vtable_a_neighbour_read_goes_to_the_world() {
+    let harness = start_without(&["BlockSource.vtable"]);
+    join(&harness);
+    ChunkGame::set_block(3, 4, 12, ChunkKind::Slab);
+    MesherGame::read_above(ChunkKind::Stone);
+
+    render_with(plan(&harness, options(0xFF, false)));
+
+    assert_eq!(builds()[0].status, AmmlStatus::OK);
+    assert_eq!(reads_above(), ["reads above=slab"]);
+}
+
+#[test]
+fn block_source_reads_answer_only_their_source_on_their_thread_inside_the_grid() {
+    // A 1 x 2 x 1 grid at (5, 6, 7): stone below, an empty cell above.
+    let cells = [0u16, u16::MAX];
+    let blocks = [0x5700usize];
+    let reads = BlockSourceReads::new(0xB50, ([1, 2, 1], [5, 6, 7], &cells), &blocks, 0xA1);
+
+    assert_eq!(reads.answer(0xB50, [5, 6, 7]), Some(0x5700));
+    assert_eq!(reads.answer(0xB50, [5, 7, 7]), Some(0xA1));
+    assert_eq!(reads.answer(0xB50, [5, 8, 7]), None);
+    assert_eq!(reads.answer(0xB50, [4, 6, 7]), None);
+    assert_eq!(reads.answer(0xB51, [5, 6, 7]), None);
+    let other_thread = std::thread::scope(|scope| scope.spawn(|| reads.answer(0xB50, [5, 6, 7])).join().unwrap());
+    assert_eq!(other_thread, None);
 }

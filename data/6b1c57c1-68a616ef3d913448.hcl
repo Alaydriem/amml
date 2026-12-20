@@ -320,6 +320,13 @@ resolved "Block.mDirectData.mLightEmission" {
   fingerprint = "d7df806db59abc05"
 }
 
+resolved "Block.mPipelineFlag" {
+  kind        = "field"
+  value       = "0xa1"
+  recipes     = 2
+  fingerprint = "544889fa570c6f16"
+}
+
 resolved "Block.mSerializationId" {
   kind        = "field"
   value       = "0xf8"
@@ -397,6 +404,132 @@ resolved "BlockGraphics.mRenderLayer" {
   fingerprint = "bdffeeee0723b21b"
 }
 
+resolved "BlockPipeline.bake" {
+  kind        = "function"
+  value       = "0x6062c60"
+  recipes     = 2
+  fingerprint = "e9117f9dc2ef43ac"
+}
+
+resolved "BlockPipeline.gateA" {
+  kind        = "global"
+  value       = "0x13a52c28"
+  recipes     = 2
+  fingerprint = "e2b1a04705bc53dc"
+}
+
+resolved "BlockPipeline.gateB" {
+  kind        = "global"
+  value       = "0x13a521e0"
+  recipes     = 2
+  fingerprint = "623081c4f9fb8412"
+}
+
+resolved "BlockPipeline.keyOffset" {
+  kind        = "field"
+  value       = "0x11c"
+  recipes     = 1
+  fingerprint = "509ac2fa3585281f"
+}
+
+resolved "BlockPipeline.legacySet" {
+  kind        = "global"
+  value       = "0x13aa87f8"
+  recipes     = 2
+  fingerprint = "8f4f86acd43ab65f"
+}
+
+resolved "BlockPipelineGraph.dtor" {
+  kind        = "function"
+  value       = "0x17653b0"
+  recipes     = 1
+  fingerprint = "10f1150f44a58348"
+}
+
+resolved "BlockPipelineGraph.make" {
+  kind        = "function"
+  value       = "0x7b0d2f0"
+  recipes     = 1
+  fingerprint = "fb1210c81faa066d"
+}
+
+resolved "BlockPipelineInput.destroyAt" {
+  kind        = "field"
+  value       = "0x18"
+  recipes     = 1
+  fingerprint = "ab4e9e9fcd3568e1"
+}
+
+resolved "BlockPipelineInput.inlineMode" {
+  kind        = "field"
+  value       = "0x2"
+  recipes     = 1
+  fingerprint = "2c1e85870a5a51b1"
+}
+
+resolved "BlockPipelineInput.modeAt" {
+  kind        = "field"
+  value       = "0x24"
+  recipes     = 1
+  fingerprint = "c84413551a1bc72c"
+}
+
+resolved "BlockPipelineInput.regionType" {
+  kind        = "field"
+  value       = "0x6cc94552"
+  recipes     = 1
+  fingerprint = "a45eb6eebf3e4676"
+}
+
+resolved "BlockPipelineInput.size" {
+  kind        = "field"
+  value       = "0x28"
+  recipes     = 1
+  fingerprint = "f373551144618196"
+}
+
+resolved "BlockPipelineInput.typeAt" {
+  kind        = "field"
+  value       = "0x20"
+  recipes     = 1
+  fingerprint = "812bd00443159a7a"
+}
+
+resolved "BlockPipelineInputs.make" {
+  kind        = "function"
+  value       = "0x605ea40"
+  recipes     = 1
+  fingerprint = "de384775736a5e7a"
+}
+
+resolved "BlockPipelineLayers.ctor" {
+  kind        = "function"
+  value       = "0x5d8e120"
+  recipes     = 1
+  fingerprint = "0440427c672285d4"
+}
+
+resolved "BlockPipelineLayers.dtorList" {
+  kind        = "function"
+  value       = "0x1765670"
+  recipes     = 1
+  fingerprint = "c226d03ba0eccce6"
+}
+
+resolved "BlockPipelineRegion.getBlockAndLight" {
+  kind        = "vslot"
+  value       = "0x1"
+  recipes     = 2
+  fingerprint = "958f09feb14f5985"
+}
+
+resolved "BlockPipelineRegion.getExtraBlock" {
+  kind        = "vslot"
+  value       = "0x3"
+  recipes     = 2
+  fingerprint = "b2ca89ea94392417"
+}
+
 resolved "BlockSerializationUtils.tryGetBlockFromNBT" {
   kind        = "function"
   value       = "0x4fc36c0"
@@ -465,6 +598,13 @@ resolved "BlockSource.getLightColor" {
   value       = "0x3fec5f0"
   recipes     = 2
   fingerprint = "398afef6932b4c13"
+}
+
+resolved "BlockSource.mChunkSource" {
+  kind        = "field"
+  value       = "0x28"
+  recipes     = 1
+  fingerprint = "45d730a7360f196c"
 }
 
 resolved "BlockSource.removeListener" {
@@ -605,6 +745,20 @@ resolved "BlockType.mNameInfo.mFullName" {
   value       = "0xe8"
   recipes     = 2
   fingerprint = "ac27bd2346271e62"
+}
+
+resolved "BlockType.mPipelineGate" {
+  kind        = "field"
+  value       = "0xe8"
+  recipes     = 2
+  fingerprint = "b5e5e7f06481f209"
+}
+
+resolved "BlockType.mPipelineKeyHolder" {
+  kind        = "field"
+  value       = "0x240"
+  recipes     = 1
+  fingerprint = "e00483fa24c56fbe"
 }
 
 resolved "BlockType.mTintMethod" {
@@ -1886,6 +2040,13 @@ resolved "Item.useOn" {
   value       = "0x324d170"
   recipes     = 2
   fingerprint = "e8caa2a0844f0d69"
+}
+
+resolved "ItemInHandRenderer.mMatAlphaTestBlock" {
+  kind        = "field"
+  value       = "0x78"
+  recipes     = 2
+  fingerprint = "e223c2dd5f84b959"
 }
 
 resolved "ItemInHandRenderer.mMatBlendBlock" {

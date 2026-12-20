@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use amml::HashedStringLayout30;
 use amml_data::{EntryKind, Resolved};
@@ -27,10 +27,35 @@ unsafe impl Sync for PolicyObject {}
 static POLICY_VTABLE: FakeVtable<3> =
     FakeVtable([MesherGame::unused as *const (), MesherGame::unused as *const (), MesherGame::policy_get as *const ()]);
 static POLICY: PolicyObject = PolicyObject { vtable: &POLICY_VTABLE };
+// A stand-in sampler policy, as the game builds those of methods 1 to 4: the vtable, the method byte at 8 and the biome
+// sampler at 10h.
+#[repr(C)]
+struct SamplerPolicyObject {
+    vtable: &'static FakeVtable<3>,
+    method: u64,
+    sampler: Option<extern "C" fn(usize, *const [i32; 3]) -> u32>,
+}
+
+// SAFETY: the static holds a reference to a static table of code addresses, a plain word and a function pointer.
+unsafe impl Sync for SamplerPolicyObject {}
+
+static SAMPLER_POLICIES: [SamplerPolicyObject; 4] = [
+    SamplerPolicyObject { vtable: &POLICY_VTABLE, method: 1, sampler: Some(MesherGame::foliage_sampler) },
+    SamplerPolicyObject { vtable: &POLICY_VTABLE, method: 2, sampler: Some(MesherGame::foliage_sampler) },
+    SamplerPolicyObject { vtable: &POLICY_VTABLE, method: 3, sampler: Some(MesherGame::foliage_sampler) },
+    SamplerPolicyObject { vtable: &POLICY_VTABLE, method: 4, sampler: Some(MesherGame::foliage_sampler) },
+];
 // The stand-in biome every column has.
 static BIOME: [u64; 4] = [0; 4];
 // The method `getTessellationPolicy` was last asked for.
 static POLICY_METHOD: AtomicU8 = AtomicU8::new(0);
+// The colour the stand-in tessellator writes to each vertex: white, or what a test set.
+static VERTEX_COLOR: AtomicU32 = AtomicU32::new(0xFFFF_FFFF);
+// The render layer of each stand-in block a test set, by block address; every other block is in layer 0.
+static LAYERS: Mutex<Vec<(usize, u8)>> = Mutex::new(Vec::new());
+// The stand-in blocks that read the block above them through the tessellator's block source, as a door reads its other
+// half, by block address.
+static ABOVE_READERS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 // The stand-in `BlockGraphics` of each block kind: the `BlockShape` at 10h. The flower is a crossed plant (shape 1).
 static GRAPHICS: [[u32; 8]; 7] = {
     let mut graphics = [[0u32; 8]; 7];
@@ -60,6 +85,8 @@ impl MesherGame {
     pub const WATER_COLOR: u32 = 0xFF20_4060;
     /// The colour the stand-in tessellation policy gives, red, green, blue, alpha.
     pub const POLICY_COLOR: [f32; 4] = [0.5, 1.0, 0.25, 1.0];
+    /// The colour the stand-in foliage sampler gives, as the game packs it (red, green, blue in the low three bytes).
+    pub const FOLIAGE_COLOR: u32 = 0x0010_8040;
 
     /// The entries of the block reads, the render entries of `RenderGame` that are not among them, and the mesher entries;
     /// `without` names entries to leave out. Clears the recorded calls.
@@ -98,6 +125,10 @@ impl MesherGame {
             ("MeshData.dtor", function(Self::data_dtor as *const () as usize)),
             ("MeshData.moveAssign", function(Self::data_move as *const () as usize)),
             ("LevelChunk.getBiome", function(Self::get_biome as *const () as usize)),
+            (
+                "BlockSource.vtable",
+                (EntryKind::Global, super::ActorGame::block_source_vtables().0 as u64 - Harness::BASE),
+            ),
             ("BiomeColorSampling.getWaterColor", function(Self::water_color as *const () as usize)),
         ];
         for (name, (kind, value)) in more {
@@ -105,6 +136,7 @@ impl MesherGame {
                 entries.push((name, Resolved { kind, value, recipes_agreeing: 2 }));
             }
         }
+        entries.extend(super::PipelineGame::entries(without));
         entries
     }
 
@@ -117,6 +149,22 @@ impl MesherGame {
         LOG.lock().unwrap().push(line);
     }
 
+    /// The colour the stand-in tessellator writes to every vertex from now on, as the game would colour a block itself.
+    pub fn set_vertex_color(color: u32) {
+        VERTEX_COLOR.store(color, Ordering::SeqCst);
+    }
+
+    /// Makes the stand-in tessellation of `kind` read the block above through `BlockSource::getBlock` of the tessellator's
+    /// block source (slot 2 of its vtable), as a door reads its other half, and record it as `reads above=<kind>`.
+    pub fn read_above(kind: ChunkKind) {
+        ABOVE_READERS.lock().unwrap().push(ChunkGame::block(kind));
+    }
+
+    /// Gives the stand-in block `kind` the render layer `layer` (`Block::getRenderLayer`); every other kind keeps 0.
+    pub fn set_layer(kind: ChunkKind, layer: u8) {
+        LAYERS.lock().unwrap().push((ChunkGame::block(kind), layer));
+    }
+
     /// Gives the stand-in block type of `kind` the tint method `method` (`BlockType.mTintMethod`).
     pub fn set_tint(kind: ChunkKind, method: u8) {
         // SAFETY: the stand-in block type is 110h bytes; the method byte lies at `TINT_AT`.
@@ -127,10 +175,29 @@ impl MesherGame {
         0
     }
 
-    // `TessellationPolicy const& BiomeColorSampling::getTessellationPolicy(TintMethod)`: the one stand-in policy.
+    // `TessellationPolicy const& BiomeColorSampling::getTessellationPolicy(TintMethod)`: a sampler policy for methods 1
+    // to 4, the plain stand-in policy for the others.
     extern "C" fn policy_of(method: u8) -> usize {
         POLICY_METHOD.store(method, Ordering::SeqCst);
-        std::ptr::from_ref(&POLICY).addr()
+        match method {
+            1..=4 => std::ptr::from_ref(&SAMPLER_POLICIES[usize::from(method) - 1]).addr(),
+            _ => std::ptr::from_ref(&POLICY).addr(),
+        }
+    }
+
+    // A foliage sampler, `int (Biome const&, BlockPos const&)`: the packed colour in eax.
+    extern "C" fn foliage_sampler(biome: usize, pos: *const [i32; 3]) -> u32 {
+        assert_eq!(biome, std::ptr::from_ref(&BIOME).addr());
+        // SAFETY: the loader passes a live position.
+        let pos = unsafe { pos.read() };
+        Self::record(format!(
+            "policy sampler method={} pos={},{},{}",
+            POLICY_METHOD.load(Ordering::SeqCst),
+            pos[0],
+            pos[1],
+            pos[2]
+        ));
+        Self::FOLIAGE_COLOR
     }
 
     // `mce::Color TessellationPolicy::get(Block const&, BlockSource&, BlockPos const&, BiomeTintCache const*) const`: the
@@ -304,12 +371,25 @@ impl MesherGame {
             cell(1, pos),
             Self::kind(read(cache)),
         ));
+        if ABOVE_READERS.lock().unwrap().contains(&block) {
+            let above = [pos[0], pos[1] + 1, pos[2]];
+            // SAFETY: the region at 8 is the block source `setRegion` gave, a live object whose first word is its vtable;
+            // slot 2 is `getBlock`.
+            let found = unsafe {
+                let region = ((this + 8) as *const usize).read_unaligned();
+                let vtable = (region as *const usize).read();
+                let get_block: extern "C" fn(usize, *const [i32; 3]) -> usize =
+                    std::mem::transmute(((vtable + 2 * 8) as *const usize).read());
+                get_block(region, &raw const above)
+            };
+            Self::record(format!("reads above={}", Self::kind(found)));
+        }
         let [x, y, z] = pos.map(|axis| axis as f32);
         let top = [[x, y + 1.0, z], [x + 1.0, y + 1.0, z], [x + 1.0, y + 1.0, z + 1.0], [x, y + 1.0, z + 1.0]];
         // SAFETY: the loader's tessellator is the stand-in one, with an open list.
         unsafe {
             Self::push(tessellator + 0x10, &top);
-            Self::push(tessellator + 0x70, &[0xFFFF_FFFFu32; 4]);
+            Self::push(tessellator + 0x70, &[VERTEX_COLOR.load(Ordering::SeqCst); 4]);
             let count = (tessellator + 0x298) as *mut u32;
             count.write(count.read() + 4);
         }
@@ -379,9 +459,9 @@ impl MesherGame {
         Self::kind_index(block).map_or(0, |kind| std::ptr::from_ref(&GRAPHICS[kind]).addr())
     }
 
-    // `BlockRenderLayer Block::getRenderLayer() const`: 0 for every kind.
-    extern "C" fn render_layer(_block: usize) -> u8 {
-        0
+    // `BlockRenderLayer Block::getRenderLayer() const`: the layer `set_layer` gave the block, else 0.
+    extern "C" fn render_layer(block: usize) -> u8 {
+        LAYERS.lock().unwrap().iter().rev().find(|(kind, _)| *kind == block).map_or(0, |(_, layer)| *layer)
     }
 
     // `int BlockType::getExtraRenderLayers() const`: layer 3 for water, none for the others.

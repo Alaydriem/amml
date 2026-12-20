@@ -38,6 +38,9 @@ pub struct MeshCalls {
     pub item_in_hand_renderer_slot: usize,
     /// The offset of the blend-block `MaterialPtr` in `ItemInHandRenderer`.
     pub blend_material: usize,
+    /// The offset of the alpha-test `MaterialPtr` (`entity_alphatest`) in `ItemInHandRenderer`; `None` when the optional
+    /// entry is missing, and then every part of a block mesh draws with the blend-block material.
+    pub alpha_test_material: Option<usize>,
     /// The offset of the atlas `TexturePtr` in `LevelRenderer`.
     pub atlas_texture: usize,
 }
@@ -107,6 +110,7 @@ impl MeshCalls {
             ],
             item_in_hand_renderer_slot: offset("ClientInstance.getItemInHandRenderer")?,
             blend_material: offset("ItemInHandRenderer.mMatBlendBlock")?,
+            alpha_test_material: offset("ItemInHandRenderer.mMatAlphaTestBlock").ok(),
             atlas_texture: offset("LevelRenderer.mAtlasTexture")?,
         })
     }
