@@ -26,24 +26,14 @@ fn the_wanted_entries_are_the_union_over_all_mods_plus_the_loader_entries() {
 
     let wanted: Vec<String> = HostStartup::wanted(&mods).into_iter().map(|EntryId(id)| id).collect();
 
-    assert_eq!(
-        wanted,
-        [
-            "MinecraftScreenModel.getVersionString",
-            "core.operator_delete",
-            "core.operator_new",
-            "x.one",
-            "x.two",
-            "y.three"
-        ]
-    );
+    assert_eq!(wanted, ["core.operator_delete", "core.operator_new", "x.one", "x.two", "y.three"]);
 }
 
 #[test]
 fn without_mods_only_the_loader_entries_are_wanted() {
     let wanted: Vec<String> = HostStartup::wanted(&[]).into_iter().map(|EntryId(id)| id).collect();
 
-    assert_eq!(wanted, ["MinecraftScreenModel.getVersionString", "core.operator_delete", "core.operator_new"]);
+    assert_eq!(wanted, ["core.operator_delete", "core.operator_new"]);
 }
 
 #[test]

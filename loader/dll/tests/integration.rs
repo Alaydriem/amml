@@ -86,7 +86,6 @@ mod time_table;
 mod ui_input_adapter;
 mod ui_table;
 mod use_build_detours;
-mod version_label;
 mod window;
 mod wire_adapter;
 mod world_info;

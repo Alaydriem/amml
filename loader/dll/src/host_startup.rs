@@ -8,7 +8,7 @@ use amml_runtime::{
 
 use crate::{
     GameHeap, HeapCheck, HostError, HostInputs, HostPaths, HostProcess, LlSymbols, LoaderConfig, LoaderLog,
-    LoaderSettings, LoaderState, ModLoader, VersionLabel,
+    LoaderSettings, LoaderState, ModLoader,
 };
 
 /// The steps of the host: what `ll_mod_load`, `ll_mod_enable`, `ll_mod_disable` and `ll_mod_unload`
@@ -20,13 +20,11 @@ use crate::{
 pub struct HostStartup;
 
 impl HostStartup {
-    /// Every entry a mod lists, and the ones the loader itself needs (the game heap and the version
-    /// label), sorted and without repeats.
+    /// Every entry a mod lists, and the ones the loader itself needs (the game heap), sorted and without repeats.
     pub fn wanted(mods: &[ModSpec]) -> Vec<EntryId> {
         let mut wanted: BTreeSet<EntryId> = mods.iter().flat_map(|spec| spec.entries.iter().cloned()).collect();
         wanted.insert(EntryId(GameHeap::NEW_ID.to_string()));
         wanted.insert(EntryId(GameHeap::DELETE_ID.to_string()));
-        wanted.insert(EntryId(VersionLabel::ENTRY_ID.to_string()));
         wanted.into_iter().collect()
     }
 
@@ -130,7 +128,6 @@ impl HostStartup {
         }
         before_mods(state);
         ModLoader::new(state).load_all(&scan.mods);
-        VersionLabel::install(state, VersionLabel::new(&VersionLabel::instance_name(&paths.game)));
         Ok(())
     }
 

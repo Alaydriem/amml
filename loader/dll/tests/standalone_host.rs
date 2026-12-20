@@ -366,7 +366,6 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "MinecraftGame.vtable",
             "MinecraftInputHandler.mInputHandler",
             "MinecraftPackets.createPacket",
-            "MinecraftScreenModel.getVersionString",
             "MinecraftUIRenderContext.drawImage",
             "MinecraftUIRenderContext.drawRectangle",
             "MinecraftUIRenderContext.drawText",

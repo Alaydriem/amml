@@ -80,7 +80,6 @@ mod trace_hooks;
 pub mod ui_scope;
 pub mod ui_table;
 pub mod use_row;
-pub mod version_label;
 pub mod window;
 pub mod window_table;
 pub mod world_table;
@@ -211,7 +210,6 @@ pub use time_table::TimeTable;
 pub use ui_scope::UiScope;
 pub use ui_table::UiTable;
 pub use use_row::UseRow;
-pub use version_label::VersionLabel;
 pub use window::{
     CursorShapes, MessageCall, ProcOutcome, RouterState, SizeMessage, SizeRequests, SurrogateJoin, WindowProc,
     WindowProcDepth, WindowService,
