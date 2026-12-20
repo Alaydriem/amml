@@ -26,7 +26,7 @@ impl TokenWriter {
         let mut out = String::new();
         out.push_str(OutputTree::HEADER);
         out.push('\n');
-        out.push_str(&format!("use {}::{family_trait};\n\n", Self::trait_root(token.owner)));
+        out.push_str(&format!("use {}::{family_trait};\n\n", Self::trait_root(&token.owner)));
         out.push_str(&Self::doc(name, token.entry.description.as_deref(), ""));
         out.push_str(&format!("pub struct {struct_name};\n\n"));
         out.push_str(&format!("impl {family_trait} for {struct_name} {{\n"));
@@ -51,11 +51,8 @@ impl TokenWriter {
     }
 
     /// Where the token traits live, seen from a crate.
-    pub fn trait_root(owner: Owner) -> &'static str {
-        match owner {
-            Owner::AmmlUi => "crate::tokens",
-            Owner::StudioUi => "amml_ui::tokens",
-        }
+    pub fn trait_root(owner: &Owner) -> &'static str {
+        if owner.is_kit() { "crate::tokens" } else { "amml_ui::tokens" }
     }
 
     /// `/// Paper: <name>. <description>` doc lines, each indented by `indent`.

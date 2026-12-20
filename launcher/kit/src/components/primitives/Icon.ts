@@ -12,6 +12,9 @@ export interface IconShape {
 
 export const ICONS = {
     plus: { strokes: ["M12 5v14M5 12h14"] },
+    download: { strokes: ["M12 4v11M7 10l5 5 5-5M5 20h14"] },
+    layers: { strokes: ["M12 3l9 5-9 5-9-5 9-5z", "M3 13l9 5 9-5"] },
+    eye: { circles: [[12, 12, 3]], strokes: ["M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"] },
     "arrow-up": { strokes: ["M12 19V5M5 12l7-7 7 7"] },
     refresh: { strokes: ["M21 12a9 9 0 1 1-2.64-6.36", "M21 3v6h-6"] },
     settings: {

@@ -9,7 +9,7 @@
     import { Template } from "../text/Template";
     import type { NewInstanceModsScreenProps } from "./NewInstanceModsScreen";
 
-    let { mods, selected, loading, canCreate, text, onback, ontoggle, oncreate }: NewInstanceModsScreenProps = $props();
+    let { mods, selected, loading, canCreate, notCopied = [], text, onback, ontoggle, oncreate }: NewInstanceModsScreenProps = $props();
 
     const placeholders = [1, 2, 3, 4, 5, 6];
     const create = $derived(loading ? text.createLoading : Template.plural(text.create, selected.length));
@@ -48,6 +48,11 @@
                 {/if}
             </ul>
         </div>
+        {#if !loading && notCopied.length > 0}
+            <p class="amml-screen__not-copied" role="status">
+                {Template.fill(text.notCopied, { names: notCopied.join(", ") })}
+            </p>
+        {/if}
     </div>
     <WizardFooter
         text={{ secondary: text.back, primary: create }}
@@ -101,6 +106,13 @@
         margin: 0;
         padding: 0;
         list-style: none;
+    }
+
+    .amml-screen__not-copied {
+        max-width: 640px;
+        margin: 12px 0;
+        color: var(--color-rad-warn);
+        font-size: var(--text-rad-body-sm);
     }
 
     .amml-screen__loading {

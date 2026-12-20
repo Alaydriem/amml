@@ -3,7 +3,17 @@
     import { DialogFocus, type DialogProps } from "./Dialog";
     import { LayerStack } from "./LayerStack";
 
-    let { open = false, title, eyebrow, size = "md", inline = false, onclose, children, actions }: DialogProps = $props();
+    let {
+        open = false,
+        title,
+        eyebrow,
+        eyebrowTone = "warn",
+        size = "md",
+        inline = false,
+        onclose,
+        children,
+        actions,
+    }: DialogProps = $props();
 
     let card: HTMLElement | undefined = $state();
     const titleId = $props.id();
@@ -53,7 +63,7 @@
             onkeydown={inline ? onkeydown : undefined}
         >
             {#if eyebrow}
-                <Eyebrow size="sm" tone="warn">{eyebrow}</Eyebrow>
+                <Eyebrow size="sm" tone={eyebrowTone}>{eyebrow}</Eyebrow>
             {/if}
             <h2 class="amml-dialog__title" id={titleId}>{title}</h2>
             <div class="amml-dialog__body">{@render children()}</div>
@@ -102,6 +112,11 @@
     .amml-dialog--lg {
         width: 448px;
         gap: 14px;
+    }
+
+    .amml-dialog--xl {
+        width: 520px;
+        gap: 16px;
     }
 
     .amml-dialog__title {

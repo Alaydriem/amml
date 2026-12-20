@@ -1,6 +1,7 @@
 import { ApiFault } from "#lib/api/ApiFault.ts";
 import type { LauncherApi } from "#lib/api/LauncherApi.ts";
 import type { FaultView } from "#lib/bindings/FaultView.ts";
+import type { InstanceView } from "#lib/bindings/InstanceView.ts";
 import type { NameProblemView } from "#lib/bindings/NameProblemView.ts";
 import type { VersionView } from "#lib/bindings/VersionView.ts";
 import { VersionPresenter } from "#lib/present/VersionPresenter.ts";
@@ -15,12 +16,14 @@ import {
     type GameVersion,
     type ModCard,
     type NewInstanceSummary,
+    type Option,
 } from "@amml/launcher-kit";
+import { I18n } from "#lib/i18n/index.ts";
 import type { Navigate } from "./Navigate.ts";
 
 export type NewInstanceApi = Pick<
     typeof LauncherApi,
-    "versionsList" | "settingsGet" | "instancesList" | "nameProblem" | "instanceCreate" | "newInstanceMods"
+    "versionsList" | "settingsGet" | "instancesList" | "nameProblem" | "instanceCreate" | "newInstanceMods" | "modsList"
 >;
 
 // The new instance screen: step 1 holds the versions of a channel, the name and where the worlds live; step 2 the mods.
@@ -37,16 +40,30 @@ export class NewInstanceStore {
     name = $state("");
     dataMode = $state<DataMode>("shared");
     takenNames = $state<string[]>([]);
+    instances = $state<InstanceView[]>([]);
+    // the instance whose mod settings the new one gets; null for no copy
+    copyFrom = $state<string | null>(null);
     problem = $state<NameProblemView | null>(null);
     fault = $state<FaultView | null>(null);
     step = $state<1 | 2>(1);
     mods = $state<ModCard[]>([]);
     selected = $state<string[]>([]);
+    // the mods of the copy source, read with the mod list; empty without a source
+    sourceMods = $state<{ id: string; name: string }[]>([]);
     modsLoading = $state(false);
     creating = $state(false);
 
     readonly text = $derived(NewInstanceTextSet.build());
     readonly modsText = $derived(NewInstanceModsTextSet.build());
+    // every instance; a running one shows but cannot be picked
+    readonly copySources = $derived<Option[]>(
+        this.instances.map((instance) =>
+            instance.runningSince === null
+                ? { id: instance.name, label: instance.name }
+                : { id: instance.name, label: I18n.tf("{name} · running, close it first", { name: instance.name }), disabled: true },
+        ),
+    );
+    readonly notCopied = $derived(NewInstanceModsScreenRules.notCopied(this.sourceMods, this.selected));
     readonly canCreateMods = $derived(this.step === 2 && !this.modsLoading && this.fault === null && !this.creating);
     readonly gameVersions = $derived<GameVersion[]>(this.versions.map((view) => VersionPresenter.toGameVersion(view)));
     // the kit form refuses a name that is taken; a name the bridge says is taken is passed on as taken
@@ -82,6 +99,7 @@ export class NewInstanceStore {
         try {
             const [settings, instances] = await Promise.all([this.api.settingsGet(), this.api.instancesList()]);
             this.previewOn = settings.preview;
+            this.instances = instances;
             this.takenNames = instances.map((instance) => instance.name);
             await this.loadVersions();
         } catch (error) {
@@ -107,6 +125,13 @@ export class NewInstanceStore {
 
     setDataMode(mode: DataMode): void {
         this.dataMode = mode;
+    }
+
+    // A running instance cannot be the source: its files may be in the middle of a write.
+    setCopyFrom(name: string | null): void {
+        const source = this.copySources.find((option) => option.id === name);
+        if (name !== null && (source === undefined || source.disabled === true)) return;
+        this.copyFrom = name;
     }
 
     // Each change of the name asks the bridge whether the name can be used.
@@ -145,6 +170,7 @@ export class NewInstanceStore {
         this.step = 1;
         this.mods = [];
         this.selected = [];
+        this.sourceMods = [];
         this.modsLoading = false;
         this.fault = null;
     }
@@ -164,6 +190,7 @@ export class NewInstanceStore {
                 this.channel === "preview",
                 this.dataMode === "own",
                 [...this.selected],
+                this.copyFrom,
             );
             this.navigate("/instances/install");
         } catch (error) {
@@ -182,11 +209,19 @@ export class NewInstanceStore {
         this.mods = [];
         this.selected = [];
         try {
-            const views = await this.api.newInstanceMods(version);
+            const source = this.copyFrom;
+            const [views, sourceMods] = await Promise.all([
+                this.api.newInstanceMods(version),
+                source === null ? Promise.resolve(null) : this.api.modsList(source),
+            ]);
             if (load !== this.modsLoad || this.step !== 2) return;
             const coreNote = this.modsText.core;
             this.mods = views.map((view) => CatalogPresenter.toNewInstanceCard(view, coreNote));
-            this.selected = NewInstanceModsScreenRules.initial(this.mods);
+            this.sourceMods = (sourceMods ?? []).map((mod) => ({ id: mod.id, name: mod.title ?? mod.id }));
+            this.selected =
+                sourceMods === null
+                    ? NewInstanceModsScreenRules.initial(this.mods)
+                    : NewInstanceModsScreenRules.fromSource(this.mods, sourceMods.map((mod) => mod.id));
         } catch (error) {
             if (load === this.modsLoad && this.step === 2) this.fault = ApiFault.of(error);
         } finally {

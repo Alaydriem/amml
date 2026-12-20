@@ -1,5 +1,5 @@
 use super::{AssetFetcher, FileHash, MsiHold, ZipGuard};
-use crate::{Asset, CoreProgress, GameInputPackage, LauncherError};
+use crate::{Asset, CoreProgress, GameInputPackage, LauncherError, ZipLimits};
 use amml_gdk::{CancelFlag, GdkError, PowerShellText};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -71,13 +71,13 @@ impl GameInput {
     fn unpack(&self, package: &Path, folder: &Path, scratch: &Path) -> Result<PathBuf, LauncherError> {
         let mut archive = ZipArchive::new(std::fs::File::open(package)?)
             .map_err(|error| ZipGuard::bad(package.to_path_buf(), error.to_string()))?;
-        let entries = ZipGuard::entries(&mut archive)?;
+        let entries = ZipGuard::entries(&mut archive, &ZipLimits::MOD)?;
         let entry_path = Path::new(&self.package.msi_entry);
         let Some(found) = entries.iter().find(|(_, path)| path == entry_path) else {
             return Err(ZipGuard::bad(package.to_path_buf(), format!("has no {}", self.package.msi_entry)));
         };
         let prefix = entry_path.parent().unwrap_or(Path::new(""));
-        ZipGuard::extract(&mut archive, std::slice::from_ref(found), prefix, scratch)?;
+        ZipGuard::extract(&mut archive, std::slice::from_ref(found), prefix, scratch, &ZipLimits::MOD)?;
         let name = entry_path.file_name().unwrap_or_default();
         let extracted = scratch.join(name);
         let sha256 = FileHash::sha256(&extracted)?;

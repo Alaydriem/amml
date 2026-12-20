@@ -12,6 +12,7 @@ use crate::tokens::{SpacingToken, spacing};
 
 /// Paper: Widgets, `Widget / Status pill`. A dot and a word on a soft fill; one look for every
 /// status, the tone picks the colour. Not interactive.
+#[derive(Debug, Clone)]
 pub struct StatusPill {
     tone: PillTone,
     text: Text,

@@ -2,17 +2,21 @@
     import Checkbox from "../primitives/Checkbox.svelte";
     import type { ChoiceRowProps } from "./ChoiceRow";
 
-    let { id, title, detail, meta, selected = false, stop = true, onselect, onkeydown }: ChoiceRowProps = $props();
+    let { id, title, detail, meta, selected = false, disabled = false, stop = true, onselect, onkeydown }: ChoiceRowProps = $props();
 </script>
 
 <button
     class="amml-choice-row amml-row"
     class:amml-row--selected={selected}
+    class:amml-choice-row--off={disabled}
     type="button"
     role="radio"
     aria-checked={selected}
+    aria-disabled={disabled ? "true" : undefined}
     tabindex={stop ? 0 : -1}
-    onclick={() => onselect?.(id)}
+    onclick={() => {
+        if (!disabled) onselect?.(id);
+    }}
     {onkeydown}
 >
     <Checkbox decorative variant="marker" checked={selected} />
@@ -38,6 +42,11 @@
         color: inherit;
         font: inherit;
         text-align: left;
+    }
+
+    .amml-choice-row--off {
+        opacity: var(--opacity-rad-disabled);
+        cursor: not-allowed;
     }
 
     .amml-choice-row:last-child {

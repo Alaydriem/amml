@@ -1,5 +1,5 @@
 use super::ZipGuard;
-use crate::LauncherError;
+use crate::{LauncherError, ZipLimits};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
@@ -17,7 +17,7 @@ impl AmmlArchive {
 
     pub fn open(path: &Path) -> Result<AmmlArchive, LauncherError> {
         let mut archive = Self::archive(path)?;
-        let entries = ZipGuard::entries(&mut archive)?;
+        let entries = ZipGuard::entries(&mut archive, &ZipLimits::MOD)?;
         let bad = |reason: &str| ZipGuard::bad(path.to_path_buf(), reason.to_string());
         let mut files = Vec::new();
         for (index, entry) in &entries {
@@ -69,8 +69,8 @@ impl AmmlArchive {
 
     pub fn extract_to(&self, dest: &Path) -> Result<(), LauncherError> {
         let mut archive = Self::archive(&self.path)?;
-        let entries = ZipGuard::entries(&mut archive)?;
-        ZipGuard::extract(&mut archive, &entries, Path::new(""), dest)
+        let entries = ZipGuard::entries(&mut archive, &ZipLimits::MOD)?;
+        ZipGuard::extract(&mut archive, &entries, Path::new(""), dest, &ZipLimits::MOD)
     }
 
     fn archive(path: &Path) -> Result<ZipArchive<File>, LauncherError> {

@@ -39,3 +39,16 @@ fn clones_share_one_inspector() {
     processes.start(10, PathBuf::from("C:\\amml\\instances\\one\\Minecraft.Windows.exe"));
     assert!(copy.ensure_stopped(&PathBuf::from("C:\\amml\\instances\\one"), "one").is_err());
 }
+
+#[test]
+fn running_in_names_only_instances_whose_folder_runs_the_game() {
+    let processes = FakeProcesses::new();
+    processes.start(10, PathBuf::from("c:/AMML/Instances/ONE/minecraft.windows.exe"));
+    processes.start(11, PathBuf::from("C:\\amml\\instances\\one-b\\Minecraft.Windows.exe"));
+    let guard = InstanceGuard::new(Arc::new(processes));
+    let instances = vec![
+        ("one".to_string(), PathBuf::from("C:\\amml\\instances\\one")),
+        ("two".to_string(), PathBuf::from("C:\\amml\\instances\\two")),
+    ];
+    assert_eq!(guard.running_in(&instances).unwrap_or_default(), vec!["one".to_string()]);
+}

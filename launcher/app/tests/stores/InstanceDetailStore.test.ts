@@ -30,6 +30,11 @@ function api(mods: ModView[], overrides: Partial<InstanceDetailApi> = {}): Insta
         openPath: vi.fn(async () => {}),
         instanceLaunch: vi.fn(async () => {}),
         instanceDelete: vi.fn(async () => {}),
+        instanceWorlds: vi.fn(async () => []),
+        instancePacks: vi.fn(async () => []),
+        dataTargets: vi.fn(async () => [
+            { id: "shared", folder: "C:\\amml\\data", shared: true, instances: ["play"], running: [] },
+        ]),
         ...overrides,
     };
 }
@@ -159,5 +164,67 @@ describe("InstanceDetailStore", () => {
 
         expect(detail.installed().map((held) => held.origin)).toEqual(["core", "registry", "registry", "registry", "url"]);
         expect(detail.header()?.name).toBe("play");
+    });
+});
+
+describe("InstanceDetailStore tabs", () => {
+    it("tabs load lists when opened", async () => {
+        const world = {
+            id: "w1",
+            name: "One",
+            folder: "C:\\w1",
+            mode: "survival",
+            bytes: 2_000_000,
+            lastPlayed: null,
+            packs: [],
+            readable: true,
+        };
+        const instanceWorlds = vi.fn(async () => [world]);
+        const detail = store([], { instanceWorlds });
+        await detail.load();
+
+        await detail.setTab("worlds");
+
+        expect(detail.tab).toBe("worlds");
+        expect(instanceWorlds).toHaveBeenCalledWith("play");
+        expect(detail.worldModels().map((entry) => entry.name)).toEqual(["One"]);
+        expect(detail.targetId()).toBe("shared");
+        expect(detail.where()?.folder).toBe("C:\\amml\\data");
+        expect(detail.where()?.text.label).toBe("Shared data.");
+    });
+
+    it("a tab change and an import clear the search", async () => {
+        const detail = store([]);
+        await detail.setTab("worlds");
+        detail.query = "sky";
+
+        await detail.setTab("worlds");
+        expect(detail.query).toBe("sky");
+        await detail.setTab("packs");
+        expect(detail.query).toBe("");
+        detail.query = "tools";
+        await detail.imported("packs");
+        expect(detail.query).toBe("");
+    });
+
+    it("an import that ends opens the tab of what it wrote", async () => {
+        const detail = store([]);
+        await detail.load();
+
+        await detail.imported("packs");
+
+        expect(detail.tab).toBe("packs");
+    });
+});
+
+describe("InstanceDetailStore folders", () => {
+    it("the packs folder button opens the shared pack folders", async () => {
+        const openPath = vi.fn(async () => {});
+        const detail = store([], { openPath });
+        await detail.loadData();
+
+        await detail.openDataFolder("packs");
+
+        expect(openPath).toHaveBeenCalledWith("C:\\amml\\data\\Minecraft Bedrock\\Users\\Shared\\games\\com.mojang");
     });
 });

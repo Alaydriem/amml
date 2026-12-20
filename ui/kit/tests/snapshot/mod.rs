@@ -212,3 +212,8 @@ fn snapshot_caption() {
 fn snapshot_carousel() {
     SheetSnapshot::check(GallerySheet::Carousel);
 }
+
+#[test]
+fn snapshot_entry_button() {
+    SheetSnapshot::check(GallerySheet::EntryButton);
+}

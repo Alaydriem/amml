@@ -29,6 +29,9 @@ impl InstallSteps {
     const FINISH: &'static str = "finish";
     const MANAGER_WAIT: &'static str = "manager-wait";
     const SETUP_SETTINGS: &'static str = "setup-settings";
+    const COPY_SETTINGS: &'static str = "copy-settings";
+    const IMPORT: &'static str = "import";
+    const EXPORT: &'static str = "export";
     const COPY_STEPS: [&'static str; 3] = ["setup-check", "setup-measure", "setup-copy"];
     const MOD_PREFIX: &'static str = "mod:";
     const VERSION_STEPS: [&'static str; 9] = [
@@ -54,6 +57,12 @@ impl InstallSteps {
         ids.extend(mod_ids.into_iter().map(|id| format!("{}{id}", Self::MOD_PREFIX)));
         ids.push(Self::FINISH.to_string());
         Self::from_ids(ids)
+    }
+
+    // a new instance that also gets the mod settings of another instance: the copy step comes before the finish
+    pub fn with_settings_copy(mut self) -> InstallSteps {
+        self.insert_before_finish(Self::COPY_SETTINGS.to_string());
+        self
     }
 
     pub fn for_mods(mod_ids: Vec<String>) -> InstallSteps {
@@ -94,6 +103,15 @@ impl InstallSteps {
     // a copy of worlds on its own: the setup steps without the settings
     pub fn for_copy() -> InstallSteps {
         Self::from_ids(Self::COPY_STEPS.map(String::from).to_vec())
+    }
+
+    // an import: one step that shows the bytes written, then the finish
+    pub fn for_import() -> InstallSteps {
+        Self::single(Self::IMPORT)
+    }
+
+    pub fn for_export() -> InstallSteps {
+        Self::single(Self::EXPORT)
     }
 
     // one named step and the finish
@@ -185,6 +203,17 @@ impl InstallSteps {
                 changed
             }
             CoreProgress::SavingSettings => self.activate_named(Self::SETUP_SETTINGS, now),
+            CoreProgress::CopyingSettings { .. } => self.activate_named(Self::COPY_SETTINGS, now),
+            CoreProgress::Importing { detail, progress } => {
+                let changed = self.activate_named(Self::IMPORT, now);
+                self.record(progress.bytes_done, progress.bytes_total, Some(detail.clone()), now);
+                changed
+            }
+            CoreProgress::Exporting { detail, progress } => {
+                let changed = self.activate_named(Self::EXPORT, now);
+                self.record(progress.bytes_done, progress.bytes_total, Some(detail.clone()), now);
+                changed
+            }
         }
     }
 

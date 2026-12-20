@@ -223,3 +223,152 @@ fn adopt_candidates_mark_local_build() {
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("loc  1.26.62.01  amml 26.60.5+local (local build)  mods 0"), "{out}");
 }
+
+// the core mod, a default mod (zoom) and a mod that is neither default nor optional (peek)
+fn publish_three(harness: &Harness) {
+    let docs = [
+        harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2),
+        harness.mod_document("alaydriem", "zoom", false, true, "26.60.1", 2),
+        harness.mod_document("alaydriem", "peek", false, false, "26.60.1", 2),
+    ];
+    harness.publish(vec![harness.amml_release("26.60.1", 2, &["1.26.60.5"])], &docs);
+}
+
+// a stopped instance with the core mod and peek; each `config\keys.hcl` holds `<mod> keys`
+fn settings_source(harness: &Harness, name: &str) -> InstanceFolder {
+    let folder = InstanceFolder::create(&instance(harness, name), "1.26.60.05")
+        .with_amml(Some("26.60.1"))
+        .with_mod(true, "amml", "modmanager", Some("26.60.1"), 2)
+        .with_mod(true, "alaydriem", "peek", Some("26.60.1"), 2);
+    for (namespace, mod_name) in [("amml", "modmanager"), ("alaydriem", "peek")] {
+        let keys = folder.mod_folder(true, namespace, mod_name).join("config").join("keys.hcl");
+        std::fs::write(keys, format!("{mod_name} keys")).unwrap();
+    }
+    folder
+}
+
+// `instance new` is not run here: the command line uses the real Store installer. The mods it passes come from
+// `InstanceManager::new_instance_mods_from`, tested with the fake installer.
+#[test]
+fn new_with_copy_from_refuses_a_missing_source_before_any_install() {
+    let harness = Harness::new();
+    publish_three(&harness);
+
+    let (code, out) = run(&harness, &["instance", "new", "1.26.60.5", "test-1", "--copy-from", "nope"]);
+
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("not an instance"), "{out}");
+    assert!(!harness.paths.instance("test-1").exists());
+}
+
+#[test]
+fn copy_settings_without_yes_prints_plan_and_changes_nothing() {
+    let harness = Harness::new();
+    settings_source(&harness, "source");
+    let target = InstanceFolder::create(&instance(&harness, "target"), "1.26.60.05").with_mod(
+        true,
+        "amml",
+        "modmanager",
+        Some("26.60.1"),
+        2,
+    );
+    let before = InstanceFolder::hashes(&target.dir);
+
+    let (code, out) = run(&harness, &["instance", "copy-settings", "source", "target"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("would copy @amml/modmanager: config, data"), "{out}");
+    assert!(out.contains("not copied @alaydriem/peek: not installed in target"), "{out}");
+    assert!(out.contains("--yes"), "{out}");
+    assert_eq!(InstanceFolder::hashes(&target.dir), before);
+}
+
+#[test]
+fn copy_settings_with_yes_copies() {
+    let harness = Harness::new();
+    settings_source(&harness, "source");
+    let target = InstanceFolder::create(&instance(&harness, "target"), "1.26.60.05").with_mod(
+        true,
+        "amml",
+        "modmanager",
+        Some("26.60.1"),
+        2,
+    );
+
+    let (code, out) = run(&harness, &["instance", "copy-settings", "source", "target", "--yes"]);
+
+    assert_eq!(code, 0, "{out}");
+    let keys = target.mod_folder(true, "amml", "modmanager").join("config").join("keys.hcl");
+    assert_eq!(std::fs::read_to_string(keys).unwrap(), "modmanager keys");
+    assert!(out.contains("Copied mod settings from source to target"), "{out}");
+}
+
+fn pack_file(harness: &Harness) -> PathBuf {
+    let text = "{\"header\": {\"name\": \"Tools\", \"uuid\": \"u-tools\", \"version\": [1, 0, 0]}, \"modules\": [{\"type\": \"resources\"}]}";
+    crate::support::Zips::raw(&harness.root.path().join("tools.mcpack"), &[("manifest.json", text.as_bytes())])
+}
+
+fn shared_resource_packs(harness: &Harness) -> PathBuf {
+    harness
+        .root
+        .path()
+        .join("data")
+        .join("Minecraft Bedrock")
+        .join("Users")
+        .join("Shared")
+        .join("games")
+        .join("com.mojang")
+        .join("resource_packs")
+}
+
+#[test]
+fn data_import_without_yes_prints_review_and_writes_nothing() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "shared"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("tools.mcpack: resource Tools 1.0.0 new"), "{out}");
+    assert!(out.contains("--yes"), "{out}");
+    assert!(!shared_resource_packs(&harness).exists());
+}
+
+#[test]
+fn data_import_with_yes_writes() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "shared", "--yes"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(shared_resource_packs(&harness).join("Tools").join("manifest.json").is_file());
+    assert!(out.contains("Imported 1 packs and 0 worlds into shared"), "{out}");
+}
+
+#[test]
+fn data_import_unknown_target_fails() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "nope"]);
+
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("unknown data target nope"), "{out}");
+    assert!(out.contains("shared"), "{out}");
+}
+
+#[test]
+fn data_import_accepts_an_instance_name() {
+    let harness = Harness::new();
+    InstanceFolder::create(&instance(&harness, "one"), "1.26.60.05");
+    let file = pack_file(&harness).to_string_lossy().to_string();
+
+    let (code, out) = run(&harness, &["data", "import", file.as_str(), "--target", "one", "--yes"]);
+
+    assert_eq!(code, 0, "{out}");
+    assert!(shared_resource_packs(&harness).join("Tools").join("manifest.json").is_file());
+}

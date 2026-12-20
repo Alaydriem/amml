@@ -11,6 +11,9 @@ const text = {
     worldsLabel: "Worlds and packs",
     shared: "Shared",
     own: "Own folder",
+    copyLabel: "Copy mod settings from",
+    copyNone: "Don't copy",
+    copyHint: "Each mod's settings and server maps.",
     cancel: "Cancel",
     create: "Create",
 };

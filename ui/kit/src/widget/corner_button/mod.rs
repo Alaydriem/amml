@@ -24,11 +24,11 @@ impl CornerButton {
     /// Paper: Corner buttons, the height of both buttons and the side of the square one.
     pub const HEIGHT: f32 = 45.0;
     /// Paper: Corner buttons, the mark tile's side.
-    const MARK: f32 = 26.0;
+    pub(crate) const MARK: f32 = 26.0;
     /// Paper: Corner buttons, the labelled button's left and right padding, and the gap after the mark.
-    const PAD_LEFT: f32 = 10.0;
-    const PAD_RIGHT: f32 = 18.0;
-    const GAP: f32 = 10.0;
+    pub(crate) const PAD_LEFT: f32 = 10.0;
+    pub(crate) const PAD_RIGHT: f32 = 18.0;
+    pub(crate) const GAP: f32 = 10.0;
     const MARK_TEXT: TextStyle = TextStyle::new(TypeSize::Caption, FontFace::Semibold);
     const LABEL: TextStyle = TextStyle::new(TypeSize::Title, FontFace::Semibold);
 

@@ -1,8 +1,13 @@
 import { ApiFault } from "#lib/api/ApiFault.ts";
 import type { LauncherApi } from "#lib/api/LauncherApi.ts";
+import type { DataTargetView } from "#lib/bindings/DataTargetView.ts";
 import type { FaultView } from "#lib/bindings/FaultView.ts";
 import type { InstanceView } from "#lib/bindings/InstanceView.ts";
 import type { ModView } from "#lib/bindings/ModView.ts";
+import type { PackView } from "#lib/bindings/PackView.ts";
+import type { WorldView } from "#lib/bindings/WorldView.ts";
+import { ImportPresenter } from "#lib/present/ImportPresenter.ts";
+import { ImportTextSet } from "#lib/text/ImportTextSet.ts";
 import type { RegistryView } from "#lib/bindings/RegistryView.ts";
 import { InstancePresenter } from "#lib/present/InstancePresenter.ts";
 import { ModPresenter } from "#lib/present/ModPresenter.ts";
@@ -11,7 +16,7 @@ import { FirstRunAdoptTextSet } from "#lib/text/FirstRunAdoptTextSet.ts";
 import { InstanceDetailTextSet } from "#lib/text/InstanceDetailTextSet.ts";
 import { InstancesTextSet } from "#lib/text/InstancesTextSet.ts";
 import { ModNoteTextSet } from "#lib/text/ModNoteTextSet.ts";
-import type { InstalledMod, Instance } from "@amml/launcher-kit";
+import type { InstalledMod, Instance, InstanceDetailTab, Pack, World } from "@amml/launcher-kit";
 import type { Navigate } from "./Navigate.ts";
 
 export type InstanceDetailApi = Pick<
@@ -25,6 +30,9 @@ export type InstanceDetailApi = Pick<
     | "openPath"
     | "instanceLaunch"
     | "instanceDelete"
+    | "instanceWorlds"
+    | "instancePacks"
+    | "dataTargets"
 >;
 
 // The page of one instance: its mods and the actions on them.
@@ -36,6 +44,13 @@ export class InstanceDetailStore {
     // the mod the player asked to remove and has not confirmed yet
     pendingRemove = $state<ModView | null>(null);
     pendingDelete = $state(false);
+    tab = $state<InstanceDetailTab>("mods");
+    // the search text of the worlds or packs tab; a tab change clears it
+    query = $state("");
+    worlds = $state<WorldView[]>([]);
+    packs = $state<PackView[]>([]);
+    // the data folder this instance uses
+    target = $state<DataTargetView | null>(null);
 
     readonly text = $derived(InstanceDetailTextSet.build());
     readonly headerText = $derived(InstancesTextSet.instanceHeader());
@@ -71,6 +86,90 @@ export class InstanceDetailStore {
             this.fault = ApiFault.of(error);
         }
         this.loaded = true;
+        // the tab counts need the lists; a big data folder takes a moment, so the page does not wait for it
+        void this.loadData();
+    }
+
+    // the worlds, the packs and the data folder; read on load, on a tab change and after an import
+    // It runs beside other actions, so it never clears their fault: it only reports its own.
+    async loadData(): Promise<void> {
+        try {
+            const [worlds, packs, targets] = await Promise.all([
+                this.api.instanceWorlds(this.name),
+                this.api.instancePacks(this.name),
+                this.api.dataTargets(),
+            ]);
+            this.worlds = worlds;
+            this.packs = packs;
+            this.target = targets.find((target) => target.instances.includes(this.name)) ?? null;
+        } catch (error) {
+            this.fault = ApiFault.of(error);
+        }
+    }
+
+    async setTab(tab: InstanceDetailTab): Promise<void> {
+        if (tab !== this.tab) this.query = "";
+        this.tab = tab;
+        if (tab !== "mods") await this.loadData();
+    }
+
+    // after an import job ended: the lists are read again and the tab of what it wrote opens
+    async imported(tab: "worlds" | "packs" | null): Promise<void> {
+        await this.loadData();
+        // a search could hide the new rows
+        this.query = "";
+        if (tab !== null) this.tab = tab;
+    }
+
+    targetId(): string | null {
+        return this.target?.id ?? null;
+    }
+
+    worldModels(): World[] {
+        return this.worlds.map((world) => ImportPresenter.world(world));
+    }
+
+    packModels(): Pack[] {
+        return this.packs.map((pack) => ImportPresenter.pack(pack));
+    }
+
+    // the line under the Worlds and Packs tabs: shared or own data, and the folder
+    where(): { text: { label: string; body: string }; folder: string } | undefined {
+        if (this.target === null || this.tab === "mods") return undefined;
+        return {
+            text: ImportTextSet.where(this.target.shared, this.tab, this.others()),
+            folder: this.target.folder,
+        };
+    }
+
+    // what the drop overlay says about where dropped files go
+    dropScope(): string | undefined {
+        if (this.target === null) return undefined;
+        return ImportTextSet.dropScope(this.target.shared, this.others());
+    }
+
+    // the folder and size of a world row, for its menu
+    world(id: string): { folder: string; bytes: number } | undefined {
+        const world = this.worlds.find((entry) => entry.id === id);
+        return world === undefined ? undefined : { folder: world.folder, bytes: world.bytes };
+    }
+
+    async showFolder(path: string): Promise<void> {
+        await this.guard(() => this.api.openPath(path));
+    }
+
+    // the other instances on the same data folder
+    private others(): string[] {
+        return (this.target?.instances ?? []).filter((name) => name !== this.name);
+    }
+
+    // worlds: the user folders that hold `minecraftWorlds`; packs: the shared `com.mojang` folder with the pack folders
+    async openDataFolder(tab: InstanceDetailTab = "worlds"): Promise<void> {
+        const folder = this.target?.folder;
+        if (folder === undefined) return;
+        const bedrock = `${folder}\\Minecraft Bedrock\\Users`;
+        const path = tab === "packs" ? `${bedrock}\\Shared\\games\\com.mojang` : bedrock;
+        await this.guard(() => this.api.openPath(path));
     }
 
     // the mods in the kit's model

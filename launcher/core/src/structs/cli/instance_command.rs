@@ -22,6 +22,17 @@ pub enum InstanceCommand {
         /// Keep the game's data inside the instance instead of the shared data folder
         #[arg(long)]
         own_data: bool,
+        /// Copy the mod settings and data of this instance; the new instance gets the source's listed mods
+        #[arg(long)]
+        copy_from: Option<String>,
+    },
+    /// Copy each mod's settings and data from one instance into the same mods of another
+    CopySettings {
+        from: String,
+        to: String,
+        /// Copy; without it the command only prints what it would copy
+        #[arg(long)]
+        yes: bool,
     },
     /// Delete an instance (its own data goes with it; the shared data folder stays)
     Delete {

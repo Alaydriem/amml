@@ -6,12 +6,32 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/lib/text/NewInstanceTextSet.ts:35
-#: src/lib/text/NewInstanceTextSet.ts:36
+#: src/lib/text/ImportTextSet.ts:10
+msgid " · own data"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:9
+msgid " · shared data"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:132
+msgid ".mcworld · .mcaddon · .mcpack — you choose the data folder next"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:62
+msgid "(running)"
+msgstr ""
+
+#: src/lib/text/NewInstanceTextSet.ts:38
+#: src/lib/text/NewInstanceTextSet.ts:39
 msgid "{count} default mod"
 msgid_plural "{count} default mods"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/lib/text/ImportTextSet.ts:11
+msgid "{count} files"
+msgstr ""
 
 #: src/lib/text/GameVersionsSettingsTextSet.ts:18
 #: src/lib/text/GameVersionsSettingsTextSet.ts:19
@@ -22,6 +42,7 @@ msgid_plural "{count} instances"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/lib/stores/SettingsStore.svelte.ts:348
 #: src/lib/text/FirstRunAdoptTextSet.ts:17
 #: src/lib/text/FirstRunAdoptTextSet.ts:18
 msgid "{count} mod"
@@ -35,6 +56,11 @@ msgid "{count} mod · {fetched}"
 msgid_plural "{count} mods · {fetched}"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/lib/text/ImportTextSet.ts:139
+#: src/lib/text/ImportTextSet.ts:15
+msgid "{count} packs"
+msgstr ""
 
 #: src/lib/stores/CatalogStore.svelte.ts:148
 msgid "{count} results in {registries} registries"
@@ -53,12 +79,18 @@ msgstr[1] ""
 msgid "{count} work with api {api}"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:29
 #: src/lib/text/SharedDataSettingsTextSet.ts:30
+#: src/lib/text/SharedDataSettingsTextSet.ts:31
 msgid "{count} world"
 msgid_plural "{count} worlds"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/lib/text/ImportTextSet.ts:140
+#: src/lib/text/ImportTextSet.ts:17
+#: src/lib/text/ImportTextSet.ts:46
+msgid "{count} worlds"
+msgstr ""
 
 #: src/lib/text/InstancesTextSet.ts:45
 msgid "{data} · {activity}"
@@ -76,7 +108,11 @@ msgstr ""
 msgid "{fetched}"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:32
+#: src/lib/text/ImportTextSet.ts:110
+msgid "{first} and {last}"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:33
 msgid "{folder} · {worlds} · {modified}"
 msgstr ""
 
@@ -88,12 +124,20 @@ msgstr ""
 msgid "{hours} h {minutes} min"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:55
+msgid "{id} · {mode} · {size}"
+msgstr ""
+
 #: src/lib/text/InstanceDetailTextSet.ts:29
 msgid "{id} · {note}"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:64
 msgid "{id} · {registry}"
+msgstr ""
+
+#: src/lib/stores/SettingsStore.svelte.ts:335
+msgid "{instance} (own folder)"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:41
@@ -132,7 +176,7 @@ msgstr ""
 msgid "{n} min"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:454
+#: src/lib/stores/SettingsStore.svelte.ts:553
 #: src/lib/text/ActivityTextSet.ts:25
 msgid "{n} min ago"
 msgstr ""
@@ -149,6 +193,14 @@ msgstr ""
 msgid "{name} · {count}"
 msgstr ""
 
+#: src/lib/stores/NewInstanceStore.svelte.ts:63
+msgid "{name} · running, close it first"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:45
+msgid "{name} is not listed: it is the source."
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:81
 msgid "{name} is offline."
 msgstr ""
@@ -157,12 +209,32 @@ msgstr ""
 msgid "{name} is running."
 msgstr ""
 
-#: src/lib/text/StepTextSet.ts:69
+#: src/lib/text/ImportTextSet.ts:103
+msgid "{name} sees these worlds too."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:104
+msgid "{names} see these worlds too."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:48
+msgid "{names} use {name} {version}."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:49
+msgid "{names} uses {name} {version}."
+msgstr ""
+
+#: src/lib/text/StepTextSet.ts:75
 msgid "{percent}%"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:61
 msgid "{size} · {checksum}"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:44
+msgid "{size} · {mode}"
 msgstr ""
 
 #: src/lib/text/GameVersionsSettingsTextSet.ts:13
@@ -201,6 +273,10 @@ msgstr ""
 msgid "**{label}** · {id}"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:28
+msgid "**{name} is running.** It uses the same data folder, so nothing can be written now. Close the game and this dialog updates by itself."
+msgstr ""
+
 #: src/lib/text/InstancesTextSet.ts:12
 msgid "**{updates} available** in {instances}. Nothing is installed until you ask."
 msgstr ""
@@ -209,8 +285,12 @@ msgstr ""
 msgid "**AMML is copying your worlds into shared data. Do not start Minecraft from the Store during this copy.** Nothing is moved or deleted: your Store worlds stay where they are."
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:25
+#: src/lib/text/InstallProgressTextSet.ts:62
 msgid "**AMML is creating your new instance. Do not start Minecraft from the Store during this install.** This may take a minute or two to complete."
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:29
+msgid "**No file was left behind.** The world and packs are unchanged."
 msgstr ""
 
 #: src/lib/text/DialogsTextSet.ts:26
@@ -221,6 +301,34 @@ msgstr ""
 msgid "**Nothing was changed.** Your Store worlds are where they were. The part copy was removed and no settings were saved."
 msgstr ""
 
+#: src/lib/text/InstallProgressTextSet.ts:17
+msgid "**Nothing was written.** The data folder is as it was."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:27
+msgid "**Own data.** These go into this instance's own folder only. No other instance sees them."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:63
+msgid "**Pick a data folder.** Every instance on that folder sees what you import. The next step shows what is in each file. Nothing is written until you confirm."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:23
+msgid "**Shared data.** These go into {folder}, so {others} get them too. No world changes: turn packs on for a world in the game."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:26
+msgid "**Shared data.** These go into {folder}. No world changes: turn packs on for a world in the game."
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:28
+msgid "**The file is written now.** Leave the game closed until the export ends."
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:16
+msgid "**The files are written now.** Do not start Minecraft on this data folder until the import ends."
+msgstr ""
+
 #: src/lib/text/SetupProgressTextSet.ts:27
 msgid "**The files copied so far stay in shared data.** Try again copies the rest. Your Store worlds are where they were."
 msgstr ""
@@ -229,7 +337,7 @@ msgstr ""
 msgid "**This installs as unofficial.** Nobody has checked this file, and the launcher never looks for updates to it. Only install mods from people you trust."
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:26
+#: src/lib/text/InstallProgressTextSet.ts:63
 msgid "**Your Store version was put back.** It starts as before. No instance folder was made."
 msgstr ""
 
@@ -241,6 +349,17 @@ msgstr ""
 msgid "~{size} download"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:139
+#: src/lib/text/ImportTextSet.ts:14
+msgid "1 pack"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:140
+#: src/lib/text/ImportTextSet.ts:16
+#: src/lib/text/ImportTextSet.ts:47
+msgid "1 world"
+msgstr ""
+
 #: src/lib/text/RegistriesSettingsTextSet.ts:22
 msgid "A registry is a list of mods and AMML versions, with a checksum for each download. The launcher reads them at start and when you press refresh. Mods from other registries show where they came from."
 msgstr ""
@@ -249,17 +368,22 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:38
+#: src/lib/text/NewInstanceTextSet.ts:41
 msgid "About {size} on disk."
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:22
+#: src/lib/text/InstallProgressTextSet.ts:59
 #: src/lib/text/SetupProgressTextSet.ts:19
 msgid "about {time} left"
 msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:17
 msgid "Actions"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:59
+#: src/lib/text/InstanceDetailTextSet.ts:79
+msgid "Actions for {name}"
 msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:28
@@ -289,6 +413,18 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:11
 msgid "Add mods to **{name}**"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:78
+msgid "Add-on"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:45
+msgid "added beside"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:25
+msgid "Adds the worlds, resource packs and behavior packs of a folder below to the shared folder."
 msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:8
@@ -328,6 +464,14 @@ msgstr ""
 msgid "Already in the version store · local copy only"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:38
+msgid "already there"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:39
+msgid "already there (development)"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:14
 #: src/lib/text/InstancesTextSet.ts:35
 msgid "AMML"
@@ -337,7 +481,7 @@ msgstr ""
 msgid "AMML {amml} · {mods}"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:33
+#: src/lib/text/NewInstanceTextSet.ts:36
 msgid "AMML {version}"
 msgstr ""
 
@@ -370,6 +514,15 @@ msgstr ""
 msgid "An instance is one game version with AMML and its mods, in a folder of its own. Make as many as you like. Your Store install is never changed."
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:141
+#: src/lib/text/ImportTextSet.ts:21
+msgid "and"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:50
+msgid "and {count} more"
+msgstr ""
+
 #: src/lib/text/FaultTextSet.ts:93
 msgid "Another task is running."
 msgstr ""
@@ -389,8 +542,20 @@ msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:10
 #: src/lib/text/FirstRunAdoptTextSet.ts:22
+#: src/lib/text/ImportTextSet.ts:33
 #: src/lib/text/NewInstanceModsTextSet.ts:8
+#: src/lib/text/SharedDataSettingsTextSet.ts:56
 msgid "Back"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:50
+msgid "Beh packs"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:35
+#: src/lib/text/InstanceDetailTextSet.ts:60
+#: src/lib/text/InstanceDetailTextSet.ts:73
+msgid "Behavior"
 msgstr ""
 
 #: src/lib/text/SharedDataSettingsTextSet.ts:15
@@ -409,18 +574,29 @@ msgstr ""
 msgid "Built in"
 msgstr ""
 
-#: src/lib/text/StepTextSet.ts:71
+#: src/lib/text/StepTextSet.ts:77
 msgid "cached"
 msgstr ""
 
 #: src/lib/text/DialogsTextSet.ts:29
 #: src/lib/text/DialogsTextSet.ts:38
 #: src/lib/text/DialogsTextSet.ts:60
-#: src/lib/text/NewInstanceTextSet.ts:28
+#: src/lib/text/ImportTextSet.ts:31
+#: src/lib/text/ImportTextSet.ts:66
+#: src/lib/text/NewInstanceTextSet.ts:31
+#: src/lib/text/SharedDataSettingsTextSet.ts:57
 msgid "Cancel"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:27
+#: src/lib/text/InstallProgressTextSet.ts:30
+msgid "Cancel export"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:18
+msgid "Cancel import"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:64
 msgid "Cancel install"
 msgstr ""
 
@@ -473,8 +649,16 @@ msgstr ""
 msgid "Clear search"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:32
+msgid "Close"
+msgstr ""
+
 #: src/lib/text/FaultTextSet.ts:100
 msgid "Close the game first. The launcher ends only games it started."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:67
+msgid "Continue"
 msgstr ""
 
 #: src/lib/text/CheckTextSet.ts:35
@@ -483,10 +667,6 @@ msgstr ""
 
 #: src/lib/stores/FaultActions.ts:54
 msgid "Copied"
-msgstr ""
-
-#: src/lib/text/SharedDataSettingsTextSet.ts:26
-msgid "Copy"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:40
@@ -498,8 +678,16 @@ msgstr ""
 msgid "Copy details"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:37
+msgid "Copy each mod's settings and server maps from one instance to another."
+msgstr ""
+
 #: src/lib/text/FaultTextSet.ts:49
 msgid "Copy failed at {copied} of {expected} files."
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:43
+msgid "Copy from"
 msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:12
@@ -511,6 +699,19 @@ msgstr ""
 msgid "Copy JSON"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:36
+#: src/lib/text/SharedDataSettingsTextSet.ts:41
+msgid "Copy mod settings"
+msgstr ""
+
+#: src/lib/text/NewInstanceTextSet.ts:28
+msgid "Copy mod settings from"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:38
+msgid "Copy mod settings…"
+msgstr ""
+
 #: src/lib/text/AgentsSettingsTextSet.ts:12
 msgid "Copy pairing command"
 msgstr ""
@@ -519,11 +720,27 @@ msgstr ""
 msgid "Copy progress"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:24
-msgid "Copy worlds in"
+#: src/lib/text/SharedDataSettingsTextSet.ts:59
+msgid "Copy settings"
 msgstr ""
 
-#: src/lib/text/SharedDataSettingsTextSet.ts:33
+#: src/lib/text/SharedDataSettingsTextSet.ts:44
+msgid "Copy to"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:27
+msgid "Copy to shared folder"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:24
+msgid "Copy worlds into the shared folder"
+msgstr ""
+
+#: src/lib/text/StepTextSet.ts:59
+msgid "Copying mod settings"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:34
 msgid "Copying never moves or deletes the source, and never overwrites a world already in the shared folder."
 msgstr ""
 
@@ -567,8 +784,21 @@ msgstr ""
 msgid "Could not copy worlds from **{name}**"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:10
+#: src/lib/text/InstallProgressTextSet.ts:47
 msgid "Could not create **{name}**"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:25
+msgid "Could not export from **{name}**"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:13
+msgid "Could not import into **{name}**"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:56
+#: src/lib/text/InstanceDetailTextSet.ts:77
+msgid "could not read"
 msgstr ""
 
 #: src/lib/text/NewInstanceModsTextSet.ts:25
@@ -586,12 +816,16 @@ msgstr[1] ""
 msgid "Create a new **instance**"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:9
+#: src/lib/text/InstallProgressTextSet.ts:46
 msgid "Creating **{name}**"
 msgstr ""
 
 #: src/lib/text/StepTextSet.ts:35
 msgid "Creating the instance"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:60
+msgid "Data folder"
 msgstr ""
 
 #: src/lib/text/InstancesTextSet.ts:60
@@ -615,11 +849,23 @@ msgstr ""
 msgid "Developer Mode"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:74
+msgid "Development"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:63
+msgid "development pack"
+msgstr ""
+
 #: src/lib/text/CheckTextSet.ts:20
 msgid "Disk space"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:13
+#: src/lib/text/NewInstanceTextSet.ts:29
+msgid "Don't copy"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:50
 msgid "Done"
 msgstr ""
 
@@ -639,7 +885,7 @@ msgstr ""
 msgid "Download failed on both mirrors."
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:21
+#: src/lib/text/InstallProgressTextSet.ts:58
 msgid "Download progress"
 msgstr ""
 
@@ -663,17 +909,74 @@ msgstr ""
 msgid "Downloads folder"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:90
+msgid "Drop .mcworld, .mcpack or .mcaddon files anywhere on this page to import them."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:121
+msgid "Drop on an instance to import into its data, or drop here to choose where."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:131
+#: src/lib/text/ImportTextSet.ts:73
+msgid "Drop to import"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:58
+msgid "Dropped · {count} files"
+msgstr ""
+
+#: src/lib/text/NewInstanceTextSet.ts:30
+msgid "Each mod's settings and server maps. Worlds follow the choice above."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:125
+msgid "Every instance on shared data gets it"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:102
+msgid "Every instance on shared data sees these worlds."
+msgstr ""
+
 #: src/lib/text/SharedDataSettingsTextSet.ts:10
 msgid "Every instance set to Shared reads and writes here."
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:87
+msgid "Export as .mcpack…"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:83
+msgid "Export as .mcworld…"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:27
+msgid "Export progress"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:26
+msgid "Export steps"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:115
+msgid "Exported **{file}** to {folder}"
+msgstr ""
+
+#: src/lib/text/StepTextSet.ts:63
+msgid "Exporting"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:24
+msgid "Exporting from **{name}**"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:44
 #: src/lib/text/ReportTextSet.ts:49
-#: src/lib/text/StepTextSet.ts:67
+#: src/lib/text/StepTextSet.ts:73
 msgid "failed"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:16
+#: src/lib/text/InstallProgressTextSet.ts:53
 msgid "Failed"
 msgstr ""
 
@@ -699,6 +1002,10 @@ msgstr ""
 
 #: src/lib/text/CheckTextSet.ts:53
 msgid "Found"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:46
+msgid "From {from} → To {to}"
 msgstr ""
 
 #: src/lib/text/ModNoteTextSet.ts:27
@@ -751,6 +1058,18 @@ msgstr ""
 msgid "GitHub issues"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:74
+msgid "Global"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:62
+msgid "global pack"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:97
+msgid "Global packs here are available to every instance on shared data. Turn one on for a world in the game."
+msgstr ""
+
 #: src/lib/text/UrlCheckTextSet.ts:21
 msgid "Holds one mod, and its amml.hcl matches the folder"
 msgstr ""
@@ -768,8 +1087,52 @@ msgstr ""
 msgid "If you say no, the install stops and your Store version is put back."
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:45
+msgid "Import"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:19
+msgid "Import {what}"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:8
+msgid "Import into {target}"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:15
+msgid "Import progress"
+msgstr ""
+
 #: src/lib/text/InstallProgressTextSet.ts:14
+msgid "Import steps"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:20
+msgid "Import world"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:141
+msgid "Imported {what}"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:12
+msgid "Importing into **{name}**"
+msgstr ""
+
+#: src/lib/text/StepTextSet.ts:61
+msgid "Importing packs and worlds"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:51
 msgid "In progress"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:12
+msgid "In this file · {summary}"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:64
+msgid "inside this world"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:77
@@ -788,7 +1151,7 @@ msgstr[1] ""
 msgid "Install Minecraft Bedrock from the Microsoft Store"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:11
+#: src/lib/text/InstallProgressTextSet.ts:48
 msgid "Install steps"
 msgstr ""
 
@@ -808,7 +1171,7 @@ msgstr ""
 msgid "Installed versions · {size}"
 msgstr ""
 
-#: src/lib/text/StepTextSet.ts:60
+#: src/lib/text/StepTextSet.ts:66
 msgid "Installing {id}"
 msgstr ""
 
@@ -828,15 +1191,19 @@ msgstr ""
 msgid "Installing the mod"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:32
+#: src/lib/text/NewInstanceTextSet.ts:35
 msgid "Installs **{amml}** and **{mods}**."
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:42
+msgid "Instance contents"
 msgstr ""
 
 #: src/lib/text/NewInstanceTextSet.ts:23
 msgid "Instance name"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:8
+#: src/lib/text/InstallProgressTextSet.ts:45
 #: src/lib/text/InstancesTextSet.ts:23
 #: src/lib/text/InstancesTextSet.ts:68
 #: src/lib/text/NewInstanceTextSet.ts:8
@@ -852,11 +1219,19 @@ msgstr ""
 msgid "Instances found · adopted as they are"
 msgstr ""
 
-#: src/lib/text/NewInstanceTextSet.ts:31
+#: src/lib/text/NewInstanceTextSet.ts:34
 msgid "instances\\{name}"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:454
+#: src/lib/text/ImportTextSet.ts:77
+msgid "Into {target}"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:52
+msgid "It was not installed:"
+msgstr ""
+
+#: src/lib/stores/SettingsStore.svelte.ts:553
 msgid "just now"
 msgstr ""
 
@@ -872,6 +1247,14 @@ msgstr ""
 
 #: src/lib/text/DownloadsSettingsTextSet.ts:14
 msgid "Kept"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:70
+msgid "Kind"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:51
+msgid "Last played"
 msgstr ""
 
 #: src/lib/text/ActivityTextSet.ts:16
@@ -948,6 +1331,10 @@ msgstr ""
 msgid "Measure the worlds"
 msgstr ""
 
+#: src/lib/stores/SettingsStore.svelte.ts:335
+msgid "Minecraft (without AMML)"
+msgstr ""
+
 #: src/lib/text/CheckTextSet.ts:12
 msgid "Minecraft from the Store"
 msgstr ""
@@ -964,7 +1351,12 @@ msgstr ""
 msgid "Minecraft Preview is not installed."
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:65
+msgid "missing"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:48
+#: src/lib/text/InstanceDetailTextSet.ts:42
 #: src/lib/text/InstancesTextSet.ts:36
 msgid "Mods"
 msgstr ""
@@ -1011,7 +1403,7 @@ msgstr ""
 msgid "Needs your OK"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:272
+#: src/lib/stores/SettingsStore.svelte.ts:287
 msgid "never"
 msgstr ""
 
@@ -1019,13 +1411,22 @@ msgstr ""
 msgid "never played"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:37
+msgid "new"
+msgstr ""
+
 #: src/lib/text/InstancesTextSet.ts:10
 msgid "New instance"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:41
+msgid "new world"
+msgstr ""
+
 #: src/lib/text/FirstRunAdoptTextSet.ts:23
 #: src/lib/text/FirstRunChecksTextSet.ts:19
-#: src/lib/text/NewInstanceTextSet.ts:29
+#: src/lib/text/NewInstanceTextSet.ts:32
+#: src/lib/text/SharedDataSettingsTextSet.ts:58
 msgid "Next"
 msgstr ""
 
@@ -1054,12 +1455,24 @@ msgstr ""
 msgid "No list · last tried {fetched}"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:54
+msgid "No mod in both instances has settings to copy."
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:89
 msgid "No mods in {name} match “{query}”."
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:90
 msgid "No mods match “{query}”."
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:95
+msgid "No packs match “{query}”."
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:94
+msgid "No worlds match “{query}”."
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:55
@@ -1074,6 +1487,10 @@ msgstr ""
 msgid "not connected"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:48
+msgid "Not copied:"
+msgstr ""
+
 #: src/lib/text/FaultTextSet.ts:58
 msgid "Not enough space on {drive}."
 msgstr ""
@@ -1086,6 +1503,10 @@ msgstr ""
 msgid "Not in any of your registries"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:51
+msgid "Not in the new-instance list. Install it, then copy settings."
+msgstr ""
+
 #: src/lib/text/ReportTextSet.ts:19
 msgid "not installed"
 msgstr ""
@@ -1094,12 +1515,20 @@ msgstr ""
 msgid "Not installed"
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:50
+msgid "Not installed in {to}. Install it, then copy again."
+msgstr ""
+
 #: src/lib/text/NewInstanceTextSet.ts:20
 msgid "Not supported"
 msgstr ""
 
 #: src/lib/text/FirstRunAdoptTextSet.ts:21
 msgid "Nothing is moved or deleted. You can change this later in Settings."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:80
+msgid "Nothing is written yet. You see what is inside first."
 msgstr ""
 
 #: src/lib/text/ReportTextSet.ts:20
@@ -1132,8 +1561,20 @@ msgstr ""
 msgid "On disk"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:74
+msgid "Only .mcworld, .mcaddon and .mcpack files can be imported."
+msgstr ""
+
 #: src/lib/text/CheckTextSet.ts:37
 msgid "Only for preview builds"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:98
+msgid "Only this instance sees these packs. Turn one on for a world in the game."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:101
+msgid "Only this instance sees these worlds."
 msgstr ""
 
 #: src/lib/text/SharedDataSettingsTextSet.ts:11
@@ -1145,11 +1586,23 @@ msgstr ""
 msgid "Open folder"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:44
+msgid "Open packs folder"
+msgstr ""
+
 #: src/lib/text/CheckTextSet.ts:63
 #: src/lib/text/FaultTextSet.ts:18
 #: src/lib/text/FaultTextSet.ts:24
 #: src/lib/text/FaultTextSet.ts:30
 msgid "Open the Store"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:43
+msgid "Open worlds folder"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:58
+msgid "Opened from Explorer · {count} files"
 msgstr ""
 
 #: src/lib/text/FirstRunChecksTextSet.ts:15
@@ -1160,6 +1613,10 @@ msgstr ""
 msgid "Or from the registry"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:61
+msgid "Own data"
+msgstr ""
+
 #: src/lib/text/InstancesTextSet.ts:75
 msgid "own data folder"
 msgstr ""
@@ -1168,12 +1625,37 @@ msgstr ""
 msgid "Own data folder"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:124
+msgid "Own data folder · only this instance"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:94
+msgid "Own data."
+msgstr ""
+
 #: src/lib/text/NewInstanceTextSet.ts:27
 #: src/lib/text/SharedDataSettingsTextSet.ts:22
 msgid "Own folder"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:372
+#: src/lib/text/ImportTextSet.ts:78
+#: src/lib/text/InstanceDetailTextSet.ts:70
+msgid "Pack"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:42
+msgid "Packs"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:71
+msgid "Packs in this data folder"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:79
+msgid "Packs tab"
+msgstr ""
+
+#: src/lib/stores/SettingsStore.svelte.ts:471
 msgid "Pairing text copied"
 msgstr ""
 
@@ -1203,6 +1685,10 @@ msgstr ""
 
 #: src/lib/text/StepTextSet.ts:29
 msgid "Putting your Store version back"
+msgstr ""
+
+#: src/lib/text/SharedDataSettingsTextSet.ts:55
+msgid "Reading both instances…"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:29
@@ -1246,6 +1732,22 @@ msgstr ""
 msgid "Release"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:75
+msgid "Release to import · {count} files"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:76
+msgid "Release to import · 1 file"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:122
+msgid "Release to import here"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:123
+msgid "Release to import into shared data"
+msgstr ""
+
 #: src/lib/text/DialogsTextSet.ts:49
 #: src/lib/text/DialogsTextSet.ts:61
 #: src/lib/text/DownloadsSettingsTextSet.ts:15
@@ -1271,12 +1773,26 @@ msgstr ""
 msgid "Removing {version} from the Store install"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:43
+msgid "replaces {version}"
+msgstr ""
+
 #: src/lib/text/AboutSettingsTextSet.ts:26
 msgid "Report a problem"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:436
+#: src/lib/stores/SettingsStore.svelte.ts:535
 msgid "Report copied"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:49
+msgid "Res packs"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:35
+#: src/lib/text/InstanceDetailTextSet.ts:60
+#: src/lib/text/InstanceDetailTextSet.ts:73
+msgid "Resource"
 msgstr ""
 
 #: src/lib/text/SharedDataSettingsTextSet.ts:14
@@ -1299,6 +1815,7 @@ msgstr ""
 msgid "Rotate the secret?"
 msgstr ""
 
+#: src/lib/stores/SettingsStore.svelte.ts:350
 #: src/lib/text/InstancesTextSet.ts:38
 #: src/lib/text/InstancesTextSet.ts:72
 msgid "Running"
@@ -1343,6 +1860,14 @@ msgstr[1] ""
 msgid "Search mods"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:93
+msgid "Search packs"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:92
+msgid "Search worlds"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:51
 #: src/lib/text/NewInstanceModsTextSet.ts:18
 msgid "Select {title}"
@@ -1372,6 +1897,10 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: src/lib/text/NewInstanceModsTextSet.ts:27
+msgid "Settings not copied for {names}: they are not in this list or not ticked. Install them later, then use Settings → Shared data → Copy mod settings."
+msgstr ""
+
 #: src/lib/text/ShellTextSet.ts:21
 msgid "Settings sections"
 msgstr ""
@@ -1389,26 +1918,35 @@ msgstr ""
 msgid "Shared"
 msgstr ""
 
+#: src/lib/text/InstallProgressTextSet.ts:39
 #: src/lib/text/InstancesTextSet.ts:74
 msgid "shared data"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:145
 #: src/lib/text/InstancesTextSet.ts:46
 #: src/lib/text/ShellTextSet.ts:34
 msgid "Shared data"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:94
+msgid "Shared data."
 msgstr ""
 
 #: src/lib/text/SharedDataSettingsTextSet.ts:9
 msgid "Shared folder"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:115
 #: src/lib/text/InstanceDetailTextSet.ts:34
+#: src/lib/text/InstanceDetailTextSet.ts:84
+#: src/lib/text/InstanceDetailTextSet.ts:88
 msgid "Show in folder"
 msgstr ""
 
 #: src/lib/text/FaultTextSet.ts:75
 #: src/lib/text/FaultTextSet.ts:89
-#: src/lib/text/InstallProgressTextSet.ts:29
+#: src/lib/text/InstallProgressTextSet.ts:66
 msgid "Show log"
 msgstr ""
 
@@ -1425,12 +1963,20 @@ msgstr ""
 msgid "Show progress"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:58
+msgid "Show the packs of {name}"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:33
 msgid "Size"
 msgstr ""
 
 #: src/lib/text/FirstRunChecksTextSet.ts:18
 msgid "Skip"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:22
+msgid "skipped"
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:21
@@ -1454,9 +2000,14 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:18
+#: src/lib/text/ImportTextSet.ts:40
+msgid "stays in the world"
+msgstr ""
+
+#: src/lib/text/InstallProgressTextSet.ts:55
 #: src/lib/text/NewInstanceModsTextSet.ts:13
 #: src/lib/text/NewInstanceTextSet.ts:10
+#: src/lib/text/SharedDataSettingsTextSet.ts:42
 msgid "Step {current} of {total}"
 msgstr ""
 
@@ -1464,7 +2015,7 @@ msgstr ""
 msgid "Stop install"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:19
+#: src/lib/text/InstallProgressTextSet.ts:56
 msgid "Stopped at step {current} of {total}"
 msgstr ""
 
@@ -1476,7 +2027,6 @@ msgstr ""
 msgid "Store Bedrock {version} registered"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:318
 #: src/lib/stores/SetupProgressStore.svelte.ts:35
 #: src/lib/stores/SetupStore.svelte.ts:45
 msgid "Store Minecraft"
@@ -1526,6 +2076,30 @@ msgstr ""
 msgid "These are the **default AMML mods** for the new instance. Untick the ones you do not want, and tick the optional ones you want. You can add other mods from the catalog after the instance is installed."
 msgstr ""
 
+#: src/lib/text/SharedDataSettingsTextSet.ts:47
+msgid "These mods' settings in {to} will be replaced:"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:88
+msgid "They go into **shared data**, so {name} gets them too."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:89
+msgid "They go into **shared data**, so {names} get them too."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:87
+msgid "They go into **shared data**."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:86
+msgid "They go into this instance's **own folder** only."
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:51
+msgid "They will use the new version."
+msgstr ""
+
 #: src/lib/text/AboutSettingsTextSet.ts:34
 msgid "Third-party notices"
 msgstr ""
@@ -1558,7 +2132,7 @@ msgstr ""
 #: src/lib/text/FaultTextSet.ts:101
 #: src/lib/text/FaultTextSet.ts:36
 #: src/lib/text/FaultTextSet.ts:54
-#: src/lib/text/InstallProgressTextSet.ts:28
+#: src/lib/text/InstallProgressTextSet.ts:65
 msgid "Try again"
 msgstr ""
 
@@ -1621,6 +2195,18 @@ msgstr ""
 msgid "Use another name. A name cannot start with a dot, hold \\ / : * ? \" < > |, or be a Windows device name such as CON."
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:75
+msgid "used by {count} worlds"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:76
+msgid "used by 1 world"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:70
+msgid "Version"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:58
 msgid "Version for api {api}"
 msgstr ""
@@ -1633,7 +2219,7 @@ msgstr ""
 msgid "Wait for it to end, then try again."
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:15
+#: src/lib/text/InstallProgressTextSet.ts:52
 msgid "Waiting"
 msgstr ""
 
@@ -1653,8 +2239,16 @@ msgstr ""
 msgid "What the launcher checked"
 msgstr ""
 
+#: src/lib/text/InstanceDetailTextSet.ts:70
+msgid "Where"
+msgstr ""
+
 #: src/lib/text/SharedDataSettingsTextSet.ts:19
 msgid "Where each instance keeps its worlds"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:59
+msgid "Where should these go?"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:44
@@ -1677,7 +2271,7 @@ msgstr ""
 msgid "Windows would not let the launcher copy **{file}** for {version}. With Developer Mode on, it can. Windows asks for admin rights once."
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:395
+#: src/lib/stores/SettingsStore.svelte.ts:494
 msgid "Windows x64"
 msgstr ""
 
@@ -1685,12 +2279,27 @@ msgstr ""
 msgid "Works with this instance's AMML"
 msgstr ""
 
+#: src/lib/text/ImportTextSet.ts:35
+#: src/lib/text/ImportTextSet.ts:78
+#: src/lib/text/InstanceDetailTextSet.ts:48
+msgid "World"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:42
 #: src/lib/text/SharedDataSettingsTextSet.ts:13
 msgid "Worlds"
 msgstr ""
 
 #: src/lib/text/NewInstanceTextSet.ts:25
 msgid "Worlds and packs"
+msgstr ""
+
+#: src/lib/text/InstanceDetailTextSet.ts:53
+msgid "Worlds in this data folder"
+msgstr ""
+
+#: src/lib/text/ImportTextSet.ts:79
+msgid "Worlds tab"
 msgstr ""
 
 #: src/lib/text/DownloadsDetailTextSet.ts:10
@@ -1710,13 +2319,15 @@ msgctxt "number format"
 msgid "en-US"
 msgstr ""
 
-#: src/lib/text/InstallProgressTextSet.ts:23
+#: src/lib/text/InstallProgressTextSet.ts:60
 #: src/lib/text/SetupProgressTextSet.ts:20
 msgctxt "separator"
 msgid " · "
 msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:26
+#: src/lib/text/InstanceDetailTextSet.ts:57
+#: src/lib/text/InstanceDetailTextSet.ts:78
 msgctxt "separator"
 msgid "—"
 msgstr ""

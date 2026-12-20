@@ -2,4 +2,6 @@
 export interface Option {
     id: string;
     label: string;
+    /** Shown but not pickable. */
+    disabled?: boolean;
 }

@@ -1,5 +1,5 @@
 use super::ZipGuard;
-use crate::{LauncherError, ModId};
+use crate::{LauncherError, ModId, ZipLimits};
 use amml_registry::{ManifestReader, ModManifest};
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -19,7 +19,7 @@ impl ModArchive {
 
     pub fn open(path: &Path) -> Result<ModArchive, LauncherError> {
         let mut archive = Self::archive(path)?;
-        let entries = ZipGuard::entries(&mut archive)?;
+        let entries = ZipGuard::entries(&mut archive, &ZipLimits::MOD)?;
         let bad = |reason: &str| ZipGuard::bad(path.to_path_buf(), reason.to_string());
 
         let mut namespaces = BTreeSet::new();
@@ -72,9 +72,9 @@ impl ModArchive {
     // writes the contents of `@namespace/name/` into `dest`
     pub fn extract_to(&self, dest: &Path) -> Result<(), LauncherError> {
         let mut archive = Self::archive(&self.path)?;
-        let entries = ZipGuard::entries(&mut archive)?;
+        let entries = ZipGuard::entries(&mut archive, &ZipLimits::MOD)?;
         let prefix = Path::new(&format!("@{}", self.id.namespace)).join(&self.id.name);
-        ZipGuard::extract(&mut archive, &entries, &prefix, dest)
+        ZipGuard::extract(&mut archive, &entries, &prefix, dest, &ZipLimits::MOD)
     }
 
     fn archive(path: &Path) -> Result<ZipArchive<File>, LauncherError> {

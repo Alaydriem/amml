@@ -29,6 +29,7 @@ ts-rs.workspace = true
 [dev-dependencies]
 amml-proof-fixture = { path = "../proof-fixture" }
 tempfile.workspace = true
+zip.workspace = true
 
 [[test]]
 name = "integration"

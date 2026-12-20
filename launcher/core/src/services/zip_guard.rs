@@ -1,6 +1,6 @@
-use crate::LauncherError;
+use crate::{LauncherError, ZipLimits};
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
@@ -8,15 +8,16 @@ use zip::ZipArchive;
 pub struct ZipGuard;
 
 impl ZipGuard {
-    pub const MAX_ENTRIES: usize = 20_000;
-    pub const MAX_UNPACKED: u64 = 512 * 1024 * 1024;
     const COPY_BLOCK: usize = 64 * 1024;
 
     // Every entry as (index, relative path). An entry that could leave the target folder, or an archive that is
     // too big, is refused.
-    pub fn entries(archive: &mut ZipArchive<File>) -> Result<Vec<(usize, PathBuf)>, LauncherError> {
-        if archive.len() > Self::MAX_ENTRIES {
-            return Err(Self::bad(PathBuf::new(), format!("has more than {} entries", Self::MAX_ENTRIES)));
+    pub fn entries<R: Read + Seek>(
+        archive: &mut ZipArchive<R>,
+        limits: &ZipLimits,
+    ) -> Result<Vec<(usize, PathBuf)>, LauncherError> {
+        if archive.len() > limits.max_entries {
+            return Err(Self::bad(PathBuf::new(), format!("has more than {} entries", limits.max_entries)));
         }
         let mut found = Vec::with_capacity(archive.len());
         let mut unpacked: u64 = 0;
@@ -28,8 +29,8 @@ impl ZipGuard {
                 return Err(Self::bad(path, "is a symbolic link".to_string()));
             }
             unpacked = unpacked.saturating_add(entry.size());
-            if unpacked > Self::MAX_UNPACKED {
-                return Err(Self::bad(PathBuf::new(), format!("unpacks to more than {} bytes", Self::MAX_UNPACKED)));
+            if unpacked > limits.max_unpacked {
+                return Err(Self::bad(PathBuf::new(), format!("unpacks to more than {} bytes", limits.max_unpacked)));
             }
             found.push((index, path));
         }
@@ -37,11 +38,25 @@ impl ZipGuard {
     }
 
     // Writes the entries below `prefix` into `dest`, without the prefix. The bytes written are counted, not trusted.
-    pub fn extract(
-        archive: &mut ZipArchive<File>,
+    pub fn extract<R: Read + Seek>(
+        archive: &mut ZipArchive<R>,
         entries: &[(usize, PathBuf)],
         prefix: &Path,
         dest: &Path,
+        limits: &ZipLimits,
+    ) -> Result<(), LauncherError> {
+        Self::extract_with(archive, entries, prefix, dest, limits, &mut |_| true)
+    }
+
+    // As `extract`, and `on_block` hears the bytes of each block written; when it answers false the extract stops
+    // with an error and the caller removes what was written.
+    pub fn extract_with<R: Read + Seek>(
+        archive: &mut ZipArchive<R>,
+        entries: &[(usize, PathBuf)],
+        prefix: &Path,
+        dest: &Path,
+        limits: &ZipLimits,
+        on_block: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), LauncherError> {
         std::fs::create_dir_all(dest)?;
         let mut unpacked: u64 = 0;
@@ -72,10 +87,13 @@ impl ZipGuard {
                 }
                 written += read as u64;
                 unpacked += read as u64;
-                if written > declared || unpacked > Self::MAX_UNPACKED {
+                if written > declared || unpacked > limits.max_unpacked {
                     return Err(Self::bad(path.clone(), "is larger than the archive says".to_string()));
                 }
                 out.write_all(&block[..read])?;
+                if !on_block(read as u64) {
+                    return Err(LauncherError::Gdk(amml_gdk::GdkError::Cancelled));
+                }
             }
             out.flush()?;
         }
@@ -83,7 +101,11 @@ impl ZipGuard {
     }
 
     // Reads one entry into memory. The entry may not be larger than `limit`.
-    pub fn read_entry(archive: &mut ZipArchive<File>, index: usize, limit: u64) -> Result<Vec<u8>, LauncherError> {
+    pub fn read_entry<R: Read + Seek>(
+        archive: &mut ZipArchive<R>,
+        index: usize,
+        limit: u64,
+    ) -> Result<Vec<u8>, LauncherError> {
         let mut entry = archive.by_index(index).map_err(|error| Self::bad(PathBuf::new(), error.to_string()))?;
         let name = PathBuf::from(entry.name().map(|name| name.to_string()).unwrap_or_default());
         if entry.size() > limit {

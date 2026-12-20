@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::error::GenError;
-use crate::model::{Owner, SelectorSpec, TokenKind};
+use crate::model::{SelectorSpec, TokenKind};
 use crate::resolve::ResolvedToken;
 
 use super::{OutputTree, TokenWriter};
@@ -30,7 +30,7 @@ impl SelectorWriter {
         for (variant, token_name) in &spec.variants {
             let bad = || GenError::BadSelector { selector: name.clone(), token: token_name.clone() };
             let token = tokens.get(token_name.as_str()).ok_or_else(bad)?;
-            let usable = token.owner == spec.crate_owner || token.owner == Owner::AmmlUi;
+            let usable = token.owner == spec.crate_owner || token.owner.is_kit();
             if token.entry.kind != TokenKind::Color || !usable {
                 return Err(bad());
             }
@@ -44,7 +44,7 @@ impl SelectorWriter {
         }
 
         let mut out = format!("{}\n", OutputTree::HEADER);
-        out.push_str(&format!("use {}::ColorToken;\n\n", TokenWriter::trait_root(spec.crate_owner)));
+        out.push_str(&format!("use {}::ColorToken;\n\n", TokenWriter::trait_root(&spec.crate_owner)));
         out.push_str("/// Picks one of these colour tokens at run time, from data.\n");
         out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n");
         out.push_str(&format!("pub enum {name} {{\n"));

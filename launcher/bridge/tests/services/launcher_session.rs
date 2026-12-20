@@ -2,7 +2,7 @@ use crate::support::{RecordingSink, Samples, StallingHost};
 use amml_gdk::{CancelFlag, GdkError, InstallJournal, JournalStore};
 use amml_launcher_bridge::{
     BridgeError, CatalogSortView, FaultKindView, InstallSteps, JobError, JobKind, JobStateView, LauncherSession,
-    RegistryStatusView,
+    NotCopiedReasonView, RegistryStatusView,
 };
 use amml_launcher_core::{CoreServices, LauncherError, RegistryRef, SettingsStore};
 use std::path::Path;
@@ -541,4 +541,316 @@ fn guarded_calls_answer_busy_while_a_launch_is_in_flight_and_work_after_it() {
     drop(ticket);
     session.download_remove("a.zip").unwrap();
     assert!(!downloads.join("a.zip").exists());
+}
+
+// an instance with one mod `@a/<mod_name>` whose `config\keys.hcl` holds `keys`
+fn instance_with_mod(root: &Path, name: &str, mod_name: &str, keys: &str) -> std::path::PathBuf {
+    let folder = make_unmanaged_instance(root, name);
+    let mod_dir = folder.join("mods").join("amml").join("@a").join(mod_name);
+    std::fs::create_dir_all(mod_dir.join("config")).unwrap();
+    let manifest = format!(
+        "namespace   = \"a\"\nname        = \"{mod_name}\"\nentry       = \"{mod_name}.dll\"\napi_version = 2\nversion     = \"1.0.0\"\n\nlisting {{\n  title       = \"Mod {mod_name}\"\n  summary     = \"s\"\n  authors     = [\"x\"]\n  license     = \"MIT\"\n  source      = \"https://example.org\"\n}}\n"
+    );
+    std::fs::write(mod_dir.join("amml.hcl"), manifest).unwrap();
+    std::fs::write(mod_dir.join("config").join("keys.hcl"), keys).unwrap();
+    folder
+}
+
+#[test]
+fn a_settings_copy_of_a_missing_or_same_instance_is_refused_before_a_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "one");
+
+    let missing = session.settings_copy("nope", "one");
+    let same = session.settings_copy("one", "ONE");
+
+    assert!(matches!(missing, Err(BridgeError::Launcher(LauncherError::NotAnInstance(_)))), "{missing:?}");
+    assert!(matches!(same, Err(BridgeError::Launcher(LauncherError::SameInstance { .. }))), "{same:?}");
+    assert!(session.job().is_none());
+}
+
+#[test]
+fn a_create_with_a_missing_copy_source_is_refused_before_a_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+
+    let result = session.create("new-one", "1.26.60.5", false, false, Vec::new(), Some("nope".to_string()));
+
+    assert!(matches!(result, Err(BridgeError::Launcher(LauncherError::NotAnInstance(_)))), "{result:?}");
+    assert!(session.job().is_none());
+    assert!(!Samples::paths(dir.path()).gdk().instances().join("new-one").exists());
+}
+
+#[test]
+fn the_settings_copy_job_copies_into_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    instance_with_mod(dir.path(), "old", "x", "old keys");
+    let target = instance_with_mod(dir.path(), "new", "x", "new keys");
+
+    session.settings_copy("old", "new").unwrap();
+    session.runner().wait();
+
+    let snapshot = session.job().unwrap();
+    assert_eq!(snapshot.state, JobStateView::Done, "{snapshot:?}");
+    assert_eq!(snapshot.title_name, "old → new");
+    assert!(snapshot.steps.iter().any(|step| step.id == "copy-settings"), "{:?}", snapshot.steps);
+    let keys = target.join("mods").join("amml").join("@a").join("x").join("config").join("keys.hcl");
+    assert_eq!(std::fs::read_to_string(keys).unwrap(), "old keys");
+}
+
+#[test]
+fn the_settings_copy_preview_lists_copied_and_not_copied_mods() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    let source = instance_with_mod(dir.path(), "old", "x", "old keys");
+    let extra = source.join("mods").join("amml").join("@a").join("y");
+    std::fs::create_dir_all(extra.join("data")).unwrap();
+    std::fs::write(extra.join("amml.hcl"), "namespace = \"a\"\nname = \"y\"\nentry = \"y.dll\"\napi_version = 2\n")
+        .unwrap();
+    instance_with_mod(dir.path(), "new", "x", "new keys");
+
+    let preview = session.settings_copy_preview("old", "new").unwrap();
+
+    assert_eq!(preview.copied.len(), 1);
+    assert_eq!(preview.copied[0].id, "@a/x");
+    assert_eq!(preview.copied[0].name, "Mod x");
+    assert_eq!(preview.copied[0].parts, vec!["config".to_string()]);
+    assert_eq!(preview.not_copied.len(), 1);
+    assert_eq!(preview.not_copied[0].id, "@a/y");
+    assert_eq!(preview.not_copied[0].name, "@a/y");
+    assert_eq!(preview.not_copied[0].reason, NotCopiedReasonView::NotInTarget);
+    assert_eq!(preview.not_copied[0].detail, None);
+}
+
+// a `.mcpack` with one resource pack, written in the temp folder
+fn pack_file(root: &Path, uuid: &str) -> std::path::PathBuf {
+    use std::io::Write;
+    let path = root.join(format!("{uuid}.mcpack"));
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    writer.start_file("manifest.json", zip::write::SimpleFileOptions::default()).unwrap();
+    let text = format!(
+        "{{\"header\": {{\"name\": \"Pack {uuid}\", \"uuid\": \"{uuid}\", \"version\": [1, 0, 0]}}, \"modules\": [{{\"type\": \"resources\"}}]}}"
+    );
+    writer.write_all(text.as_bytes()).unwrap();
+    writer.finish().unwrap();
+    path
+}
+
+fn shared_packs(root: &Path) -> std::path::PathBuf {
+    root.join("data")
+        .join("Minecraft Bedrock")
+        .join("Users")
+        .join("Shared")
+        .join("games")
+        .join("com.mojang")
+        .join("resource_packs")
+}
+
+// a pack folder with a manifest; `text` is the whole manifest
+fn pack_folder(folder: &Path, text: &str) {
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(folder.join("manifest.json"), text).unwrap();
+}
+
+fn manifest(name: &str, module: &str) -> String {
+    format!(
+        "{{\"header\": {{\"name\": \"{name}\", \"uuid\": \"u-{name}\", \"version\": [1, 0, 0]}}, \"modules\": [{{\"type\": \"{module}\"}}]}}"
+    )
+}
+
+#[test]
+fn instance_packs_lists_only_installed_packs_that_can_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "alpha");
+    let mojang = shared_packs(dir.path()).parent().unwrap().to_path_buf();
+    pack_folder(&mojang.join("resource_packs").join("good"), &manifest("Global", "resources"));
+    pack_folder(&mojang.join("resource_packs").join("broken"), "not json");
+    pack_folder(&mojang.join("development_behavior_packs").join("dev"), &manifest("Dev", "data"));
+    let world = mojang.join("minecraftWorlds").join("w1");
+    std::fs::create_dir_all(&world).unwrap();
+    std::fs::write(world.join("level.dat"), "x").unwrap();
+    pack_folder(&world.join("resource_packs").join("inner"), &manifest("Inner", "resources"));
+
+    let packs = session.instance_packs("alpha").unwrap();
+
+    let mut names: Vec<String> = packs.iter().filter_map(|pack| pack.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, vec!["Dev".to_string(), "Global".to_string()]);
+    assert_eq!(packs.len(), 2, "{packs:?}");
+}
+
+#[test]
+fn import_review_names_other_shared_instances() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "alpha");
+    make_unmanaged_instance(dir.path(), "beta");
+    let file = pack_file(dir.path(), "u-one").display().to_string();
+
+    let review = session.import_review(&[file], "shared").unwrap();
+
+    assert!(review.target.shared);
+    assert_eq!(review.target.instances, vec!["alpha".to_string(), "beta".to_string()]);
+    assert_eq!((review.packs, review.worlds), (1, 0));
+    assert!(review.files[0].refused.is_none());
+    assert!(!shared_packs(dir.path()).exists());
+}
+
+#[test]
+fn import_job_reports_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "alpha");
+    let file = pack_file(dir.path(), "u-one").display().to_string();
+
+    session.import_start(vec![file], "shared").unwrap();
+    session.runner().wait();
+
+    let snapshot = session.job().unwrap();
+    assert_eq!(snapshot.state, JobStateView::Done, "{snapshot:?}");
+    assert_eq!(snapshot.title_name, "shared");
+    assert_eq!(std::fs::read_dir(shared_packs(dir.path())).unwrap().count(), 1);
+    assert!(snapshot.steps.iter().any(|step| step.id == "import"), "{:?}", snapshot.steps);
+    assert!(shared_packs(dir.path()).join("Pack u-one").join("manifest.json").is_file());
+}
+
+#[test]
+fn import_job_of_unknown_target_is_refused_before_a_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    let file = pack_file(dir.path(), "u-one").display().to_string();
+
+    assert!(session.import_start(vec![file], "nope").is_err());
+    assert!(session.job().is_none());
+}
+
+#[test]
+fn import_job_refused_while_running() {
+    use amml_launcher_bridge::{FaultKindView, FaultMapper, ImportJob};
+    use amml_launcher_core::{DataTarget, DiskFreeSpace, InstanceGuard};
+    use std::sync::Arc;
+
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Samples::paths(dir.path());
+    let file = pack_file(dir.path(), "u-one");
+    let target = DataTarget {
+        id: "shared".to_string(),
+        folder: dir.path().join("data"),
+        shared: true,
+        instances: vec!["alpha".to_string(), "beta".to_string()],
+    };
+    let running =
+        crate::support::RunningProcesses { images: vec![paths.instance("beta").join("Minecraft.Windows.exe")] };
+    let job = ImportJob::new(InstanceGuard::new(Arc::new(running)), paths, Arc::new(DiskFreeSpace::new()));
+
+    let result = job.run(&[file], &target, &mut |_| {}, &|| false);
+
+    let Err(error) = result else { panic!("an import ran while a game on the folder runs") };
+    assert_eq!(FaultMapper::from_launcher(&error).kind, FaultKindView::InstanceRunning);
+    assert!(!shared_packs(dir.path()).exists());
+}
+
+#[test]
+fn export_of_a_folder_outside_the_data_target_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "alpha");
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let dest = dir.path().join("out.mcpack");
+
+    let result = session.export_start("alpha", &elsewhere.display().to_string(), &dest.display().to_string());
+
+    assert!(result.is_err());
+    assert!(session.job().is_none());
+    assert!(!dest.exists());
+}
+
+#[test]
+fn export_job_writes_a_pack_with_its_manifest_at_the_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    make_unmanaged_instance(dir.path(), "alpha");
+    session.import_start(vec![pack_file(dir.path(), "u-one").display().to_string()], "shared").unwrap();
+    session.runner().wait();
+    let folder = shared_packs(dir.path()).join("Pack u-one").display().to_string();
+    let default = session.export_default("alpha", &folder).unwrap();
+    let dest = dir.path().join(&default.file_name);
+
+    session.export_start("alpha", &folder, &dest.display().to_string()).unwrap();
+    session.runner().wait();
+
+    let snapshot = session.job().unwrap();
+    assert_eq!(snapshot.state, JobStateView::Done, "{snapshot:?}");
+    assert_eq!(default.file_name, "Pack u-one.mcpack");
+    assert!(default.bytes > 0);
+    assert!(snapshot.steps.iter().any(|step| step.id == "export"), "{:?}", snapshot.steps);
+    let zip = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
+    assert!(zip.index_for_name("manifest.json").is_some());
+}
+
+fn export_job(
+    dir: &Path,
+    running: bool,
+) -> (amml_launcher_bridge::ExportJob<crate::support::RunningProcesses>, amml_launcher_core::DataTarget) {
+    use amml_launcher_core::{DataTarget, InstanceGuard};
+    use std::sync::Arc;
+    let paths = Samples::paths(dir);
+    let images = if running { vec![paths.instance("beta").join("Minecraft.Windows.exe")] } else { Vec::new() };
+    let target = DataTarget {
+        id: "shared".to_string(),
+        folder: dir.join("data"),
+        shared: true,
+        instances: vec!["alpha".to_string(), "beta".to_string()],
+    };
+    let guard = InstanceGuard::new(Arc::new(crate::support::RunningProcesses { images }));
+    (amml_launcher_bridge::ExportJob::new(guard, paths), target)
+}
+
+#[test]
+fn a_world_export_is_refused_while_the_game_runs() {
+    use amml_launcher_core::{ExportItem, LauncherError};
+    let dir = tempfile::tempdir().unwrap();
+    let (job, target) = export_job(dir.path(), true);
+    let world = dir.path().join("world");
+    std::fs::create_dir_all(&world).unwrap();
+    std::fs::write(world.join("level.dat"), "x").unwrap();
+    let dest = dir.path().join("w.mcworld");
+
+    let result = job.run(&target, ExportItem::World, &world, &dest, &mut |_| {}, &|| false);
+
+    assert!(matches!(result, Err(LauncherError::InstanceRunning(name)) if name == "beta"));
+    assert!(!dest.exists());
+}
+
+#[test]
+fn a_pack_export_runs_while_the_game_runs() {
+    use amml_launcher_core::ExportItem;
+    let dir = tempfile::tempdir().unwrap();
+    let (job, target) = export_job(dir.path(), true);
+    let pack = dir.path().join("pack");
+    std::fs::create_dir_all(&pack).unwrap();
+    std::fs::write(pack.join("manifest.json"), "{}").unwrap();
+    let dest = dir.path().join("p.mcpack");
+
+    job.run(&target, ExportItem::Pack, &pack, &dest, &mut |_| {}, &|| false).unwrap();
+
+    assert!(dest.is_file());
+}
+
+#[test]
+fn a_world_export_check_refuses_before_the_dialog() {
+    use amml_launcher_core::{ExportItem, LauncherError};
+    let dir = tempfile::tempdir().unwrap();
+    let (running, target) = export_job(dir.path(), true);
+    let (stopped, _) = export_job(dir.path(), false);
+
+    assert!(
+        matches!(running.check(&target, ExportItem::World), Err(LauncherError::InstanceRunning(name)) if name == "beta")
+    );
+    assert!(running.check(&target, ExportItem::Pack).is_ok());
+    assert!(stopped.check(&target, ExportItem::World).is_ok());
 }

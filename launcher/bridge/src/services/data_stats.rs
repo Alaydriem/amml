@@ -10,7 +10,8 @@ impl DataStats {
     const PACK_FOLDERS: [&'static str; 2] = ["resource_packs", "behavior_packs"];
 
     // Worlds are folders with a `level.dat` under any `minecraftWorlds`. Packs are the child folders of any
-    // `resource_packs` and `behavior_packs`. Bytes are all files.
+    // `resource_packs` and `behavior_packs`. A junction or link to a folder counts as a world or pack, but its files
+    // are not walked: they are not stored in this folder. Bytes are all files.
     pub fn of(minecraft_bedrock: &Path) -> DataFigures {
         let mut figures = DataFigures::default();
         Self::walk(minecraft_bedrock, "", Self::MAX_DEPTH, &mut figures);
@@ -25,7 +26,8 @@ impl DataStats {
             let Ok(kind) = entry.file_type() else {
                 continue;
             };
-            if kind.is_dir() {
+            let linked_folder = kind.is_symlink() && entry.path().is_dir();
+            if kind.is_dir() || linked_folder {
                 let child_name = entry.file_name().to_string_lossy().to_string();
                 if name == Self::WORLDS && entry.path().join("level.dat").is_file() {
                     figures.worlds += 1;
@@ -36,7 +38,7 @@ impl DataStats {
                 if name == Self::PACK_FOLDERS[1] {
                     figures.behavior_packs += 1;
                 }
-                if depth > 1 {
+                if depth > 1 && !linked_folder {
                     Self::walk(&entry.path(), &child_name, depth - 1, figures);
                 }
             } else if let Ok(meta) = entry.metadata() {

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
+    import { page } from "$app/state";
     import { ConfirmDialog, InstallProgressScreen } from "@amml/launcher-kit";
     import { getContext, onDestroy, onMount } from "svelte";
     import { JobEvents } from "#lib/api/JobEvents.ts";
@@ -10,7 +11,13 @@
     import { ShellStore } from "#lib/stores/ShellStore.svelte.ts";
 
     const shell = getContext<ShellStore>(ShellStore.KEY);
-    const store = new InstallStore(LauncherApi, JobEvents, (path) => void goto(path), () => shell.showLog());
+    const store = new InstallStore(
+        LauncherApi,
+        JobEvents,
+        (path) => void goto(path),
+        () => shell.showLog(),
+        page.url.searchParams.get("return"),
+    );
     const failure = $derived(store.failure ? FaultPresenter.present(store.failure) : null);
 
     // with no job to show, the player is back at the list
@@ -24,7 +31,7 @@
 <AppShell {shell} fault={failure}>
     {#if store.snapshot}
         <InstallProgressScreen
-            name={store.snapshot.titleName}
+            name={store.name}
             steps={store.steps}
             progress={store.progress}
             stepNumber={store.snapshot.stepNumber}

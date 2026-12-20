@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use amml_ui_gen::app::Generator;
-use amml_ui_gen::model::{OwnershipFile, TokenFile};
+use amml_ui_gen::model::{Owner, OwnershipFile, TokenFile};
 
 // Tokens and selectors whose generated lines sweep across rustfmt's 120-column limit:
 // numbered names (version sort), long alias lines, and `ALL` arrays of long and short variants.
@@ -43,7 +43,8 @@ fn sweep() -> (TokenFile, OwnershipFile) {
 #[test]
 fn generated_output_is_rustfmt_stable_across_the_width_limit() {
     let (tokens, owners) = sweep();
-    let (kit, _) = Generator::build(&tokens, &owners).unwrap();
+    let trees = Generator::build(&tokens, &owners).unwrap();
+    let kit = &trees[&Owner::kit()];
     let dir = tempfile::tempdir().unwrap();
     kit.write_to(dir.path()).unwrap();
     let output = Command::new("rustfmt")

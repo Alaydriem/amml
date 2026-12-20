@@ -2,24 +2,26 @@ use super::planned_work::{JobWork, PlainWork};
 use super::session_state::SessionState;
 use super::{
     CatalogService, DataStats, DownloadFolder, FaultMapper, InstallSteps, JobRunner, JobSink, LastPlayed, LaunchGate,
-    Locked, ManagerSlot, NameCheck, OpenPolicy, PlannedWork, SetupState, SystemChecks, SystemInfo, VersionList,
-    ViewMapper,
+    Locked, ManagerSlot, NameCheck, OpenPolicy, PlannedWork, RunningTargets, SetupState, SystemChecks, SystemInfo,
+    VersionList, ViewMapper,
 };
 use crate::{
     AboutView, AdoptCandidatesView, AdoptView, BridgeError, CardView, CatalogLayoutView, CatalogSortView, ChannelView,
-    CheckView, DataModeView, DataOverviewView, DownloadsView, FaultKindView, FaultView, InstanceView, JobKind,
-    JobSnapshot, JobStateView, ModDetailView, ModView, NameProblemView, NewInstanceModView, RegistryView,
-    SearchGroupView, SettingsView, SetupView, UrlCheckView, VersionView, WorldLocationView, WorldSourceView,
+    CheckView, DataModeView, DataOverviewView, DataTargetView, DownloadsView, ExportDefaultView, FaultKindView,
+    FaultView, ImportReviewView, InstanceView, JobKind, JobSnapshot, JobStateView, ModDetailView, ModView,
+    NameProblemView, NewInstanceModView, PackView, RegistryView, SearchGroupView, SettingsCopyPreviewView,
+    SettingsView, SetupView, UrlCheckView, VersionView, WorldLocationView, WorldSourceView, WorldView,
 };
 use amml_gdk::{
     CancelFlag, CatalogueReader, Channel, DeveloperMode, DiskSpace, DownloadProgress, GameVersion, GdkError, Installer,
     JournalStore, PackageInventory, VersionStore, WindowsPackageInventory, WindowsProcessInspector,
 };
 use amml_launcher_core::{
-    Adopter, AmmlLevel, CopyMode, CopyPlan, CoreProgress, CoreServices, DataMigrator, InstanceApi, InstanceGuard,
-    InstanceReader, LauncherBlockStore, LauncherError, LazyInstaller, Manager, ModId, ModSource, NewInstanceRequest,
-    ProcessGameStarter, RegistryCache, RegistryClient, RegistryRef, RegistrySet, RegistryStatus, SettingsStore,
-    UpdateChecker, UpdateStatus, UreqHttpFetch, UrlInspector, WindowsWindowProbe,
+    Adopter, AmmlLevel, CopyMode, CopyPlan, CoreProgress, CoreServices, DataMigrator, DataReader, DataTarget,
+    DataTargets, DiskFreeSpace, ExportItem, Exporter, ImportReviewer, InstanceApi, InstanceGuard, InstanceReader,
+    LauncherBlockStore, LauncherError, LazyInstaller, Manager, ModId, ModSource, NewInstanceRequest, NotCopiedReason,
+    PackPlace, PathKey, ProcessGameStarter, RegistryCache, RegistryClient, RegistryRef, RegistrySet, RegistryStatus,
+    SettingsStore, UpdateChecker, UpdateStatus, UreqHttpFetch, UrlInspector, WindowsWindowProbe,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -205,6 +207,122 @@ impl<S: JobSink> LauncherSession<S> {
         })
     }
 
+    // the data folders an import can go to: the shared one first, then each own data folder
+    pub fn data_targets(&self) -> Result<Vec<DataTargetView>, BridgeError> {
+        let targets = self.targets()?;
+        let running = self.running_names(&targets);
+        Ok(targets.iter().map(|target| ViewMapper::data_target(target, &running)).collect())
+    }
+
+    // the games this launcher started and any game process running from an instance folder
+    fn running_names(&self, targets: &[DataTarget]) -> Vec<String> {
+        let guard = InstanceGuard::new(Arc::new(WindowsProcessInspector::new()));
+        RunningTargets::new(guard, self.services().paths().clone()).names(targets, &self.state.gate.running())
+    }
+
+    // the worlds of the data folder the instance uses, newest played first
+    pub fn instance_worlds(&self, name: &str) -> Result<Vec<WorldView>, BridgeError> {
+        let bedrock = self.target_of(name)?.bedrock();
+        let reader = DataReader::new();
+        let packs = reader.packs(&bedrock);
+        Ok(reader.worlds(&bedrock).iter().map(|world| ViewMapper::world(world, &packs)).collect())
+    }
+
+    // the packs installed in the data folder (global and development); packs inside a world and packs whose manifest
+    // cannot be read are left out
+    pub fn instance_packs(&self, name: &str) -> Result<Vec<PackView>, BridgeError> {
+        let bedrock = self.target_of(name)?.bedrock();
+        Ok(DataReader::new()
+            .packs(&bedrock)
+            .iter()
+            .filter(|pack| pack.manifest.is_some() && !matches!(pack.place, PackPlace::World(_)))
+            .map(ViewMapper::pack)
+            .collect())
+    }
+
+    // what an import of the files into the target would write; nothing is written
+    pub fn import_review(&self, files: &[String], target: &str) -> Result<ImportReviewView, BridgeError> {
+        let chosen = self.target(target)?;
+        let paths: Vec<std::path::PathBuf> = files.iter().map(std::path::PathBuf::from).collect();
+        let review = ImportReviewer::new(DataReader::new(), Arc::new(DiskFreeSpace::new())).review(&paths, &chosen);
+        let view = ViewMapper::data_target(&chosen, &self.running_names(std::slice::from_ref(&chosen)));
+        Ok(ViewMapper::import_review(&review, view))
+    }
+
+    // what the save dialog of an export starts with: the file name, the Downloads folder and the size; a world whose
+    // data folder runs a game is refused here, before the dialog
+    pub fn export_default(&self, instance: &str, folder: &str) -> Result<ExportDefaultView, BridgeError> {
+        let (item, name, target) = self.export_source(instance, folder)?;
+        let guard = InstanceGuard::new(Arc::new(WindowsProcessInspector::new()));
+        super::ExportJob::new(guard, self.services().paths().clone()).check(&target, item)?;
+        Ok(ExportDefaultView {
+            file_name: Exporter::file_name(&name, item),
+            folder: Self::downloads_folder().display().to_string(),
+            extension: item.extension().to_string(),
+            name,
+            bytes: Exporter::size(std::path::Path::new(folder))?,
+        })
+    }
+
+    // `folder` must be a world or pack folder of the instance's data folder
+    pub fn export_start(&self, instance: &str, folder: &str, dest: &str) -> Result<u64, BridgeError> {
+        self.export_source(instance, folder)?;
+        self.start(JobKind::Export {
+            instance: instance.to_string(),
+            folder: folder.to_string(),
+            dest: dest.to_string(),
+        })
+    }
+
+    // the kind, the name and the data folder of a world or pack folder the instance sees; any other path is refused
+    fn export_source(&self, instance: &str, folder: &str) -> Result<(ExportItem, String, DataTarget), BridgeError> {
+        let target = self.target_of(instance)?;
+        let bedrock = target.bedrock();
+        let key = PathKey::of(std::path::Path::new(folder));
+        let reader = DataReader::new();
+        if let Some(world) = reader.worlds(&bedrock).into_iter().find(|world| PathKey::of(&world.folder) == key) {
+            return Ok((ExportItem::World, world.name, target));
+        }
+        if let Some(pack) = reader.packs(&bedrock).into_iter().find(|pack| PathKey::of(&pack.folder) == key) {
+            let fallback = pack.folder.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+            let name = pack.manifest.map(|manifest| manifest.name).unwrap_or(fallback);
+            return Ok((ExportItem::Pack, name, target));
+        }
+        Err(LauncherError::NotInData(folder.to_string()).into())
+    }
+
+    // `%USERPROFILE%\Downloads`, else the user profile, else the current folder
+    fn downloads_folder() -> std::path::PathBuf {
+        let profile = std::env::var_os("USERPROFILE").map(std::path::PathBuf::from).unwrap_or_default();
+        let downloads = profile.join("Downloads");
+        if downloads.is_dir() { downloads } else { profile }
+    }
+
+    pub fn import_start(&self, files: Vec<String>, target: &str) -> Result<u64, BridgeError> {
+        self.start(JobKind::Import { target: target.to_string(), files })
+    }
+
+    fn targets(&self) -> Result<Vec<DataTarget>, BridgeError> {
+        let services = &self.state.services;
+        let states = Self::instance_states(&self.state);
+        Ok(DataTargets::new(services.paths().clone()).list(&services.settings()?, &states))
+    }
+
+    fn target(&self, id: &str) -> Result<DataTarget, BridgeError> {
+        self.targets()?
+            .into_iter()
+            .find(|target| target.id == id)
+            .ok_or_else(|| BridgeError::Unavailable(id.to_string()))
+    }
+
+    fn target_of(&self, name: &str) -> Result<DataTarget, BridgeError> {
+        self.services().paths().checked_instance(name)?;
+        self.targets()?
+            .into_iter()
+            .find(|target| target.instances.iter().any(|item| item == name))
+            .ok_or_else(|| BridgeError::Unavailable(name.to_string()))
+    }
+
     pub fn about(&self, launcher_version: &str, built_on: &str) -> Result<AboutView, BridgeError> {
         let services = &self.state.services;
         let store = WindowsPackageInventory::new().registered(Channel::Release.family_name()).ok().flatten();
@@ -351,6 +469,16 @@ impl<S: JobSink> LauncherSession<S> {
         self.state.try_manager(|manager| {
             let found = manager.new_instance_mods(&game)?;
             Ok(ViewMapper::new_instance_mods(&found))
+        })
+    }
+
+    // what a settings copy from `from` into `to` would do; changes nothing
+    pub fn settings_copy_preview(&self, from: &str, to: &str) -> Result<SettingsCopyPreviewView, BridgeError> {
+        let paths = self.state.services.paths().clone();
+        self.state.try_manager(|manager| {
+            let plan = manager.settings_copy_preview(from, to)?;
+            let source = InstanceReader::read(&paths.checked_instance(from)?)?;
+            Ok(ViewMapper::settings_copy_preview(&plan, &source))
         })
     }
 
@@ -578,8 +706,20 @@ impl<S: JobSink> LauncherSession<S> {
         preview: bool,
         own_data: bool,
         mods: Vec<String>,
+        copy_from: Option<String>,
     ) -> Result<u64, BridgeError> {
-        self.start(JobKind::CreateInstance { name: name.to_string(), game: game.to_string(), preview, own_data, mods })
+        self.start(JobKind::CreateInstance {
+            name: name.to_string(),
+            game: game.to_string(),
+            preview,
+            own_data,
+            mods,
+            copy_from,
+        })
+    }
+
+    pub fn settings_copy(&self, from: &str, to: &str) -> Result<u64, BridgeError> {
+        self.start(JobKind::CopySettings { from: from.to_string(), to: to.to_string() })
     }
 
     pub fn update_amml(&self, name: &str) -> Result<u64, BridgeError> {
@@ -699,9 +839,12 @@ impl<S: JobSink> LauncherSession<S> {
         let services = &self.state.services;
         let paths = services.paths().clone();
         match kind.clone() {
-            JobKind::CreateInstance { name, game, preview, own_data, mods } => {
+            JobKind::CreateInstance { name, game, preview, own_data, mods, copy_from } => {
                 if let Some(problem) = self.name_problem(&name) {
                     return Err(BridgeError::NameProblem(problem));
+                }
+                if let Some(source) = &copy_from {
+                    self.state.try_manager(|manager| Ok(manager.check_source(source, &name)?))?;
                 }
                 let game = GameVersion::parse(&game)?;
                 let needed = VersionStore::new(paths.gdk().clone()).get(&game).is_none();
@@ -714,15 +857,31 @@ impl<S: JobSink> LauncherSession<S> {
                     amml_zip: None,
                     mods: Some(mods),
                     data: services.data_choice(own_data, &settings),
+                    copy_from: copy_from.clone(),
                 };
+                let target = request.name.clone();
                 let work: JobWork = Box::new(move |manager, progress| {
                     let outcome = manager.create(&request, &mut |event| progress(event))?;
                     for (id, reason) in &outcome.skipped_mods {
                         curia::warn!("a default mod was skipped", { mod_id: id.clone(), reason: reason.clone() });
                     }
+                    Self::warn_not_copied(&outcome.not_copied, &target);
                     Ok(())
                 });
-                Ok((InstallSteps::new(needed, Vec::new()), PlannedWork::Manager(work)))
+                let mut steps = InstallSteps::new(needed, Vec::new());
+                if copy_from.is_some() {
+                    steps = steps.with_settings_copy();
+                }
+                Ok((steps, PlannedWork::Manager(work)))
+            }
+            JobKind::CopySettings { from, to } => {
+                self.state.try_manager(|manager| Ok(manager.check_copy(&from, &to).map(|_| ())?))?;
+                let work: JobWork = Box::new(move |manager, progress| {
+                    let not_copied = manager.copy_settings(&from, &to, &mut |event| progress(event))?;
+                    Self::warn_not_copied(&not_copied, &to);
+                    Ok(())
+                });
+                Ok((InstallSteps::single("copy-settings"), PlannedWork::Manager(work)))
             }
             JobKind::UpdateAmml { name } => {
                 let work: JobWork = Box::new(move |manager, progress| {
@@ -793,6 +952,33 @@ impl<S: JobSink> LauncherSession<S> {
                 });
                 Ok((InstallSteps::single("game-input"), PlannedWork::Plain(work)))
             }
+            JobKind::Import { target, files } => {
+                let chosen = self.target(&target)?;
+                let paths_in: Vec<std::path::PathBuf> = files.iter().map(std::path::PathBuf::from).collect();
+                let cancel = self.state.runner.cancel_flag().clone();
+                let job = super::ImportJob::new(
+                    InstanceGuard::new(Arc::new(WindowsProcessInspector::new())),
+                    paths.clone(),
+                    Arc::new(DiskFreeSpace::new()),
+                );
+                let work: PlainWork = Box::new(move |progress| {
+                    job.run(&paths_in, &chosen, progress, &|| cancel.is_cancelled())?;
+                    Ok(())
+                });
+                Ok((InstallSteps::for_import(), PlannedWork::Plain(work)))
+            }
+            JobKind::Export { instance, folder, dest } => {
+                let (item, _, target) = self.export_source(&instance, &folder)?;
+                let cancel = self.state.runner.cancel_flag().clone();
+                let job =
+                    super::ExportJob::new(InstanceGuard::new(Arc::new(WindowsProcessInspector::new())), paths.clone());
+                let (folder, dest) = (std::path::PathBuf::from(folder), std::path::PathBuf::from(dest));
+                let work: PlainWork = Box::new(move |progress| {
+                    job.run(&target, item, &folder, &dest, progress, &|| cancel.is_cancelled())?;
+                    Ok(())
+                });
+                Ok((InstallSteps::for_export(), PlannedWork::Plain(work)))
+            }
             JobKind::SetupData { source } => {
                 let from = if source == Self::SCRATCH { None } else { Some(self.world_source_path(&source)?) };
                 let data_dir = services.settings()?.data_dir(&paths);
@@ -818,6 +1004,12 @@ impl<S: JobSink> LauncherSession<S> {
                 });
                 Ok((steps, PlannedWork::Plain(work)))
             }
+        }
+    }
+
+    fn warn_not_copied(rows: &[(String, NotCopiedReason)], target: &str) {
+        for (id, reason) in rows {
+            curia::warn!("mod settings were not copied", { mod_id: id.clone(), reason: reason.text(target) });
         }
     }
 

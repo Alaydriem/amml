@@ -37,6 +37,14 @@
         --amml-rule: var(--color-rad-ok);
     }
 
+    .amml-callout--fault {
+        --amml-rule: var(--color-rad-fault);
+    }
+
+    .amml-callout--wash {
+        background: var(--color-rad-fault-wash);
+    }
+
     .amml-callout--tint {
         background: var(--color-rad-brand-callout);
         border-radius: 0 var(--radius-rad-toggle) var(--radius-rad-toggle) 0;

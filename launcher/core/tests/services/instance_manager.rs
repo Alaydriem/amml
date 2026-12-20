@@ -2,7 +2,7 @@ use crate::support::{Catalogues, FakeServer, Harness, InstanceFolder, RegistryTr
 use amml_gdk::GameVersion;
 use amml_launcher_core::{
     AmmlLevel, CoreProgress, DataChoice, HclText, InstanceReader, LauncherBlockStore, LauncherError, LauncherModEntry,
-    ModChange, ModId, ModSource, NewInstanceRequest, UrlInspector,
+    ModChange, ModId, ModSource, NewInstanceRequest, NotCopiedReason, UrlInspector,
 };
 use std::collections::BTreeSet;
 
@@ -19,6 +19,7 @@ fn request(harness: &Harness, name: &str) -> NewInstanceRequest {
         amml_zip: None,
         mods: None,
         data: DataChoice::Shared(harness.paths.default_data_dir()),
+        copy_from: None,
     }
 }
 
@@ -666,4 +667,265 @@ fn create_without_a_pick_leaves_optional_mods_out() {
     let (ids, steps) = picked_instance(&harness, None);
     assert_eq!(ids, vec!["@alaydriem/zoom", "@amml/modmanager"]);
     assert!(!steps.iter().any(|step| matches!(step, CoreProgress::InstallingMod { id } if id == "@alaydriem/peek")));
+}
+
+// A stopped instance named `name` with three mods; each mod's `config\keys.hcl` holds `<mod> keys`. Zoom is disabled.
+fn copy_source(harness: &Harness, name: &str) -> std::path::PathBuf {
+    let dir = harness.paths.instance(name);
+    let folder = InstanceFolder::create(&dir, "1.26.60.05")
+        .with_amml(Some("26.60.1"))
+        .with_mod(true, "amml", "modmanager", Some("26.60.1"), 2)
+        .with_mod(false, "alaydriem", "zoom", Some("26.60.1"), 2)
+        .with_mod(true, "alaydriem", "peek", Some("26.60.1"), 2);
+    for (enabled, namespace, mod_name) in
+        [(true, "amml", "modmanager"), (false, "alaydriem", "zoom"), (true, "alaydriem", "peek")]
+    {
+        let keys = folder.mod_folder(enabled, namespace, mod_name).join("config").join("keys.hcl");
+        std::fs::write(keys, format!("{mod_name} keys")).unwrap();
+    }
+    dir
+}
+
+fn copying(harness: &Harness, source: &str) -> NewInstanceRequest {
+    let mut asked = request(harness, "test-1");
+    asked.copy_from = Some(source.to_string());
+    asked
+}
+
+fn keys(dir: &std::path::Path, enabled: bool, namespace: &str, name: &str) -> String {
+    let side = if enabled { "amml" } else { "amml-disabled" };
+    let path = dir.join("mods").join(side).join(format!("@{namespace}")).join(name).join("config").join("keys.hcl");
+    std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn create_copies_settings_from_source() {
+    let harness = Harness::new();
+    standard(&harness);
+    copy_source(&harness, "source");
+    let mut steps = Vec::new();
+
+    let outcome = harness.manager().create(&copying(&harness, "source"), &mut |step| steps.push(step)).unwrap();
+
+    let dir = harness.paths.instance("test-1");
+    assert_eq!(keys(&dir, true, "amml", "modmanager"), "modmanager keys");
+    assert_eq!(keys(&dir, false, "alaydriem", "zoom"), "zoom keys");
+    assert!(steps.contains(&CoreProgress::CopyingSettings { id: "@amml/modmanager".to_string() }));
+    // the copy comes before the end of the job
+    assert_eq!(steps.last(), Some(&CoreProgress::Done));
+    assert_eq!(outcome.state.mods.len(), 2);
+}
+
+#[test]
+fn create_disables_what_source_disabled() {
+    let harness = Harness::new();
+    standard(&harness);
+    copy_source(&harness, "source");
+
+    let outcome = harness.manager().create(&copying(&harness, "source"), &mut |_| {}).unwrap();
+
+    let zoom = outcome.state.mods.iter().find(|installed| installed.id.name == "zoom").unwrap();
+    assert!(!zoom.enabled);
+    let manager = outcome.state.mods.iter().find(|installed| installed.id.name == "modmanager").unwrap();
+    assert!(manager.enabled);
+}
+
+#[test]
+fn create_refuses_running_source_before_any_change() {
+    let harness = Harness::new();
+    standard(&harness);
+    let source = copy_source(&harness, "source");
+    harness.processes.start(7, source.join("Minecraft.Windows.exe"));
+
+    let result = harness.manager().create(&copying(&harness, "source"), &mut |_| {});
+
+    assert!(matches!(result, Err(LauncherError::InstanceRunning(ref name)) if name == "source"), "{result:?}");
+    assert_eq!(harness.installer.calls(), 0);
+    assert!(!harness.paths.instance("test-1").exists());
+}
+
+#[test]
+fn create_refuses_missing_or_same_source() {
+    let harness = Harness::new();
+    standard(&harness);
+
+    let missing = harness.manager().create(&copying(&harness, "nope"), &mut |_| {});
+    let same = harness.manager().create(&copying(&harness, "TEST-1"), &mut |_| {});
+
+    assert!(matches!(missing, Err(LauncherError::NotAnInstance(_))), "{missing:?}");
+    assert!(matches!(same, Err(LauncherError::SameInstance { .. })), "{same:?}");
+    assert_eq!(harness.installer.calls(), 0);
+    assert!(!harness.paths.instance("test-1").exists());
+}
+
+#[test]
+fn create_reports_unlisted_source_mod() {
+    let harness = Harness::new();
+    standard(&harness);
+    copy_source(&harness, "source");
+
+    let outcome = harness.manager().create(&copying(&harness, "source"), &mut |_| {}).unwrap();
+
+    assert_eq!(outcome.not_copied, vec![("@alaydriem/peek".to_string(), NotCopiedReason::NotInNewInstanceList)]);
+}
+
+#[test]
+fn create_reports_failed_mod() {
+    let harness = Harness::new();
+    standard(&harness);
+    copy_source(&harness, "source");
+    harness.corrupt_zip("alaydriem-zoom-26.60.1.zip");
+
+    let outcome = harness.manager().create(&copying(&harness, "source"), &mut |_| {}).unwrap();
+
+    let zoom = outcome.not_copied.iter().find(|(id, _)| id == "@alaydriem/zoom").unwrap();
+    assert!(matches!(&zoom.1, NotCopiedReason::FailedToInstall(reason) if reason.contains("checksum")), "{zoom:?}");
+}
+
+#[test]
+fn source_started_during_create_removes_instance() {
+    let harness = Harness::new();
+    standard(&harness);
+    let source = copy_source(&harness, "source");
+    let before = InstanceFolder::hashes(&source);
+    let processes = harness.processes.clone();
+    let exe = source.join("Minecraft.Windows.exe");
+
+    let result = harness.manager().create(&copying(&harness, "source"), &mut |step| {
+        if matches!(step, CoreProgress::InstallingMod { .. }) {
+            processes.start(9, exe.clone());
+        }
+    });
+
+    assert!(matches!(result, Err(LauncherError::InstanceRunning(_))), "{result:?}");
+    assert!(!harness.paths.instance("test-1").exists());
+    assert_eq!(InstanceFolder::hashes(&source), before);
+}
+
+// A stopped instance with the core mod and zoom, both on; each `keys.hcl` holds `target <mod> keys`.
+fn copy_target(harness: &Harness, name: &str) -> std::path::PathBuf {
+    let dir = harness.paths.instance(name);
+    let folder = InstanceFolder::create(&dir, "1.26.60.05")
+        .with_amml(Some("26.60.1"))
+        .with_mod(true, "amml", "modmanager", Some("26.60.1"), 2)
+        .with_mod(true, "alaydriem", "zoom", Some("26.60.1"), 2);
+    for (namespace, mod_name) in [("amml", "modmanager"), ("alaydriem", "zoom")] {
+        let keys = folder.mod_folder(true, namespace, mod_name).join("config").join("keys.hcl");
+        std::fs::write(keys, format!("target {mod_name} keys")).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn copy_settings_replaces_target_settings() {
+    let harness = Harness::new();
+    copy_source(&harness, "source");
+    let target = copy_target(&harness, "target");
+
+    let mut steps = Vec::new();
+
+    harness.manager().copy_settings("source", "target", &mut |step| steps.push(step)).unwrap();
+
+    assert_eq!(keys(&target, true, "amml", "modmanager"), "modmanager keys");
+    assert_eq!(keys(&target, true, "alaydriem", "zoom"), "zoom keys");
+    assert_eq!(steps.last(), Some(&CoreProgress::Done));
+}
+
+#[test]
+fn copy_settings_keeps_target_enabled_state() {
+    let harness = Harness::new();
+    copy_source(&harness, "source");
+    let target = copy_target(&harness, "target");
+
+    harness.manager().copy_settings("source", "target", &mut |_| {}).unwrap();
+
+    let state = InstanceReader::read(&target).unwrap();
+    assert!(state.mods.iter().all(|installed| installed.enabled), "{:?}", state.mods);
+}
+
+#[test]
+fn copy_settings_reports_not_in_target() {
+    let harness = Harness::new();
+    copy_source(&harness, "source");
+    copy_target(&harness, "target");
+
+    let not_copied = harness.manager().copy_settings("source", "target", &mut |_| {}).unwrap();
+
+    assert_eq!(not_copied, vec![("@alaydriem/peek".to_string(), NotCopiedReason::NotInTarget)]);
+}
+
+#[test]
+fn copy_settings_refuses_running_source() {
+    let harness = Harness::new();
+    let source = copy_source(&harness, "source");
+    let target = copy_target(&harness, "target");
+    harness.processes.start(3, source.join("Minecraft.Windows.exe"));
+    let before = (InstanceFolder::hashes(&source), InstanceFolder::hashes(&target));
+
+    let result = harness.manager().copy_settings("source", "target", &mut |_| {});
+
+    assert!(matches!(result, Err(LauncherError::InstanceRunning(ref name)) if name == "source"), "{result:?}");
+    assert_eq!((InstanceFolder::hashes(&source), InstanceFolder::hashes(&target)), before);
+}
+
+#[test]
+fn copy_settings_refuses_running_target() {
+    let harness = Harness::new();
+    copy_source(&harness, "source");
+    let target = copy_target(&harness, "target");
+    harness.processes.start(4, target.join("Minecraft.Windows.exe"));
+    let before = InstanceFolder::hashes(&target);
+
+    let result = harness.manager().copy_settings("source", "target", &mut |_| {});
+
+    assert!(matches!(result, Err(LauncherError::InstanceRunning(ref name)) if name == "target"), "{result:?}");
+    assert_eq!(InstanceFolder::hashes(&target), before);
+}
+
+#[test]
+fn copy_settings_refuses_same_instance() {
+    let harness = Harness::new();
+    copy_source(&harness, "source");
+
+    let result = harness.manager().copy_settings("source", "Source", &mut |_| {});
+
+    assert!(matches!(result, Err(LauncherError::SameInstance { .. })), "{result:?}");
+}
+
+#[test]
+fn preview_changes_nothing() {
+    let harness = Harness::new();
+    let source = copy_source(&harness, "source");
+    let target = copy_target(&harness, "target");
+    let before = (InstanceFolder::hashes(&source), InstanceFolder::hashes(&target));
+
+    let plan = harness.manager().settings_copy_preview("source", "target").unwrap();
+
+    let copied: Vec<String> = plan.copied.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(copied, vec!["@alaydriem/zoom", "@amml/modmanager"]);
+    assert_eq!(plan.not_copied, vec![(ModId::parse("@alaydriem/peek").unwrap(), NotCopiedReason::NotInTarget)]);
+    assert_eq!((InstanceFolder::hashes(&source), InstanceFolder::hashes(&target)), before);
+}
+
+#[test]
+fn new_instance_mods_from_lists_only_the_sources_offered_mods() {
+    let harness = Harness::new();
+    with_an_optional(&harness);
+    // the source has the core mod, peek (optional here) and zoom (default) off; nothing else
+    copy_source(&harness, "source");
+
+    let mods = harness.manager().new_instance_mods_from("source", &game()).unwrap();
+
+    assert_eq!(mods, vec!["@alaydriem/peek", "@alaydriem/zoom", "@amml/modmanager"]);
+}
+
+#[test]
+fn new_instance_mods_from_leaves_out_a_mod_the_list_does_not_offer() {
+    let harness = Harness::new();
+    standard(&harness);
+    copy_source(&harness, "source");
+
+    let mods = harness.manager().new_instance_mods_from("source", &game()).unwrap();
+
+    assert_eq!(mods, vec!["@alaydriem/zoom", "@amml/modmanager"]);
 }

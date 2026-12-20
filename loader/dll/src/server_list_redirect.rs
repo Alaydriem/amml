@@ -152,7 +152,8 @@ impl ServerListRedirect {
         }
         let (scheme, rest) = text.split_once("://").unwrap_or(("", text));
         let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let query = if path == "/api/v1.0/layout/fabs" { text.split_once('?').map_or("", |(_, query)| query) } else { "" };
+        let query =
+            if path == "/api/v1.0/layout/fabs" { text.split_once('?').map_or("", |(_, query)| query) } else { "" };
         let label = format!("{scheme}://{host}{path}?{query}");
         curia::info!("diag url", { call: call, url: label.as_str() });
         map.insert(call, label);
@@ -407,10 +408,10 @@ impl ServerListRedirect {
                 }
             });
             // DIAG: temporary, remove after the 26.71 join investigation.
-            if let Ok(pings) = catch_unwind(|| Self::pings().as_ref().and_then(|map| map.get(&(call as usize)).cloned())) {
-                if let Some(target) = pings {
-                    curia::info!("diag ping status", { call: call as usize, address: target.address.as_str(), secure: target.secure, status: status });
-                }
+            if let Ok(Some(target)) =
+                catch_unwind(|| Self::pings().as_ref().and_then(|map| map.get(&(call as usize)).cloned()))
+            {
+                curia::info!("diag ping status", { call: call as usize, address: target.address.as_str(), secure: target.secure, status: status });
             }
             let _ = catch_unwind(|| Self::note_answer(call as usize, status));
         }

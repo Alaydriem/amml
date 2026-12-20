@@ -1,47 +1,70 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::error::GenError;
+use crate::model::Owner;
 
-/// `amml-ui-gen --tokens <path> --ownership <path> --kit-out <dir> --studio-out <dir> [--check]`
+/// `amml-ui-gen --tokens <path> --ownership <path> --out <crate>=<dir> [--out ...] [--check]`
+///
+/// `--kit-out <dir>` is `--out amml-ui=<dir>` and `--studio-out <dir>` is `--out amml-studio-ui=<dir>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliArgs {
     pub tokens: PathBuf,
     pub ownership: PathBuf,
-    pub kit_out: PathBuf,
-    pub studio_out: PathBuf,
+    /// The output folder of each owner crate.
+    pub outs: BTreeMap<Owner, PathBuf>,
     /// Write nothing; list what would change.
     pub check: bool,
 }
 
 impl CliArgs {
     pub const USAGE: &'static str =
-        "usage: amml-ui-gen --tokens <path> --ownership <path> --kit-out <dir> --studio-out <dir> [--check]";
+        "usage: amml-ui-gen --tokens <path> --ownership <path> --out <crate>=<dir> [--out <crate>=<dir> ...] [--check]";
 
     /// The arguments after the program name.
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, GenError> {
         let usage = |problem: &str| GenError::Usage { message: format!("{problem}\n{}", Self::USAGE) };
-        let (mut tokens, mut ownership, mut kit_out, mut studio_out, mut check) = (None, None, None, None, false);
+        let (mut tokens, mut ownership, mut check) = (None, None, false);
+        let mut outs: BTreeMap<Owner, PathBuf> = BTreeMap::new();
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
-            let slot = match flag.as_str() {
-                "--check" => {
-                    check = true;
-                    continue;
+            if flag == "--check" {
+                check = true;
+                continue;
+            }
+            let value = match flag.as_str() {
+                "--tokens" | "--ownership" | "--out" | "--kit-out" | "--studio-out" => {
+                    args.next().ok_or_else(|| usage(&format!("`{flag}` needs a value")))?
                 }
-                "--tokens" => &mut tokens,
-                "--ownership" => &mut ownership,
-                "--kit-out" => &mut kit_out,
-                "--studio-out" => &mut studio_out,
                 other => return Err(usage(&format!("unknown argument `{other}`"))),
             };
-            let value = args.next().ok_or_else(|| usage(&format!("`{flag}` needs a value")))?;
-            *slot = Some(PathBuf::from(value));
+            let (owner, dir) = match flag.as_str() {
+                "--tokens" => {
+                    tokens = Some(PathBuf::from(value));
+                    continue;
+                }
+                "--ownership" => {
+                    ownership = Some(PathBuf::from(value));
+                    continue;
+                }
+                "--kit-out" => (Owner::kit(), PathBuf::from(value)),
+                "--studio-out" => (Owner::studio(), PathBuf::from(value)),
+                _ => match value.split_once('=') {
+                    Some((name, dir)) if !name.is_empty() && !dir.is_empty() => (Owner::new(name), PathBuf::from(dir)),
+                    _ => return Err(usage(&format!("`--out {value}` must be <crate>=<dir>"))),
+                },
+            };
+            if outs.insert(owner.clone(), dir).is_some() {
+                return Err(usage(&format!("more than one output folder for {}", owner.name())));
+            }
+        }
+        if outs.is_empty() {
+            return Err(usage("missing --out"));
         }
         Ok(Self {
             tokens: tokens.ok_or_else(|| usage("missing --tokens"))?,
             ownership: ownership.ok_or_else(|| usage("missing --ownership"))?,
-            kit_out: kit_out.ok_or_else(|| usage("missing --kit-out"))?,
-            studio_out: studio_out.ok_or_else(|| usage("missing --studio-out"))?,
+            outs,
             check,
         })
     }

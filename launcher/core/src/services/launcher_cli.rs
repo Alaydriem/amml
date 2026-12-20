@@ -1,12 +1,17 @@
 use crate::{
     Adopter, AmmlCommand, AmmlState, CliArgs, CliCommand, CliProgress, CoreProgress, CoreServices, DataCommand,
-    DataMigrator, InstanceCommand, InstanceReader, InstanceState, LaunchService, LaunchState, LauncherError,
-    LauncherPaths, LauncherSettings, ModChange, ModCommand, ModId, NewInstanceRequest, PreviewSwitch,
-    ProcessGameStarter, RegistryCommand, RegistryRef, RegistryStatus, SettingsCommand, SettingsStore, UpdateChecker,
-    UpdateRow, UpdateStatus, UrlInspector, WindowsWindowProbe,
+    DataMigrator, DataReader, DataTargets, DiskFreeSpace, ImportReview, ImportReviewer, Importer, InstanceCommand,
+    InstanceGuard, InstanceReader, InstanceState, LaunchService, LaunchState, LauncherError, LauncherPaths,
+    LauncherSettings, ModChange, ModCommand, ModId, NewInstanceRequest, PackKind, PackManifest, PreviewSwitch,
+    ProcessGameStarter, RegistryCommand, RegistryRef, RegistryStatus, ReviewItem, ReviewStatus, SettingsCommand,
+    SettingsStore, UpdateChecker, UpdateRow, UpdateStatus, UrlInspector, WindowsWindowProbe,
 };
-use amml_gdk::{AmmlPaths, CancelFlag, DownloadProgress, GameVersion, InstanceService, VersionStore};
+use amml_gdk::{
+    AmmlPaths, CancelFlag, DownloadProgress, GameVersion, InstanceService, VersionStore, WindowsProcessInspector,
+};
 use std::io::Write;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 // The `amml-launcher` command line. It writes to the stream it is given, so a test reads its output.
@@ -149,23 +154,53 @@ impl LauncherCli {
                 let state = InstanceReader::read(&self.paths.checked_instance(name)?)?;
                 Self::show(&state, out);
             }
-            InstanceCommand::New { game, name, preview, amml, amml_zip, own_data } => {
+            InstanceCommand::New { game, name, preview, amml, amml_zip, own_data, copy_from } => {
                 let settings = self.services.settings()?;
+                let game = GameVersion::parse(game)?;
+                let mut manager = self.services.manager()?;
+                // with a registry AMML, the new instance gets the source's mods that a new instance can get
+                let mods = match (copy_from, amml_zip) {
+                    (Some(source), None) => Some(manager.new_instance_mods_from(source, &game)?),
+                    _ => None,
+                };
                 let request = NewInstanceRequest {
-                    game: GameVersion::parse(game)?,
+                    game,
                     preview: *preview,
                     name: name.clone(),
                     amml: amml.clone(),
                     amml_zip: amml_zip.clone(),
-                    mods: None,
+                    mods,
                     data: self.services.data_choice(*own_data, &settings),
+                    copy_from: copy_from.clone(),
                 };
-                let mut manager = self.services.manager()?;
                 let mut printer = CliProgress::new();
                 let outcome = manager.create(&request, &mut |event| Self::progress(&mut printer, &event, out))?;
                 Self::line(out, format!("Created {} ({})", outcome.state.name, outcome.state.folder.display()));
                 for (id, reason) in &outcome.skipped_mods {
                     Self::line(out, format!("skipped {id}: {reason}"));
+                }
+                for (id, reason) in &outcome.not_copied {
+                    Self::line(out, format!("not copied {id}: {}", reason.text(name)));
+                }
+            }
+            InstanceCommand::CopySettings { from, to, yes: false } => {
+                let plan = self.services.manager()?.settings_copy_preview(from, to)?;
+                for row in &plan.copied {
+                    Self::line(out, format!("would copy {}: {}", row.id.as_str(), row.parts.join(", ")));
+                }
+                for (id, reason) in &plan.not_copied {
+                    Self::line(out, format!("not copied {}: {}", id.as_str(), reason.text(to)));
+                }
+                Self::line(out, "Nothing was changed. Run again with --yes to copy.");
+            }
+            InstanceCommand::CopySettings { from, to, yes: true } => {
+                let mut printer = CliProgress::new();
+                let not_copied = self.services.manager()?.copy_settings(from, to, &mut |event| {
+                    Self::progress(&mut printer, &event, out);
+                })?;
+                Self::line(out, format!("Copied mod settings from {from} to {to}"));
+                for (id, reason) in &not_copied {
+                    Self::line(out, format!("not copied {id}: {}", reason.text(to)));
                 }
             }
             InstanceCommand::Delete { name, confirm } => {
@@ -332,8 +367,72 @@ impl LauncherCli {
                     format!("Copied {} files to {}", plan.files.len(), data_dir.join("Minecraft Bedrock").display()),
                 );
             }
+            DataCommand::Import { files, target, yes } => return self.import(files, target, *yes, out),
         }
         Ok(0)
+    }
+
+    fn import(&self, files: &[PathBuf], target: &str, yes: bool, out: &mut impl Write) -> Result<i32, LauncherError> {
+        let settings = self.services.settings()?;
+        let states: Vec<InstanceState> = InstanceReader::list(&self.paths).into_iter().flatten().collect();
+        let targets = DataTargets::new(self.paths.clone()).list(&settings, &states);
+        // `--target` takes a target id (`shared`, `own:<name>`) or the name of any instance on that folder
+        let chosen = targets
+            .iter()
+            .find(|item| item.id == target)
+            .or_else(|| targets.iter().find(|item| item.instances.iter().any(|name| name == target)));
+        let Some(chosen) = chosen else {
+            let known: Vec<String> = targets.iter().map(|item| item.id.clone()).collect();
+            return Err(LauncherError::UnknownTarget { name: target.to_string(), known: known.join(", ") });
+        };
+        let space = Arc::new(DiskFreeSpace::new());
+        let review = ImportReviewer::new(DataReader::new(), space.clone()).review(files, chosen);
+        Self::print_review(&review, out);
+        if !yes {
+            Self::line(out, "Nothing was written. Run again with --yes to import.".to_string());
+            return Ok(0);
+        }
+        let guard = InstanceGuard::new(Arc::new(WindowsProcessInspector::new()));
+        let outcome = Importer::new(guard, self.paths.clone(), space).apply(&review, &mut |_, _| {}, &|| false)?;
+        Self::line(out, format!("Imported {} packs and {} worlds into {}", outcome.packs, outcome.worlds, chosen.id));
+        Ok(0)
+    }
+
+    fn print_review(review: &ImportReview, out: &mut impl Write) {
+        for file in &review.files {
+            let name = file.file.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+            if let Some(reason) = &file.refused {
+                Self::line(out, format!("{name}: refused: {reason}"));
+                continue;
+            }
+            for item in &file.items {
+                let text = match item {
+                    ReviewItem::Pack { manifest, status, .. } => {
+                        let kind = match manifest.kind {
+                            PackKind::Resource => "resource",
+                            PackKind::Behavior => "behavior",
+                        };
+                        let status = match status {
+                            ReviewStatus::New => "new".to_string(),
+                            ReviewStatus::Replaces { old, worlds } => format!(
+                                "replaces {} (used by {} worlds)",
+                                PackManifest::version_text(*old),
+                                worlds.len()
+                            ),
+                            ReviewStatus::AlreadyThere => "already there".to_string(),
+                            ReviewStatus::AlreadyThereDevelopment => "already there (development)".to_string(),
+                            ReviewStatus::StaysInWorld => "stays in the world".to_string(),
+                        };
+                        format!("{kind} {} {} {status}", manifest.name, PackManifest::version_text(manifest.version))
+                    }
+                    ReviewItem::World { name, bytes, name_taken, .. } => {
+                        let beside = if *name_taken { " (added beside the world with the same name)" } else { "" };
+                        format!("world {name} {bytes} bytes new world{beside}")
+                    }
+                };
+                Self::line(out, format!("{name}: {text}"));
+            }
+        }
     }
 
     fn launch(&self, instance: &str, window_timeout: Option<u64>, out: &mut impl Write) -> Result<i32, LauncherError> {

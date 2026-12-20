@@ -9,7 +9,9 @@ import type { RegistryView } from "#lib/bindings/RegistryView.ts";
 import { I18n } from "#lib/i18n/index.ts";
 import { CatalogPresenter } from "#lib/present/CatalogPresenter.ts";
 import { CheckPresenter } from "#lib/present/CheckPresenter.ts";
+import { DataPresenter } from "#lib/present/DataPresenter.ts";
 import { FaultPresenter } from "#lib/present/FaultPresenter.ts";
+import { ImportPresenter } from "#lib/present/ImportPresenter.ts";
 import { InstancePresenter } from "#lib/present/InstancePresenter.ts";
 import { ModPresenter } from "#lib/present/ModPresenter.ts";
 import { RegistryPresenter } from "#lib/present/RegistryPresenter.ts";
@@ -405,3 +407,36 @@ describe("local AMML build", () => {
         expect(release.ammlLocal).toBe(false);
     });
 });
+
+describe("DataPresenter.toSources", () => {
+    const views = [
+        { id: "appdata", label: "appdata", path: "C:\\Users\\u\\AppData\\Roaming\\Minecraft Bedrock", worldCount: 3, modified: null },
+        { id: "1.26.70.03", label: "1.26.70.03", path: "C:\\x\\Minecraft Bedrock", worldCount: 1, modified: null },
+    ];
+
+    it("names the Minecraft folder and an instance's own folder", () => {
+        const names = { appdata: "Minecraft (without AMML)", instance: "{instance} (own folder)" };
+
+        const sources = DataPresenter.toSources(views, names, 0);
+
+        expect(sources.map((source) => source.name)).toEqual(["Minecraft (without AMML)", "1.26.70.03 (own folder)"]);
+        expect(sources.map((source) => source.id)).toEqual(["appdata", "1.26.70.03"]);
+    });
+
+    it("keeps the bare instance name when no instance wording is given", () => {
+        const sources = DataPresenter.toSources(views, { appdata: "Store Minecraft" }, 0);
+
+        expect(sources[1]?.name).toBe("1.26.70.03");
+    });
+});
+
+describe("ImportPresenter drop files", () => {
+    it("drop_files_name_their_kind_and_tab", () => {
+        expect(ImportPresenter.dropFiles(["C:\\in\\Tree.MCWORLD", "C:\\in\\notes.txt", "D:/x/pack.mcpack", "a.mcaddon"])).toEqual([
+            { name: "Tree.MCWORLD", kind: "world" },
+            { name: "pack.mcpack", kind: "pack" },
+            { name: "a.mcaddon", kind: "addon" },
+        ]);
+    });
+});
+

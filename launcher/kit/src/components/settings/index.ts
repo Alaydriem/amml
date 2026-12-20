@@ -1,6 +1,7 @@
 export { default as AboutHeader } from "./AboutHeader.svelte";
 export { default as AuthorCard } from "./AuthorCard.svelte";
 export { default as BugReportPanel } from "./BugReportPanel.svelte";
+export { default as CopySettingsPanel } from "./CopySettingsPanel.svelte";
 export { default as DownloadFileRow } from "./DownloadFileRow.svelte";
 export { default as DownloadUsage } from "./DownloadUsage.svelte";
 export { default as InstalledVersionRow } from "./InstalledVersionRow.svelte";
@@ -14,6 +15,7 @@ export type { AboutHeaderProps, AboutHeaderText } from "./AboutHeader";
 export type { AuthorCardProps, AuthorCardText } from "./AuthorCard";
 export type { BugReportPanelProps, BugReportPanelText } from "./BugReportPanel";
 export { BugReportPanelRules } from "./BugReportPanel";
+export type { CopySettingsPanelProps, CopySettingsPanelText } from "./CopySettingsPanel";
 export type { DownloadFileRowProps, DownloadFileRowText } from "./DownloadFileRow";
 export type { DownloadUsageProps, DownloadUsageText } from "./DownloadUsage";
 export type { InstalledVersionRowProps, InstalledVersionRowText } from "./InstalledVersionRow";

@@ -2,7 +2,7 @@ import { describe, expect, it, test } from "vitest";
 import literal from "./fixtures/Literal.svelte.txt?raw";
 import { DesignLiteralScan } from "./DesignLiteralScan";
 
-const CLEAN_AREAS = ["components/primitives", "components/shell", "components/dialogs", "components/settings", "components/setup", "components/instances", "components/install", "components/mods", "components/catalog"];
+const CLEAN_AREAS = ["components/primitives", "components/shell", "components/dialogs", "components/settings", "components/setup", "components/instances", "components/install", "components/mods", "components/catalog", "components/data", "components/import"];
 
 describe("design literals", () => {
     describe.each(CLEAN_AREAS)("%s", (folder) => {

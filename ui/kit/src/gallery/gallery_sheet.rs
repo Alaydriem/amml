@@ -4,11 +4,11 @@ use super::GalleryState;
 use super::sheet::{
     AvatarSheet, BannerSheet, CaptionSheet, CardFrameSheet, CarouselSheet, CheckboxSheet, ChipSheet, ColourFieldSheet,
     ConfirmPopoverSheet, CornerButtonSheet, DragFieldSheet, DropdownSheet, EmptyStateCardSheet, EmptyStateSheet,
-    GridPlacerSheet, IconButtonSheet, KeyGlyphsSheet, LegendCardSheet, ListRowSheet, LoadingStateSheet,
-    MenuItemRadioSheet, MenuItemSheet, ModalFrameSheet, NavEntrySheet, PageHeaderSheet, SectionCardSheet,
-    SectionHeaderSheet, SegmentedGridSheet, SegmentedSheet, SliderSheet, SplitterAndScrollSheet, StatusPillSheet,
-    SwatchRowSheet, TabRowSheet, TableSheet, TextButtonSheet, TextFieldSheet, TextFieldSwatchSheet, ToastLineSheet,
-    ToastSheet, ToggleSheet, ValueRowSheet,
+    EntryButtonSheet, GridPlacerSheet, IconButtonSheet, KeyGlyphsSheet, LegendCardSheet, ListRowSheet,
+    LoadingStateSheet, MenuItemRadioSheet, MenuItemSheet, ModalFrameSheet, NavEntrySheet, PageHeaderSheet,
+    SectionCardSheet, SectionHeaderSheet, SegmentedGridSheet, SegmentedSheet, SliderSheet, SplitterAndScrollSheet,
+    StatusPillSheet, SwatchRowSheet, TabRowSheet, TableSheet, TextButtonSheet, TextFieldSheet, TextFieldSwatchSheet,
+    ToastLineSheet, ToastSheet, ToggleSheet, ValueRowSheet,
 };
 
 /// One gallery page per Paper widget sheet, in Paper order.
@@ -56,12 +56,13 @@ pub enum GallerySheet {
     GridPlacer,
     Caption,
     Carousel,
+    EntryButton,
 }
 
 impl GallerySheet {
     /// The width of every Paper widget artboard.
     pub const WIDTH: f32 = 1240.0;
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Toggle,
         Self::Slider,
         Self::IconButton,
@@ -104,6 +105,7 @@ impl GallerySheet {
         Self::GridPlacer,
         Self::Caption,
         Self::Carousel,
+        Self::EntryButton,
     ];
 
     /// The Paper sheet name, shown in the gallery's page list.
@@ -151,6 +153,7 @@ impl GallerySheet {
             Self::GridPlacer => "Grid placer",
             Self::Caption => "Caption",
             Self::Carousel => "Carousel",
+            Self::EntryButton => "Entry button",
         }
     }
 
@@ -199,6 +202,7 @@ impl GallerySheet {
             Self::GridPlacer => "grid_placer",
             Self::Caption => "caption",
             Self::Carousel => "carousel",
+            Self::EntryButton => "entry_button",
         }
     }
 
@@ -246,6 +250,7 @@ impl GallerySheet {
             Self::GridPlacer => GridPlacerSheet::show(ui, state),
             Self::Caption => CaptionSheet::show(ui, state),
             Self::Carousel => CarouselSheet::show(ui, state),
+            Self::EntryButton => EntryButtonSheet::show(ui, state),
         }
     }
 }

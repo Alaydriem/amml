@@ -17,4 +17,6 @@ pub struct NewInstanceRequest {
     // The default mod ids to install; `None` means every default. Core mods are always installed.
     pub mods: Option<Vec<String>>,
     pub data: DataChoice,
+    // an existing instance whose mod settings and data are copied into the new one
+    pub copy_from: Option<String>,
 }

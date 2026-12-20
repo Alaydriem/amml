@@ -1,6 +1,6 @@
 use super::{
-    AnalyticsSchedule, AnalyticsSetup, AppUsage, HubHost, HubSlot, LanguagePacks, LauncherUpdater, LogSetup,
-    PanicReport, RegistrySchedule, TauriJobSink, WindowFocus,
+    AnalyticsSchedule, AnalyticsSetup, AppUsage, HubHost, HubSlot, ImportInbox, LanguagePacks, LauncherUpdater,
+    LogSetup, PanicReport, RegistrySchedule, TauriJobSink, WindowFocus,
 };
 use crate::agents::AgentAccess;
 use crate::commands;
@@ -12,7 +12,7 @@ use amml_launcher_bridge::LauncherSession;
 use amml_launcher_core::{CoreServices, LauncherPaths};
 use std::sync::Arc;
 use tauri::path::BaseDirectory;
-use tauri::{Manager, RunEvent, Wry};
+use tauri::{Emitter, Manager, RunEvent, Wry};
 use tauri_plugin_keyring::KeyringExt;
 
 // The session every command reaches through Tauri's managed state.
@@ -22,6 +22,9 @@ pub type Session = LauncherSession<TauriJobSink>;
 pub struct LauncherApp;
 
 impl LauncherApp {
+    // tells the window that import files are waiting in the inbox
+    pub const IMPORT_EVENT: &'static str = "launcher://import-files";
+
     pub fn run() {
         Self::install_crypto();
         let context = tauri::generate_context!();
@@ -53,10 +56,12 @@ impl LauncherApp {
 
     fn builder() -> tauri::Builder<Wry> {
         tauri::Builder::default()
-            .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| WindowFocus::main(app)))
+            .plugin(tauri_plugin_single_instance::init(|app, args, cwd| Self::second_start(app, &args, &cwd)))
+            .manage(ImportInbox::new())
             .plugin(tauri_plugin_curia::init())
             .plugin(tauri_plugin_keyring::init())
             .plugin(tauri_plugin_opener::init())
+            .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_updater::Builder::new().build())
             .setup(|app| Self::setup(app))
             .invoke_handler(tauri::generate_handler![
@@ -70,6 +75,18 @@ impl LauncherApp {
                 commands::instances::instance_get,
                 commands::instances::instance_create,
                 commands::instances::new_instance_mods,
+                commands::instances::settings_copy_preview,
+                commands::instances::settings_copy,
+                commands::instances::data_targets,
+                commands::instances::instance_worlds,
+                commands::instances::instance_packs,
+                commands::instances::import_review,
+                commands::instances::import_start,
+                commands::instances::export_default,
+                commands::instances::export_start,
+                commands::import::export_pick_path,
+                commands::import::import_pick_files,
+                commands::import::import_inbox_take,
                 commands::instances::instance_delete,
                 commands::instances::instance_launch,
                 commands::catalog::mods_list,
@@ -121,10 +138,24 @@ impl LauncherApp {
             ])
     }
 
+    // A second start (Explorer "Open with", or a double-click once the launcher is the default) brings the window
+    // forward and hands it the files it was given.
+    fn second_start(app: &tauri::AppHandle, args: &[String], cwd: &str) {
+        WindowFocus::main(app);
+        let added = app.state::<ImportInbox>().push_args(args, std::path::Path::new(cwd));
+        if added > 0 && app.emit(Self::IMPORT_EVENT, ()).is_err() {
+            curia::warn!("the window was not told about import files");
+        }
+    }
+
     fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let root = AmmlPaths::default_root()?;
         LogSetup::install(root.join("launcher").join("logs"))?;
         curia::info!("the launcher starts", { version: env!("CARGO_PKG_VERSION") });
+        // a cold start from Explorer: the window takes the files when it is ready
+        let args: Vec<String> = std::env::args().collect();
+        let cwd = std::env::current_dir().unwrap_or_default();
+        app.state::<ImportInbox>().push_args(&args, &cwd);
 
         let packs = app.path().resolve("resources/i18n", BaseDirectory::Resource)?;
         app.manage(LanguagePacks::new(packs));

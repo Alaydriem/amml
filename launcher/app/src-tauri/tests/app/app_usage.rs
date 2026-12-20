@@ -76,6 +76,7 @@ fn a_job_reads_the_instance_it_names_and_an_app_wide_job_reads_none() {
         preview: false,
         own_data: false,
         mods: Vec::new(),
+        copy_from: None,
     };
     assert_eq!(usage.job_instance(&create).unwrap().name, "one");
     assert!(usage.job_instance(&JobKind::InstallGameInput).is_none());

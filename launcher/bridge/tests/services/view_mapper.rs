@@ -305,3 +305,18 @@ fn new_instance_mods_puts_optional_rows_after_defaults() {
     assert!(!views[2].core);
     assert_eq!(views[2].needs_amml, None);
 }
+
+#[test]
+fn test_data_instance_is_own_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Samples::paths(dir.path());
+    let settings = LauncherSettings::new(Vec::new(), false, None);
+    let mut state = Samples::instance(dir.path(), "lab-test");
+    state.data_dir = Some(dir.path().join("test-data").join("lab-test"));
+    let view = ViewMapper::instance(&state, &settings, &paths, &[], 0, None);
+    assert_eq!(view.data_mode, DataModeView::Own);
+
+    state.data_dir = Some(dir.path().join("DATA"));
+    let view = ViewMapper::instance(&state, &settings, &paths, &[], 0, None);
+    assert_eq!(view.data_mode, DataModeView::Shared);
+}

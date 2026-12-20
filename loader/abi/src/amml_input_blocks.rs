@@ -11,5 +11,6 @@ impl AmmlInputBlocks {
     pub const LOOK: Self = Self(4);
     pub const MOVE: Self = Self(8);
     pub const GAMEPAD: Self = Self(16);
-    pub const FULL: Self = Self(31);
+    pub const WHEEL: Self = Self(32);
+    pub const FULL: Self = Self(63);
 }

@@ -4,4 +4,6 @@ export interface ChoiceItem {
     title: string;
     detail?: string;
     meta?: string;
+    /** Shown dimmed; it cannot be chosen, and arrow keys pass over it. */
+    disabled?: boolean;
 }
