@@ -32,14 +32,20 @@ entry "ItemInHandRenderer.mMatBlendBlock" {
 
 entry "ItemInHandRenderer.mMatAlphaTestBlock" {
   kind     = "field"
-  notes    = "Offset of the mce::MaterialPtr of the `entity_alphatest` material in ItemInHandRenderer: 78h on 1.26.70.3 and 1.26.71.1, 20h before mMatBlendBlock (entity_alphablend, 98h). The block mesher draws the opaque and cut-out passes of a full-opacity ghost with it, so a clear texel is discarded and writes no depth (the blend material writes depth for clear texels, and a cut-out quad drawn first hides what lies behind it). The ItemInHandRenderer constructor (the only function that loads entity_alphablend_nocolor; 1.26.71.1 0x5cc6b00, 1.26.70.3 0x5ca1650) builds 14 materials; for each it stores the name hash, the name pointer and the name length in a string view on the stack, calls the material lookup and stores the material pointer into the member (`mov rcx,[rbp+..]; mov rdx,[rbp+..]; mov [rdx+disp],rcx`). The 14 members on 1.26.71.1: 58h opaque_block, 68h opaque_block_color, 78h entity_alphatest, 88h item_in_hand, 98h entity_alphablend, A8h entity_alphablend_nocolor, B8h item_in_hand_entity_alphatest_color, C8h item_in_hand_multicolor_tint, D8h entity_alphatest_one_sided, E8h item_in_hand_entity_alphatest_one_sided_color, F8h entity_glint, 108h entity_alphatest_glint, 118h item_in_hand_glint, 128h entity_flat_color_line (names read from the constructor's string pointers). Both recipes start at the hash load of entity_alphatest (`mov rax,imm64`) and run over the string view stores, the lookup call and the shared_ptr copy to the member store, 74h bytes on, whose 8-bit displacement is the value. Recipe 0 keeps the name length 10h (`mov qword ptr [rbp+..],10h`): no other material of the constructor has a 16-character name. Recipe 1 keeps the name hash A4F54B100E83415h. Both search only the constructor (string_xref). Every displacement, immediate and branch byte is a wildcard but those two. Range window 40h..1E8h. New for the ghost cut-out fix (stratum plan 2026-12-20-ghost-cutout-doors-all-blocks, task 1)."
+  notes    = "Offset of the mce::MaterialPtr of the `entity_alphatest` material in ItemInHandRenderer: 78h on 1.26.70.3 and 1.26.71.1, 20h before mMatBlendBlock (entity_alphablend, 98h). The block mesher draws the opaque and cut-out passes of a full-opacity ghost with it, so a clear texel is discarded and writes no depth (the blend material writes depth for clear texels, and a cut-out quad drawn first hides what lies behind it). The ItemInHandRenderer constructor (the only function that loads entity_alphablend_nocolor; 1.26.71.1 0x5cc6b00, 1.26.70.3 0x5ca1650) builds 14 materials; for each it stores the name hash, the name pointer and the name length in a string view on the stack, calls the material lookup and stores the material pointer into the member (`mov rcx,[rbp+..]; mov rdx,[rbp+..]; mov [rdx+disp],rcx`). The 14 members on 1.26.71.1: 58h opaque_block, 68h opaque_block_color, 78h entity_alphatest, 88h item_in_hand, 98h entity_alphablend, A8h entity_alphablend_nocolor, B8h item_in_hand_entity_alphatest_color, C8h item_in_hand_multicolor_tint, D8h entity_alphatest_one_sided, E8h item_in_hand_entity_alphatest_one_sided_color, F8h entity_glint, 108h entity_alphatest_glint, 118h item_in_hand_glint, 128h entity_flat_color_line (names read from the constructor's string pointers). Both recipes start at the hash load of entity_alphatest (`mov rax,imm64`) and run over the string view stores, the lookup call and the shared_ptr copy to the member store, 74h bytes on, whose 8-bit displacement is the value. Recipe 0 keeps the name length 10h (`mov qword ptr [rbp+..],10h`): no other material of the constructor has a 16-character name. Recipe 1 keeps the name hash A4F54B100E83415h. Both search only the constructor (string_xref). Every displacement, immediate and branch byte is a wildcard but those two. Range window 40h..1E8h. New for the ghost cut-out fix (stratum plan 2026-12-20-ghost-cutout-doors-all-blocks, task 1). What changed in 6b134c26-36db7d26b2fdcbad (preview 1.27.0.22): the constructor has disp32 frame slots, so both recipes have a new alternative for the same store. The hash and the length of entity_alphatest are the same. Class: would have survived with a better recipe."
 
   recipe {
     step "string_xref" { text = "entity_alphablend_nocolor" }
-    step "pattern" {
-      bytes      = "48 B8 ?? ?? ?? ?? ?? ?? ?? ?? 48 89 45 ?? 48 8D 05 ?? ?? ?? ?? 48 89 45 ?? 48 C7 45 ?? 10 ?? ?? ?? C6 85 ?? ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 4C 8D 45 ?? E8 ?? ?? ?? ?? 90 48 8B 85 ?? ?? ?? ?? 48 85 C0 74 ?? F0 FF 40 ?? 48 8B 85 ?? ?? ?? ?? EB ?? 31 C0 48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 48 89 4A ??"
-      offset     = 116
-      literal_ok = ["29: name length 10h of entity_alphatest, the one 16-character material name of the constructor"]
+    step "pattern_any" {
+      patterns = [
+        "?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 48 B8 ?? ?? ?? ?? ?? ?? ?? ?? 48 89 45 ?? 48 8D 05 ?? ?? ?? ?? 48 89 45 ?? 48 C7 45 ?? 10 ?? ?? ?? C6 85 ?? ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 4C 8D 45 ?? E8 ?? ?? ?? ?? 90 48 8B 85 ?? ?? ?? ?? 48 85 C0 74 ?? F0 FF 40 ?? 48 8B 85 ?? ?? ?? ?? EB ?? 31 C0 48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 48 89 4A ??",
+        "48 B8 ?? ?? ?? ?? ?? ?? ?? ?? 48 89 85 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 85 ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? 10 ?? ?? ?? C6 85 ?? ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 90 48 8B 85 ?? ?? ?? ?? 48 85 C0 74 ?? F0 FF 40 ?? 48 8B 85 ?? ?? ?? ?? EB ?? 31 C0 48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 48 89 4A ??",
+      ]
+      offset   = 128
+      literal_ok = [
+        "0.41: name length 10h of entity_alphatest, the one 16-character material name of the constructor",
+        "1.38: name length 10h of entity_alphatest (1.27.0.22)",
+      ]
     }
     step "operand" {
       index = 0
@@ -49,12 +55,29 @@ entry "ItemInHandRenderer.mMatAlphaTestBlock" {
 
   recipe {
     step "string_xref" { text = "entity_alphablend_nocolor" }
-    step "pattern" {
-      bytes      = "48 B8 15 34 E8 00 B1 54 4F 0A 48 89 45 ?? 48 8D 05 ?? ?? ?? ?? 48 89 45 ?? 48 C7 45 ?? ?? ?? ?? ?? C6 85 ?? ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 4C 8D 45 ?? E8 ?? ?? ?? ?? 90 48 8B 85 ?? ?? ?? ?? 48 85 C0 74 ?? F0 FF 40 ?? 48 8B 85 ?? ?? ?? ?? EB ?? 31 C0 48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 48 89 4A ??"
-      offset     = 116
+    step "pattern_any" {
+      patterns = [
+        "?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 48 B8 15 34 E8 00 B1 54 4F 0A 48 89 45 ?? 48 8D 05 ?? ?? ?? ?? 48 89 45 ?? 48 C7 45 ?? ?? ?? ?? ?? C6 85 ?? ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 4C 8D 45 ?? E8 ?? ?? ?? ?? 90 48 8B 85 ?? ?? ?? ?? 48 85 C0 74 ?? F0 FF 40 ?? 48 8B 85 ?? ?? ?? ?? EB ?? 31 C0 48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 48 89 4A ??",
+        "48 B8 15 34 E8 00 B1 54 4F 0A 48 89 85 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 85 ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? C6 85 ?? ?? ?? ?? ?? 48 C7 85 ?? ?? ?? ?? ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 90 48 8B 85 ?? ?? ?? ?? 48 85 C0 74 ?? F0 FF 40 ?? 48 8B 85 ?? ?? ?? ?? EB ?? 31 C0 48 8B 8D ?? ?? ?? ?? 48 8B 95 ?? ?? ?? ?? 48 89 4A ??",
+      ]
+      offset   = 128
       literal_ok = [
-        "2: name hash of entity_alphatest (A4F54B100E83415h), which names the material",
-        "3: name hash", "4: name hash", "5: name hash", "6: name hash", "7: name hash", "8: name hash", "9: name hash",
+        "0.14: name hash of entity_alphatest (A4F54B100E83415h), which names the material",
+        "0.15: name hash",
+        "0.16: name hash",
+        "0.17: name hash",
+        "0.18: name hash",
+        "0.19: name hash",
+        "0.20: name hash",
+        "0.21: name hash",
+        "1.2: name hash of entity_alphatest, byte 0 (1.27.0.22)",
+        "1.3: name hash of entity_alphatest, byte 1 (1.27.0.22)",
+        "1.4: name hash of entity_alphatest, byte 2 (1.27.0.22)",
+        "1.5: name hash of entity_alphatest, byte 3 (1.27.0.22)",
+        "1.6: name hash of entity_alphatest, byte 4 (1.27.0.22)",
+        "1.7: name hash of entity_alphatest, byte 5 (1.27.0.22)",
+        "1.8: name hash of entity_alphatest, byte 6 (1.27.0.22)",
+        "1.9: name hash of entity_alphatest, byte 7 (1.27.0.22)",
       ]
     }
     step "operand" {

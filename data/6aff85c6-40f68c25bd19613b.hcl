@@ -100,7 +100,7 @@ resolved "Actor.stateVectorComponent" {
   kind        = "field"
   value       = "0x248"
   recipes     = 2
-  fingerprint = "61257758f876ada2"
+  fingerprint = "aff13eeffd92b97b"
 }
 
 resolved "ActorAttribute.getHealth" {
@@ -296,14 +296,14 @@ resolved "Block.canProvideFullSupportWithFlag" {
   kind        = "function"
   value       = "0x4ca9b20"
   recipes     = 2
-  fingerprint = "9b6eaa60eec2a58d"
+  fingerprint = "536afea157e84c6b"
 }
 
 resolved "Block.getRenderLayer" {
   kind        = "function"
   value       = "0x626eb50"
   recipes     = 2
-  fingerprint = "8373861195caee3c"
+  fingerprint = "ce4d7ab979153f52"
 }
 
 resolved "Block.mBlockType" {
@@ -317,14 +317,14 @@ resolved "Block.mDirectData.mLightEmission" {
   kind        = "field"
   value       = "0xa5"
   recipes     = 2
-  fingerprint = "d7df806db59abc05"
+  fingerprint = "271a5bcecd1e737b"
 }
 
 resolved "Block.mPipelineFlag" {
   kind        = "field"
   value       = "0xa1"
   recipes     = 2
-  fingerprint = "544889fa570c6f16"
+  fingerprint = "c357a8812705282b"
 }
 
 resolved "Block.mSerializationId" {
@@ -332,6 +332,13 @@ resolved "Block.mSerializationId" {
   value       = "0xf8"
   recipes     = 2
   fingerprint = "b6d355689c0d5a2e"
+}
+
+resolved "Block.pipelineFlagShape" {
+  kind        = "field"
+  value       = "0x0"
+  recipes     = 2
+  fingerprint = "463cca07e8ced187"
 }
 
 resolved "Block.tryGetComponent.BlockMapColorComponent" {
@@ -401,63 +408,63 @@ resolved "BlockGraphics.mRenderLayer" {
   kind        = "field"
   value       = "0x1a"
   recipes     = 2
-  fingerprint = "bdffeeee0723b21b"
+  fingerprint = "371c750d451f85bb"
 }
 
 resolved "BlockPipeline.bake" {
   kind        = "function"
   value       = "0x603d7b0"
   recipes     = 2
-  fingerprint = "e9117f9dc2ef43ac"
+  fingerprint = "f8b7f99e0cba88ee"
 }
 
 resolved "BlockPipeline.gateA" {
   kind        = "global"
   value       = "0x13a2ac28"
   recipes     = 2
-  fingerprint = "e2b1a04705bc53dc"
+  fingerprint = "5ef5371777c31efc"
 }
 
 resolved "BlockPipeline.gateB" {
   kind        = "global"
   value       = "0x13a2a1e0"
   recipes     = 2
-  fingerprint = "623081c4f9fb8412"
+  fingerprint = "e6f070c7f3addad8"
 }
 
 resolved "BlockPipeline.keyOffset" {
   kind        = "field"
   value       = "0x11c"
   recipes     = 1
-  fingerprint = "509ac2fa3585281f"
+  fingerprint = "f89d4e9c0bbe86e3"
 }
 
 resolved "BlockPipeline.legacySet" {
   kind        = "global"
   value       = "0x13a807f8"
   recipes     = 2
-  fingerprint = "8f4f86acd43ab65f"
+  fingerprint = "2f4d1bc006257384"
 }
 
 resolved "BlockPipelineGraph.dtor" {
   kind        = "function"
   value       = "0x1740420"
   recipes     = 1
-  fingerprint = "10f1150f44a58348"
+  fingerprint = "5d93bc168dbbb79f"
 }
 
 resolved "BlockPipelineGraph.make" {
   kind        = "function"
   value       = "0x7ae78c0"
   recipes     = 1
-  fingerprint = "fb1210c81faa066d"
+  fingerprint = "5659da97ff6852d3"
 }
 
 resolved "BlockPipelineInput.destroyAt" {
   kind        = "field"
   value       = "0x18"
   recipes     = 1
-  fingerprint = "ab4e9e9fcd3568e1"
+  fingerprint = "6d6aaec77a395d66"
 }
 
 resolved "BlockPipelineInput.inlineMode" {
@@ -499,35 +506,35 @@ resolved "BlockPipelineInputs.make" {
   kind        = "function"
   value       = "0x6039590"
   recipes     = 1
-  fingerprint = "de384775736a5e7a"
+  fingerprint = "75cc9ebdd1758633"
 }
 
 resolved "BlockPipelineLayers.ctor" {
   kind        = "function"
   value       = "0x5d68c70"
   recipes     = 1
-  fingerprint = "0440427c672285d4"
+  fingerprint = "9156c24ef684a512"
 }
 
 resolved "BlockPipelineLayers.dtorList" {
   kind        = "function"
   value       = "0x17406e0"
   recipes     = 1
-  fingerprint = "c226d03ba0eccce6"
+  fingerprint = "b5e03446f8af1868"
 }
 
 resolved "BlockPipelineRegion.getBlockAndLight" {
   kind        = "vslot"
   value       = "0x1"
   recipes     = 2
-  fingerprint = "958f09feb14f5985"
+  fingerprint = "62bd6b2aa9ffd2df"
 }
 
 resolved "BlockPipelineRegion.getExtraBlock" {
   kind        = "vslot"
   value       = "0x3"
   recipes     = 2
-  fingerprint = "b2ca89ea94392417"
+  fingerprint = "0535eaa39aae6cf4"
 }
 
 resolved "BlockSerializationUtils.tryGetBlockFromNBT" {
@@ -604,7 +611,7 @@ resolved "BlockSource.mChunkSource" {
   kind        = "field"
   value       = "0x28"
   recipes     = 1
-  fingerprint = "45d730a7360f196c"
+  fingerprint = "01824fb98278db3b"
 }
 
 resolved "BlockSource.removeListener" {
@@ -681,7 +688,7 @@ resolved "BlockTessellatorCache.getBlock" {
   kind        = "function"
   value       = "0x5f6d4c0"
   recipes     = 2
-  fingerprint = "a0fb6685384a4318"
+  fingerprint = "2e39a7aea8ec7137"
 }
 
 resolved "BlockTessellatorCache.getLightColor" {
@@ -716,7 +723,7 @@ resolved "BlockType.getExtraRenderLayers" {
   kind        = "vslot"
   value       = "0x7c"
   recipes     = 2
-  fingerprint = "2095c2c17b96cbc5"
+  fingerprint = "c5e8c03015ea1def"
 }
 
 resolved "BlockType.getMapColor" {
@@ -751,14 +758,14 @@ resolved "BlockType.mPipelineGate" {
   kind        = "field"
   value       = "0xe8"
   recipes     = 2
-  fingerprint = "b5e5e7f06481f209"
+  fingerprint = "80573dd48c269663"
 }
 
 resolved "BlockType.mPipelineKeyHolder" {
   kind        = "field"
   value       = "0x240"
   recipes     = 1
-  fingerprint = "e00483fa24c56fbe"
+  fingerprint = "1d6eb6c7b8bbf2f9"
 }
 
 resolved "BlockType.mTintMethod" {
@@ -772,7 +779,7 @@ resolved "BlockTypeRegistry.instance" {
   kind        = "global"
   value       = "0x13a3d760"
   recipes     = 2
-  fingerprint = "fa29c6fafcc13d97"
+  fingerprint = "fbbb5b6307dc8ecf"
 }
 
 resolved "BlockTypeRegistry.lookupByName" {
@@ -807,7 +814,7 @@ resolved "CameraComponent.size" {
   kind        = "field"
   value       = "0x128"
   recipes     = 2
-  fingerprint = "93cca629824439e0"
+  fingerprint = "c0c5610162f75c4b"
 }
 
 resolved "CameraComponent.typeId" {
@@ -982,7 +989,7 @@ resolved "ClientInstance.getFontHandle" {
   kind        = "vslot"
   value       = "0x42"
   recipes     = 2
-  fingerprint = "8f2339a66e7e4bdd"
+  fingerprint = "46c0582023492afd"
 }
 
 resolved "ClientInstance.getGameConnectionInfo" {
@@ -1290,14 +1297,14 @@ resolved "CommandRequestPacket.mCommand" {
   kind        = "field"
   value       = "0x30"
   recipes     = 2
-  fingerprint = "2b0b4ed1160b8d07"
+  fingerprint = "8af9ef507807dc71"
 }
 
 resolved "CommandRequestPacket.size" {
   kind        = "field"
   value       = "0xa0"
   recipes     = 2
-  fingerprint = "21325c26c6be5024"
+  fingerprint = "3892c925e3caa6b3"
 }
 
 resolved "CompoundTag.dtor" {
@@ -1437,7 +1444,7 @@ resolved "DBStorage.mFullPath" {
   kind        = "field"
   value       = "0xb0"
   recipes     = 2
-  fingerprint = "1ca7979e48195f22"
+  fingerprint = "2403f23f810c6318"
 }
 
 resolved "DBStorage.vtable" {
@@ -1612,7 +1619,7 @@ resolved "FriendWorldListProperty.toBinder" {
   kind        = "function"
   value       = "0xee9c7e0"
   recipes     = 1
-  fingerprint = "178c5d71e1df83fc"
+  fingerprint = "a77730718f97e6b8"
 }
 
 resolved "FriendWorldListProperty.toBinderNamed" {
@@ -1668,7 +1675,7 @@ resolved "GameControllerHandler_GameCore.refresh" {
   kind        = "function"
   value       = "0x8bed40"
   recipes     = 1
-  fingerprint = "41b9c96a1a2f0428"
+  fingerprint = "4e66b62eb8e27389"
 }
 
 resolved "GameControllerHandler_GameCore.vtable" {
@@ -1745,7 +1752,7 @@ resolved "GlobalConstantBuffers.entityConstantBuffer" {
   kind        = "field"
   value       = "0xc0"
   recipes     = 1
-  fingerprint = "f3b0b3a02689904d"
+  fingerprint = "af6c5b7b04b34dee"
 }
 
 resolved "GuiData.getGuiScale" {
@@ -2039,7 +2046,7 @@ resolved "ItemInHandRenderer.mMatAlphaTestBlock" {
   kind        = "field"
   value       = "0x78"
   recipes     = 2
-  fingerprint = "e223c2dd5f84b959"
+  fingerprint = "867b802861abf815"
 }
 
 resolved "ItemInHandRenderer.mMatBlendBlock" {
@@ -2186,28 +2193,28 @@ resolved "KeyboardEventProcessor.onKeyDown" {
   kind        = "function"
   value       = "0xf23ef0"
   recipes     = 2
-  fingerprint = "158f2db51c3bcaf0"
+  fingerprint = "d3dcc59f405517f7"
 }
 
 resolved "KeyboardEventProcessor.onKeyUp" {
   kind        = "function"
   value       = "0xf24010"
   recipes     = 2
-  fingerprint = "7f37bc38b745347c"
+  fingerprint = "605e9e3552bb9c2c"
 }
 
 resolved "KeyboardEventProcessor.resetKeys" {
   kind        = "function"
   value       = "0xf24140"
   recipes     = 2
-  fingerprint = "662acb118d5b2dd8"
+  fingerprint = "31ee9775cc5e5f91"
 }
 
 resolved "KeyboardEventProcessor.vtable" {
   kind        = "global"
   value       = "0x1026ec00"
   recipes     = 1
-  fingerprint = "ed6d22951c7c0aa8"
+  fingerprint = "c28f6d1e2e4867fb"
 }
 
 resolved "LegacyClientNetworkHandler.vtable" {
@@ -2462,18 +2469,25 @@ resolved "LevelRendererPlayer.vtable" {
   fingerprint = "f5fb47aa88f617f0"
 }
 
+resolved "LightPropagation.fillShape" {
+  kind        = "field"
+  value       = "0x0"
+  recipes     = 2
+  fingerprint = "cc43c6a1ffeefed2"
+}
+
 resolved "LightPropagation.fillSubChunkGridNoMode" {
   kind        = "function"
   value       = "0x5e12f10"
   recipes     = 2
-  fingerprint = "348b0d68385da444"
+  fingerprint = "49f4960a20cacdfc"
 }
 
 resolved "LightPropagation.tlsEmitterVector" {
   kind        = "field"
   value       = "0x29b0"
   recipes     = 2
-  fingerprint = "8849de29b431133e"
+  fingerprint = "0fbcd597ee45e308"
 }
 
 resolved "LightPropagationCoordinator.propagateForMesh" {
@@ -2536,7 +2550,7 @@ resolved "Mesh.isValid" {
   kind        = "function"
   value       = "0x4b4ee10"
   recipes     = 2
-  fingerprint = "943fbdfc0995c933"
+  fingerprint = "d08d355bae4a1374"
 }
 
 resolved "Mesh.moveCtor" {
@@ -2627,7 +2641,7 @@ resolved "MinecraftGame.getWorldSystem" {
   kind        = "vslot"
   value       = "0x98"
   recipes     = 2
-  fingerprint = "5be8d2940b58cd29"
+  fingerprint = "6094f4ec822afa99"
 }
 
 resolved "MinecraftGame.grabMouse" {
@@ -2714,13 +2728,6 @@ resolved "MinecraftPackets.createPacket" {
   fingerprint = "bdd937d0107876e1"
 }
 
-resolved "MinecraftScreenModel.getVersionString" {
-  kind        = "function"
-  value       = "0x2e1c7a0"
-  recipes     = 3
-  fingerprint = "68a64712f298b6a8"
-}
-
 resolved "MinecraftUIRenderContext.drawImage" {
   kind        = "vslot"
   value       = "0x8"
@@ -2791,18 +2798,25 @@ resolved "MinecraftUIRenderContext.vtable" {
   fingerprint = "c752851df52d7ea2"
 }
 
+resolved "MouseDevice.feedShape" {
+  kind        = "field"
+  value       = "0x0"
+  recipes     = 2
+  fingerprint = "3f01304344b2f253"
+}
+
 resolved "MouseDevice.feedWithControllerId" {
   kind        = "function"
   value       = "0xf256c0"
   recipes     = 3
-  fingerprint = "7348247d95495782"
+  fingerprint = "b089f2681d13410f"
 }
 
 resolved "MouseDevice.instance" {
   kind        = "global"
   value       = "0x139ac070"
   recipes     = 3
-  fingerprint = "52279bdcf12c0242"
+  fingerprint = "73ed5da3d17ae6ec"
 }
 
 resolved "MoveInputState.bitDown" {
@@ -2879,7 +2893,7 @@ resolved "NetworkConnection.mPeer" {
   kind        = "field"
   value       = "0x118"
   recipes     = 2
-  fingerprint = "a04bcb0bf0917798"
+  fingerprint = "f4faa3d811661006"
 }
 
 resolved "NetworkConnection.mType" {
@@ -2907,21 +2921,21 @@ resolved "NetworkSystem.mConnections" {
   kind        = "field"
   value       = "0xc0"
   recipes     = 2
-  fingerprint = "6c951e91b4fc1c7d"
+  fingerprint = "03f72d0bfc8a963d"
 }
 
 resolved "NetworkSystem.send" {
   kind        = "function"
   value       = "0x2b4e820"
   recipes     = 2
-  fingerprint = "530ebc6c631b2bbe"
+  fingerprint = "5a60ba5eb0c34156"
 }
 
 resolved "NetworkSystem.sendInternal" {
   kind        = "function"
   value       = "0x2b713f0"
   recipes     = 2
-  fingerprint = "599226ed2a09491c"
+  fingerprint = "63dd80bbe9c2bd4e"
 }
 
 resolved "NetworkWorldJoiner.mServerWorldJoiner" {
@@ -3103,7 +3117,7 @@ resolved "PlayerListAddEntry.size" {
   kind        = "field"
   value       = "0xd8"
   recipes     = 1
-  fingerprint = "00021f1c1be9f56e"
+  fingerprint = "20ff5a6c1b3ba4c7"
 }
 
 resolved "PlayerListPacket.mEntries" {
@@ -3278,7 +3292,7 @@ resolved "ScreenContext.constantBuffers" {
   kind        = "field"
   value       = "0x20"
   recipes     = 1
-  fingerprint = "690b1f7ddaf67406"
+  fingerprint = "5828906d480b234b"
 }
 
 resolved "ScreenContext.currentShaderColor" {
@@ -3460,14 +3474,14 @@ resolved "SkullBlockRenderer.getSkullMaterials" {
   kind        = "function"
   value       = "0x77a2fe0"
   recipes     = 2
-  fingerprint = "5fdfd6971513ffa0"
+  fingerprint = "84e4e562fb315618"
 }
 
 resolved "SkullBlockRenderer.getSkullModel" {
   kind        = "function"
   value       = "0x77a3110"
   recipes     = 2
-  fingerprint = "cb23a3ddbb4ce556"
+  fingerprint = "60a5a515915918cf"
 }
 
 resolved "SkullBlockRenderer.render" {
@@ -3481,7 +3495,7 @@ resolved "SkullBlockRenderer.renderSkullUpright" {
   kind        = "function"
   value       = "0x77a32e0"
   recipes     = 2
-  fingerprint = "8639b23962985d5f"
+  fingerprint = "7e72642c786ac779"
 }
 
 resolved "SkullBlockRenderer.vtable" {
@@ -3495,7 +3509,7 @@ resolved "StateVectorComponent.mPos" {
   kind        = "field"
   value       = "0x0"
   recipes     = 2
-  fingerprint = "4d801cff5cb8e6cf"
+  fingerprint = "9fd3af9bbd948d02"
 }
 
 resolved "StringByteInput.vtable" {
@@ -3792,6 +3806,13 @@ resolved "core.codeShape" {
   fingerprint = "d92561311dc167c6"
 }
 
+resolved "core.generation" {
+  kind        = "field"
+  value       = "0x1"
+  recipes     = 2
+  fingerprint = "1925115e93dac715"
+}
+
 resolved "core.operator_delete" {
   kind        = "function"
   value       = "0xb9fb90"
@@ -3824,12 +3845,22 @@ failed "Block.canProvideFullSupport" {
 }
 
 failed "Block.getMapColor" {
-  fingerprint = "f6a16782cb1f110b"
+  fingerprint = "83b3949a97ffe72f"
+  reason      = "all recipes failed: no match; no match"
+}
+
+failed "Block.mPipelineFlagByte" {
+  fingerprint = "40abfa12f43b2ed7"
+  reason      = "all recipes failed: no match; no match"
+}
+
+failed "Block.pipelineFlagMask" {
+  fingerprint = "631b0fadfc07ed6c"
   reason      = "all recipes failed: no match; no match"
 }
 
 failed "BlockComponentStorage.tryGetComponent.BlockMapColorComponent" {
-  fingerprint = "d96707f28d8ceec0"
+  fingerprint = "27657337a344791b"
   reason      = "dependency failed: Block.getMapColor"
 }
 
@@ -3889,12 +3920,17 @@ failed "HIDControllerGameCoreDesktop.vtable" {
 }
 
 failed "KeyboardEventProcessor.feedKeyState" {
-  fingerprint = "ae055718bd358930"
+  fingerprint = "d8d243816da54628"
   reason      = "all recipes failed: string `void Bedrock::Input::KeyboardEventProcessor::_feedKeyState(int, int)` not found; no match"
 }
 
 failed "LightPropagation.fillSubChunkGrid" {
   fingerprint = "9936f7e480f6b1de"
+  reason      = "all recipes failed: no match; no match"
+}
+
+failed "LightPropagation.fillSubChunkGridSixArgs" {
+  fingerprint = "72f99b26ff72cbeb"
   reason      = "all recipes failed: no match; no match"
 }
 
@@ -3908,8 +3944,18 @@ failed "MouseDevice.feed" {
   reason      = "check failed: entry_is LevelChunk.mSubChunks = 0x1c8"
 }
 
+failed "MouseDevice.feedStatic" {
+  fingerprint = "1f37f2b010495b0f"
+  reason      = "all recipes failed: no match; no match"
+}
+
+failed "MouseDevice.staticInstance" {
+  fingerprint = "16c22697efd539dc"
+  reason      = "all recipes failed: no match; no match"
+}
+
 failed "Player.getAbilitiesComponent" {
-  fingerprint = "090596291bc5c437"
+  fingerprint = "37efc56c0328fd78"
   reason      = "all recipes failed: no match; no match"
 }
 

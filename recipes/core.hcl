@@ -113,3 +113,21 @@ entry "core.codeShape" {
     max = 1
   }
 }
+
+entry "core.generation" {
+  kind  = "field"
+  notes = "Helper: 0 on the 26.6x releases, 1 on 1.26.70 and later. Entries whose form changed at 1.26.70 take entry_is core.generation = 1. They used the value 228h of LevelChunk.mSubChunks for this before, but that offset moved again in 1.27.0.22 and refused entries whose form had not changed. The value is the shape of two unrelated things that changed at 1.26.70: recipe 0 is GuiMessage.ctorShape, recipe 1 is GameMode.useItemResult. Range 0..1."
+
+  recipe {
+    step "ref" { entry = "GuiMessage.ctorShape" }
+  }
+
+  recipe {
+    step "ref" { entry = "GameMode.useItemResult" }
+  }
+
+  check "range" {
+    min = 0
+    max = 1
+  }
+}

@@ -89,7 +89,7 @@ entry "DBStorage.checkShutdownDone" {
 
 entry "DBStorage.mFullPath" {
   kind  = "field"
-  notes = "Offset in DBStorage of mFullPath (Core::PathBuffer<std::string>, the world folder): 98h on 6aed1906-b127418e74d2f2f9 (26.63), B0h on 6afa4e47-dadc375797a3d31a (70.26). The fixed amml-game mirror DbStorageLayout (98h) is therefore wrong on 70.26: read this entry. Recipe 0 is in DBStorage.ctor: after the member before it is copied from the config (`mov rax,[cfg+68h]; mov [this+..],rax`) the constructor clears the string and moves the config path into it (`movups [this+..],xmm6` twice, `movups xmm0,[cfg+8]; movups xmm1,[cfg+18h]; movups [this+..],xmm1; movups [this+disp32],xmm0`); offset 40, the displacement of operand 0 of the last store (the start of the string). Recipe 1 is DBStorage::getFullPath, slot 9 of DBStorage.vtable on both builds, a leaf `lea rax,[rcx+disp32]; ret` that returns the member: vtable_slot 9, read_pointer, then the displacement of operand 1 of the lea. Recipe 1 alone would be refused (vtable-only rule); it counts only as agreement with recipe 0. The two recipes are in two functions. Every displacement, immediate and branch byte is a wildcard; the REX and ModRM bytes of recipe 0 too. Range window 60h..140h. Evidence on both builds: the constructor moves the DBStorageConfig path (config+8) into this member, and the getFullPath leaf returns its address (`lea rax,[rcx+98h]` on 26.63, `lea rax,[rcx+0B0h]` on 70.26, each found once in the image). Class: new entry; the member moved by 18h on 70.26."
+  notes = "Offset in DBStorage of mFullPath (Core::PathBuffer<std::string>, the world folder): 98h on 6aed1906-b127418e74d2f2f9 (26.63), B0h on 6afa4e47-dadc375797a3d31a (70.26). The fixed amml-game mirror DbStorageLayout (98h) is therefore wrong on 70.26: read this entry. Recipe 0 is in DBStorage.ctor: after the member before it is copied from the config (`mov rax,[cfg+68h]; mov [this+..],rax`) the constructor clears the string and moves the config path into it (`movups [this+..],xmm6` twice, `movups xmm0,[cfg+8]; movups xmm1,[cfg+18h]; movups [this+..],xmm1; movups [this+disp32],xmm0`); offset 40, the displacement of operand 0 of the last store (the start of the string). Recipe 1 is DBStorage::getFullPath, slot 9 of DBStorage.vtable on both builds, a leaf `lea rax,[rcx+disp32]; ret` that returns the member: vtable_slot 9, read_pointer, then the displacement of operand 1 of the lea. Recipe 1 alone would be refused (vtable-only rule); it counts only as agreement with recipe 0. The two recipes are in two functions. Every displacement, immediate and branch byte is a wildcard; the REX and ModRM bytes of recipe 0 too. Range window 60h..140h. Evidence on both builds: the constructor moves the DBStorageConfig path (config+8) into this member, and the getFullPath leaf returns its address (`lea rax,[rcx+98h]` on 26.63, `lea rax,[rcx+0B0h]` on 70.26, each found once in the image). Class: new entry; the member moved by 18h on 70.26. What changed in 6b134c26-36db7d26b2fdcbad (preview 1.27.0.22): B0h, as before. DBStorage gained virtuals and getFullPath moved from slot 9 to slot 17, so the old recipe 1 (vtable_slot 9) read another function. Recipe 1 is now the string copy in a DBStorage virtual: the size at +10h, the capacity test at +18h, then `mov r14,[rdi+..]; jmp; lea r14,[rdi+..]`, the displacement of the mov. It is in another function than recipe 0. Class: would have survived with a better recipe."
 
   recipe {
     step "ref" { entry = "DBStorage.ctor" }
@@ -104,9 +104,10 @@ entry "DBStorage.mFullPath" {
   }
 
   recipe {
-    step "ref" { entry = "DBStorage.vtable" }
-    step "vtable_slot" { slot = 9 }
-    step "read_pointer" {}
+    step "pattern" {
+      bytes  = "48 8B 0D ?? ?? ?? ?? 48 8B 01 48 8B 40 ?? B2 ?? FF 15 ?? ?? ?? ?? 88 45 ?? 0F 57 C0 0F 29 45 ?? 0F 29 45 ?? 48 8B 9F ?? ?? ?? ?? 48 83 BF ?? ?? ?? ?? ?? 72 ?? 4C 8B B7 ?? ?? ?? ?? EB ?? 4C 8D B7 ?? ?? ?? ?? 48 85 DB 0F 88 ?? ?? ?? ?? 48 83 FB ??"
+      offset = 53
+    }
     step "operand" {
       index = 1
       kind  = "displacement"

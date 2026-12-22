@@ -24,13 +24,15 @@ entry "BlockGraphics.getForBlock" {
 
 entry "BlockGraphics.mRenderLayer" {
   kind     = "field"
-  notes    = "Offset of BlockRenderLayer BlockGraphics::mRenderLayer: 1Ah on 26.51 (header: vptr, mBlock 8, mBlockShape 10h, mAmbientOcclusionExponent 14h, mFancy 18h, mAllowSame 19h, mRenderLayer 1Ah, mIsotropicFaceData 1Bh), the anchor of the graphics read. No game code that reads the byte itself was found (the game asks the virtual getRenderLayer), so both recipes read its neighbours on the BlockGraphics.getForBlock result: recipe 0 is `movaps xmm0,xmm8; test byte ptr [rax+1Bh],1; jne` (the mIsotropicFaceData bit of the first face; the five other faces test 2..20h, so the bit is kept) minus 1, recipe 1 is `movzx r9d,bp; cmp byte ptr [rax+19h],0; je` (mAllowSame) plus 1, after two hash multiplies. Range window 10h..28h."
+  notes    = "Offset of BlockRenderLayer BlockGraphics::mRenderLayer: 1Ah on 26.51 (header: vptr, mBlock 8, mBlockShape 10h, mAmbientOcclusionExponent 14h, mFancy 18h, mAllowSame 19h, mRenderLayer 1Ah, mIsotropicFaceData 1Bh), the anchor of the graphics read. No game code that reads the byte itself was found (the game asks the virtual getRenderLayer), so both recipes read its neighbour mIsotropicFaceData on the BlockGraphics.getForBlock result: recipe 0 is `test byte ptr [rax+1Bh],1; jne; test byte ptr [r15+58h],1` (the mIsotropicFaceData bit of the first face; the five other faces test 2..20h, so the bit is kept) minus 1, recipe 1 is the same test for the second face (bit 2) in another function, minus 1. Range window 10h..28h. What changed in 6b134c26-36db7d26b2fdcbad (preview 1.27.0.22): 1Ah, as before: all six face functions test the same bits 1 to 20h at 1Bh, and mBlockShape is still read at 10h. The old recipe 1 was wrong on every build: its cmp of +19h read the end marker of a std::map node, not mAllowSame, and gave the right number by chance. It is replaced. The value rests on the member order of the header: no game code that reads the byte itself was found. Class: would have survived with a better recipe."
 
   recipe {
     step "pattern" {
-      bytes      = "41 0F 28 C0 F6 40 ?? 01 75"
-      literal_ok = ["7: the first face bit 1: the five other faces test 2, 4, 8, 10h and 20h"]
-      offset     = 4
+      bytes      = "F6 40 ?? 01 75 ?? 41 F6 47 ?? 01"
+      literal_ok = [
+        "3: the bit of the first face: the other faces test the same byte with other bits",
+        "10: the same bit of the face mask of the caller",
+      ]
     }
     step "operand" {
       index = 0
@@ -41,14 +43,17 @@ entry "BlockGraphics.mRenderLayer" {
 
   recipe {
     step "pattern" {
-      bytes  = "44 69 27 ?? ?? ?? ?? 69 4F ?? ?? ?? ?? ?? 44 0F B7 CD 80 78 ?? ?? 0F 84"
-      offset = 18
+      bytes      = "F6 40 ?? 02 75 ?? 41 F6 47 ?? 02"
+      literal_ok = [
+        "3: the bit of the second face: the other faces test the same byte with other bits",
+        "10: the same bit of the face mask of the caller",
+      ]
     }
     step "operand" {
       index = 0
       kind  = "displacement"
     }
-    step "add" { value = 1 }
+    step "add" { value = -1 }
   }
 
   check "range" {
