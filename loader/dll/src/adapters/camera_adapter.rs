@@ -278,6 +278,11 @@ impl CameraAdapter {
         Ok([position.x, position.y, position.z])
     }
 
+    /// The pose positions the loader wrote: in the current camera frame, then in the one before it.
+    pub(crate) fn written_positions(&self) -> [Option<[f32; 3]>; 2] {
+        self.poses.written_positions().map(|written| written.map(|position| [position.x, position.y, position.z]))
+    }
+
     /// The vertical field of view in degrees and the aspect ratio of the camera of `frame`. `NOT_AVAILABLE` without
     /// `camera.projection`, `REFUSED` outside the After dispatch of `frame` on this thread, `FAILED` for a matrix
     /// without usable focal lengths.

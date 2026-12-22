@@ -13,8 +13,9 @@ use amml_runtime::{
 };
 
 use crate::{
-    ActorAdapter, BlockHandles, BlockMeshParts, BlockMesher, BlockReadAdapter, ClientAdapter, EventHub, LoaderState,
-    MeshCalls, MeshParts, RenderCall, RenderLevelDetours, SessionAdapter, TextureAdapter, ThreadNote, ViewCameraReader,
+    ActorAdapter, BlockHandles, BlockMeshParts, BlockMesher, BlockReadAdapter, CameraAdapter, ClientAdapter, EventHub,
+    LoaderState, MeshCalls, MeshParts, RenderCall, RenderLevelDetours, SessionAdapter, TextureAdapter, ThreadNote,
+    ViewCameraReader,
 };
 
 static ADAPTER: OnceLock<WorldRenderAdapter> = OnceLock::new();
@@ -437,7 +438,8 @@ impl WorldRenderAdapter {
     }
 
     /// The camera position of the world view of `frame`. `NOT_AVAILABLE` without the area, `REFUSED` outside the
-    /// dispatch of `frame` on this thread, `FAILED` when no view of the frame belongs to the running renderer.
+    /// dispatch of `frame` on this thread, `FAILED` when no view of the frame is at the camera of the running renderer
+    /// or at a pose position the loader wrote in this camera frame or the one before.
     pub fn canvas_camera_position(&self, frame: u64) -> Result<[f32; 3], AmmlStatus> {
         self.check_area(Self::CAMERA_VERSION)?;
         if !RenderScope::allows(frame) {
@@ -448,9 +450,17 @@ impl WorldRenderAdapter {
 
     fn frame_camera(&self) -> Result<[f32; 3], AmmlStatus> {
         let reader = self.camera.as_ref().ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        let call = CALL.with(Cell::get);
         // SAFETY: the dispatch runs on this thread inside the `renderLevel` call that was given these arguments, which
         // the game keeps alive until that call returns.
-        unsafe { reader.read(CALL.with(Cell::get)) }.ok_or(AmmlStatus::FAILED)
+        if let Some(position) = unsafe { reader.read(call) } {
+            return Ok(position);
+        }
+        // The frame id can change between the write of the view and this call, so the frame before counts too.
+        let written = CameraAdapter::with([None; 2], CameraAdapter::written_positions);
+        // SAFETY: as above.
+        let at_pose = written.into_iter().flatten().find_map(|wanted| unsafe { reader.read_at(call, wanted) });
+        at_pose.ok_or(AmmlStatus::FAILED)
     }
 
     /// The clip matrix of the camera of `frame`: projection times view, by columns. `NOT_AVAILABLE` without the area

@@ -1,19 +1,20 @@
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use amml::{
-    BlockMeshParts, MeshLayout, ModListener, ModLoader, RenderLevelDetours, SessionAdapter, TextureAdapter,
-    TextureCalls, WorldRenderAdapter,
+    BlockMeshParts, CameraAdapter, MeshLayout, ModListener, ModLoader, RenderLevelDetours, SessionAdapter,
+    TextureAdapter, TextureCalls, WorldRenderAdapter,
 };
 use amml_abi::{
     AmmlApi, AmmlBand, AmmlBlockPos, AmmlColorQuad, AmmlEventContext, AmmlEventHeader, AmmlMeshId, AmmlMeshStyle,
-    AmmlRenderTable, AmmlRgba, AmmlServices, AmmlStatus, AmmlStr, AmmlTransform, AmmlVec3, WorldRendered,
+    AmmlPhase, AmmlPose, AmmlRenderTable, AmmlRgba, AmmlRotation, AmmlServices, AmmlStatus, AmmlStr, AmmlTransform,
+    AmmlVec3, CameraSetup, WorldRendered,
 };
 use amml_runtime::{ModRegistry, TextureJob};
 
-use crate::support::{CLIENT_A, EventsMod, Harness, HeapProbe, LogFile, MeshGame, RenderGame, SessionGame};
+use crate::support::{CLIENT_A, CameraGame, EventsMod, Harness, HeapProbe, LogFile, MeshGame, RenderGame, SessionGame};
 
 // What the `render.world_rendered` listener saw, one line per event.
 static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -203,6 +204,124 @@ fn camera_position_picks_the_view_of_the_running_renderer() {
 fn no_view_of_the_running_renderer_gives_failed() {
     let _harness = start(true);
     join();
+    RenderGame::set_views(POSITION, &[[1.0, 2.0, 3.0]]);
+
+    RenderGame::render();
+
+    let line = &seen()[0];
+    assert!(line.contains(&format!("own={}", AmmlStatus::FAILED.0)), "{line}");
+}
+
+// The camera position the `camera.setup` listener sets while `POSE_ON`.
+const POSED: [f32; 3] = [40.0, 90.0, 8.0];
+static POSE_ON: AtomicBool = AtomicBool::new(true);
+
+unsafe extern "C" fn on_setup(event: *mut AmmlEventHeader, _: *const AmmlEventContext, _: *mut c_void) -> AmmlStatus {
+    // SAFETY: the loader raises `camera.setup` with a `CameraSetup`.
+    let setup = unsafe { &*event.cast::<CameraSetup>() };
+    if setup.header.phase == AmmlPhase::BEFORE && POSE_ON.load(Ordering::SeqCst) {
+        let pose = AmmlPose {
+            position: AmmlVec3 { x: POSED[0], y: POSED[1], z: POSED[2] },
+            rotation: AmmlRotation { yaw: 90.0, pitch: 0.0 },
+            roll: 0.0,
+        };
+        CameraAdapter::get().unwrap().set_pose(0, setup.frame_id, pose).unwrap();
+    }
+    AmmlStatus::OK
+}
+
+// As `start(true)` in a joined world, with the camera adapter over the stand-ins of `CameraGame` and a listener that
+// sets the pose `POSED`.
+fn start_with_pose() -> Harness {
+    let mut entries = RenderGame::entries(&[]);
+    // The target follows the renderer's camera position, which is at 40h in `RenderGame`.
+    let camera = CameraGame::entries(&[], &[("LevelRendererCamera.mCameraTargetPos", 0x4C)]);
+    for entry in camera {
+        if entries.iter().all(|(id, _)| *id != entry.0) {
+            entries.push(entry);
+        }
+    }
+    let harness = Harness::start_with_entries(&entries);
+    SessionAdapter::install(harness.state);
+    CameraAdapter::install(harness.state);
+    WorldRenderAdapter::install(harness.state);
+    // SAFETY: the loader's tables live for the process.
+    let services = unsafe { AmmlApi::services(harness.state.api()) }.unwrap();
+    // SAFETY: as above.
+    let render = unsafe { AmmlServices::render(services) }.unwrap();
+    TABLE.store(render.expose_provenance(), Ordering::SeqCst);
+    let events = harness.state.events();
+    let rendered = ModListener { owner: 0, callback: on_rendered, user: 0 };
+    assert!(events.listen("render.world_rendered", 1, AmmlBand::NORMAL, rendered).is_ok());
+    let setup = ModListener { owner: 0, callback: on_setup, user: 0 };
+    assert!(events.listen("camera.setup", 1, AmmlBand::NORMAL, setup).is_ok());
+    let mut identity = [[0.0; 4]; 4];
+    for (index, column) in identity.iter_mut().enumerate() {
+        column[index] = 1.0;
+    }
+    CameraGame::reset(identity);
+    join();
+    harness
+}
+
+// The part of a game frame that sets the camera up and fills the view object.
+fn camera_frame() {
+    SessionGame::frame();
+    CameraGame::setup(0.5);
+    CameraGame::create();
+}
+
+#[test]
+fn a_pose_position_picks_the_view_of_the_running_renderer() {
+    let _harness = start_with_pose();
+    camera_frame();
+    assert_eq!(CameraGame::view()[0], POSED);
+    // The renderer holds the position of the game's camera, the view the one of the pose.
+    RenderGame::set_views(POSITION, &[POSED]);
+
+    RenderGame::render();
+
+    let line = &seen()[0];
+    assert!(line.contains("own=0 position=40,90,8"), "{line}");
+}
+
+#[test]
+fn a_pose_of_the_camera_frame_before_still_matches() {
+    let _harness = start_with_pose();
+    camera_frame();
+    // A new camera frame starts before the view of the last one is drawn.
+    SessionGame::frame();
+    CameraGame::setup(0.5);
+    RenderGame::set_views(POSITION, &[POSED]);
+
+    RenderGame::render();
+
+    let line = &seen()[0];
+    assert!(line.contains("own=0 position=40,90,8"), "{line}");
+}
+
+#[test]
+fn two_frames_without_a_pose_match_only_the_game_camera() {
+    let _harness = start_with_pose();
+    camera_frame();
+    POSE_ON.store(false, Ordering::SeqCst);
+    camera_frame();
+    camera_frame();
+
+    RenderGame::set_views(POSITION, &[POSED]);
+    RenderGame::render();
+    RenderGame::set_views(POSITION, &[POSED, POSITION]);
+    RenderGame::render();
+
+    let lines = seen();
+    assert!(lines[0].contains(&format!("own={}", AmmlStatus::FAILED.0)), "{lines:?}");
+    assert!(lines[1].contains("own=0 position=12.5,70,-3.25"), "{lines:?}");
+}
+
+#[test]
+fn a_view_that_is_not_at_the_pose_gives_failed() {
+    let _harness = start_with_pose();
+    camera_frame();
     RenderGame::set_views(POSITION, &[[1.0, 2.0, 3.0]]);
 
     RenderGame::render();

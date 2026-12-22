@@ -115,3 +115,35 @@ fn clear_forgets_the_pose_and_the_rendered_position() {
     assert_eq!(book.rendered(), None);
     assert!(!book.is_held());
 }
+
+#[test]
+fn written_positions_are_this_frame_then_the_frame_before() {
+    let book = PoseBook::new();
+    book.begin_frame(1);
+    book.set(OWNER, 1, pose(7.0)).unwrap();
+    // A pose that is set but not written yet is in no view.
+    assert_eq!(book.written_positions(), [None, None]);
+    book.write_position();
+    assert_eq!(book.written_positions(), [Some(pose(7.0).position), None]);
+
+    book.begin_frame(2);
+    assert_eq!(book.written_positions(), [None, Some(pose(7.0).position)]);
+
+    book.begin_frame(3);
+    assert_eq!(book.written_positions(), [None, None]);
+}
+
+#[test]
+fn clear_forgets_the_written_positions() {
+    let book = PoseBook::new();
+    for frame in [1, 2] {
+        book.begin_frame(frame);
+        book.set(OWNER, frame, pose(frame as f32)).unwrap();
+        book.write_position();
+    }
+    assert_eq!(book.written_positions(), [Some(pose(2.0).position), Some(pose(1.0).position)]);
+
+    book.clear();
+
+    assert_eq!(book.written_positions(), [None, None]);
+}

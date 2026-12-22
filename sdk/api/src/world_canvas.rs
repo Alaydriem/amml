@@ -22,8 +22,9 @@ impl<'f> WorldCanvas<'f> {
         Self { table, frame, module, _event: PhantomData }
     }
 
-    /// The camera position of the world view of this frame, in world coordinates. `None` when no view of the frame
-    /// belongs to the game's level renderer, or the loader refuses the call.
+    /// The camera position of the world view of this frame, in world coordinates. While a mod sets the
+    /// camera pose, it is the position of the pose. `None` when no view of the frame is at the camera of the game's
+    /// level renderer or at the pose, or the loader refuses the call.
     #[allow(unsafe_code)]
     pub fn camera_position(&self) -> Option<Vec3> {
         let mut out = AmmlVec3::default();

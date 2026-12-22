@@ -89,6 +89,13 @@ impl PoseBook {
         self.lock().rendered
     }
 
+    /// The positions the loader wrote: in the current camera frame, then in the one before it. A view of the frame that
+    /// is drawn holds one of them while a mod sets the pose.
+    pub fn written_positions(&self) -> [Option<AmmlVec3>; 2] {
+        let state = self.lock();
+        [state.written, state.rendered]
+    }
+
     /// Whether a pose is held, read without the lock.
     pub fn is_held(&self) -> bool {
         self.held.load(Ordering::Relaxed)
