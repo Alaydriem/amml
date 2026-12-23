@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
-use amml_abi::{AmmlCaptureFrame, AmmlCaptureRequest, AmmlDrawSurface, AmmlShotLayers, AmmlStatus};
+use amml_abi::{AmmlCaptureFrame, AmmlCaptureRequest, AmmlD3d12Surface, AmmlDrawSurface, AmmlShotLayers, AmmlStatus};
 
 use crate::ShotLayers;
 
@@ -10,7 +10,9 @@ use crate::ShotLayers;
 /// is given back (also after a close), and `STALE` for a closed or unknown stream. Frames are kept as
 /// pushed: the fake does not scale them to `max_width x max_height`. The gate and the area book are
 /// checked by the table functions before a call gets here. `prepare_surface` gives the surface a test
-/// set, or `NOT_READY` before one is set, and counts its calls.
+/// set, or `NOT_READY` before one is set, and counts its calls; `prepare_d3d12` does the same with the D3D12
+/// surface or the status a test set. As in the loader, the D3D12 functions give `REFUSED` outside a `FramePresent`
+/// raise and `NOT_READY` after a listener panicked in the raise.
 pub(crate) struct FakeOverlay {
     // In the high 32 bits of every screenshot and stream id, so an id of another fake is unknown here.
     tag: u32,
@@ -20,6 +22,10 @@ pub(crate) struct FakeOverlay {
     streams: RefCell<Vec<FakeStream>>,
     prepared: Cell<Option<AmmlDrawSurface>>,
     prepare_calls: Cell<u32>,
+    prepared_d3d12: Cell<Option<Result<AmmlD3d12Surface, AmmlStatus>>>,
+    d3d12_calls: Cell<u32>,
+    // `None` outside a `FramePresent` raise; inside one, whether its frame is dropped.
+    raise: Cell<Option<bool>>,
 }
 
 /// One capture stream of the fake.
@@ -54,6 +60,9 @@ impl FakeOverlay {
             streams: RefCell::new(Vec::new()),
             prepared: Cell::new(None),
             prepare_calls: Cell::new(0),
+            prepared_d3d12: Cell::new(None),
+            d3d12_calls: Cell::new(0),
+            raise: Cell::new(None),
         }
     }
 
@@ -70,6 +79,44 @@ impl FakeOverlay {
 
     pub(crate) fn prepare_calls(&self) -> u32 {
         self.prepare_calls.get()
+    }
+
+    pub(crate) fn set_prepared_d3d12(&self, answer: Result<AmmlD3d12Surface, AmmlStatus>) {
+        self.prepared_d3d12.set(Some(answer));
+    }
+
+    /// One `prepare_d3d12` call.
+    pub(crate) fn prepare_d3d12(&self) -> Result<AmmlD3d12Surface, AmmlStatus> {
+        self.d3d12_calls.set(self.d3d12_calls.get() + 1);
+        self.open_frame()?;
+        self.prepared_d3d12.get().unwrap_or(Err(AmmlStatus::NOT_READY))
+    }
+
+    /// `REFUSED` outside a `FramePresent` raise, `NOT_READY` when the frame of the raise is dropped.
+    pub(crate) fn open_frame(&self) -> Result<(), AmmlStatus> {
+        match self.raise.get() {
+            None => Err(AmmlStatus::REFUSED),
+            Some(true) => Err(AmmlStatus::NOT_READY),
+            Some(false) => Ok(()),
+        }
+    }
+
+    /// Starts a `FramePresent` raise and gives the state of the outer one, for `end_raise`.
+    pub(crate) fn begin_raise(&self) -> Option<bool> {
+        self.raise.replace(Some(false))
+    }
+
+    pub(crate) fn end_raise(&self, outer: Option<bool>) {
+        self.raise.set(outer);
+    }
+
+    /// Drops the frame of the running raise, as a listener panic does.
+    pub(crate) fn drop_frame(&self) {
+        self.raise.set(self.raise.get().map(|_| true));
+    }
+
+    pub(crate) fn prepare_d3d12_calls(&self) -> u32 {
+        self.d3d12_calls.get()
     }
 
     fn next_id(&self) -> u64 {

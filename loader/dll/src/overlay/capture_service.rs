@@ -155,7 +155,7 @@ impl CaptureService {
         self.find(stream).map_or(0, |stream| stream.free_slots())
     }
 
-    /// The nth presents `stream` skipped because no slot was free; `None` for an unknown stream.
+    /// The nth presents `stream` skipped because no slot or buffer was free; `None` for an unknown stream.
     pub fn skipped(&self, stream: u64) -> Option<u64> {
         self.find(stream).map(|stream| stream.skipped())
     }
@@ -203,6 +203,32 @@ impl CaptureService {
             }
         }
         jobs
+    }
+
+    /// True when a screenshot waits for one of `points`.
+    pub fn shot_waits(&self, points: &[CapturePoint]) -> bool {
+        points.iter().any(|&point| self.shots.is_waiting(point))
+    }
+
+    /// The render thread has no buffer to copy into at `point` of `present`: each open stream of that point counts a
+    /// skipped present, and the screenshots wait for a later frame. Render thread.
+    pub fn skip(&self, point: CapturePoint, present: u64) {
+        for stream in self.lock_streams().iter().filter(|stream| stream.point() == point) {
+            stream.skip(present);
+        }
+    }
+
+    /// The render thread got no list to record `jobs` in: each stream frame gives its slot back and counts as
+    /// skipped, and a screenshot fails. Render thread.
+    pub fn miss(&self, jobs: Vec<CaptureJob>) {
+        for job in &jobs {
+            if let CaptureJob::Stream { stream, present } = job
+                && let Some(stream) = self.find(*stream)
+            {
+                stream.skip(*present);
+            }
+        }
+        self.fail(jobs);
     }
 
     /// A copy was read back: each screenshot gets `ScreenshotTaken` and goes to the worker, each stream frame goes to

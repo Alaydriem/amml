@@ -15,6 +15,8 @@ workspace = true
 test = ["dep:amml-runtime"]
 # The draw surface as `windows` D3D11 types: `ComRef::with`, `DrawSurface::copy_back_buffer`
 d3d = ["dep:windows"]
+# The D3D12 surface as `windows` types: `DrawSurface::d3d12`
+d3d12 = ["dep:windows", "windows/Win32_Graphics_Direct3D12"]
 
 [dependencies]
 amml-abi = { path = "../../loader/abi" }

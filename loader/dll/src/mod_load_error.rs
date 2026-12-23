@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use amml_abi::AmmlStatus;
 use amml_runtime::AmmlVersion;
 
-/// Why a mod did not load or enable.
+/// Why a mod did not load or enable, or was not disabled.
 #[derive(Debug, thiserror::Error)]
 pub enum ModLoadError {
     #[error("cannot load {path}: {source}")]
@@ -30,6 +30,8 @@ pub enum ModLoadError {
     RequiredEvent { feature: String, event: String },
     #[error("feature `{feature}` requires the area `{area}`, which this game build does not offer")]
     RequiredArea { feature: String, area: String },
+    #[error("`amml_mod_disable` was not called, the GPU may still use the objects of the mod")]
+    GpuBusy,
 }
 
 impl ModLoadError {
@@ -46,7 +48,8 @@ impl ModLoadError {
             | Self::IdMismatch { .. }
             | Self::EmptyInfo
             | Self::PathNotUtf8
-            | Self::TooMany(_) => AmmlStatus::FAILED,
+            | Self::TooMany(_)
+            | Self::GpuBusy => AmmlStatus::FAILED,
         }
     }
 }

@@ -3,9 +3,15 @@ use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use amml_abi::{AmmlDrawSurface, AmmlStatus, FramePresent};
+use amml_abi::{
+    AmmlApi, AmmlD3d12Surface, AmmlDrawSurface, AmmlOverlayTable, AmmlServices, AmmlStatus, AmmlSurfaceLoss,
+    FramePresent, SurfaceLost,
+};
 use amml_api::testing::FakeGame;
-use amml_api::{ApiError, Area, CaptureRequest, FramePresentExt, HookOrder, ShotId, ShotLayers, Size};
+use amml_api::{
+    ApiError, Area, CaptureRequest, Ctx, DrawSurface, FramePresentExt, HookOrder, Listener, ShotId, ShotLayers, Size,
+    SurfaceLoss, SurfaceLostExt, Uses,
+};
 
 thread_local! {
     // A `FramePresent` a listener kept past its call.
@@ -385,6 +391,351 @@ fn without_the_on_demand_version_a_surface_with_no_back_buffer_is_none() {
 
     assert_eq!(*seen.lock().unwrap(), [true]);
     assert_eq!(fake.prepare_surface_calls(), 0);
+}
+
+// The surface a loader lends a version 3 listener on the D3D12 path: the size and format, no object.
+fn d3d12_lent() -> AmmlDrawSurface {
+    waiting(std::ptr::null_mut())
+}
+
+fn d3d12_prepared() -> AmmlD3d12Surface {
+    AmmlD3d12Surface {
+        size: AmmlD3d12Surface::SIZE_V1,
+        version: 1,
+        width: 1280,
+        height: 720,
+        format: 28,
+        _reserved: 0,
+        device_epoch: 3,
+        device: fake_pointer(0x5000),
+        list: fake_pointer(0x6000),
+        target: 0x7000,
+        frame: 9,
+        completed: 7,
+    }
+}
+
+// A loader that serves `FramePresent` at the D3D12 version, with the surface area.
+fn d3d12_loader() -> FakeGame {
+    let fake = on_demand();
+    fake.offer_surface_d3d12();
+    fake
+}
+
+// A listener that records `read` of each surface it gets, `None` for none.
+fn listening<T: Send + 'static>(
+    fake: &FakeGame,
+    read: impl Fn(&DrawSurface<'_>) -> T + Send + 'static,
+) -> (Listener, Arc<Mutex<Vec<Option<T>>>>) {
+    listening_on(fake.ctx(), read)
+}
+
+fn listening_on<T: Send + 'static>(
+    ctx: Ctx,
+    read: impl Fn(&DrawSurface<'_>) -> T + Send + 'static,
+) -> (Listener, Arc<Mutex<Vec<Option<T>>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = seen.clone();
+    let listener = ctx
+        .events()
+        .listen::<FramePresent>(HookOrder::NORMAL, move |event, _| {
+            record.lock().unwrap().push(event.surface().map(|surface| read(&surface)));
+        })
+        .unwrap();
+    (listener, seen)
+}
+
+#[test]
+fn a_listener_asks_for_version_3_when_the_loader_serves_it() {
+    let fake = d3d12_loader();
+    let (_listener, seen) =
+        listening(&fake, |surface| (surface.is_d3d12(), surface.size(), surface.format(), surface.device_epoch()));
+
+    // The fake gives a listener below version 3 an empty surface on the D3D12 path, as the loader does.
+    fake.raise(&mut present(d3d12_lent()));
+
+    assert_eq!(*seen.lock().unwrap(), [Some((true, Size { width: 1280, height: 720 }, 28, 3))]);
+}
+
+// The fake's overlay table as the loader has it now.
+fn overlay_table(fake: &FakeGame) -> AmmlOverlayTable {
+    // SAFETY: the tables of the fake live as long as `fake`, and its services and overlay tables are whole.
+    #[allow(unsafe_code)]
+    let table = unsafe { AmmlOverlayTable::read((*(*fake.api_table()).services).overlay) };
+    table.unwrap()
+}
+
+// A `Ctx` of the fake whose overlay table has `size` bytes, as a loader with a table of that version.
+fn ctx_with_overlay_size(fake: &FakeGame, size: u32) -> Ctx {
+    let mut overlay = overlay_table(fake);
+    overlay.size = size;
+    // SAFETY: the api and services tables of the fake are whole and live as long as `fake`.
+    #[allow(unsafe_code)]
+    let (mut api, mut services) = unsafe {
+        let api: AmmlApi = std::ptr::read(fake.api_table());
+        let services: AmmlServices = std::ptr::read(api.services);
+        (api, services)
+    };
+    services.overlay = &raw const overlay;
+    api.services = &raw const services;
+    // SAFETY: `api` and its tables live for the call, which copies what it keeps.
+    #[allow(unsafe_code)]
+    let ctx = unsafe { Ctx::from_raw(&raw const api, "@fake/mod", Uses::NONE) };
+    ctx.unwrap()
+}
+
+// What a listener sees of the path: `is_d3d12`, no D3D12 surface, and the D3D11 context and target.
+fn path(surface: &DrawSurface<'_>) -> (bool, bool, usize, usize) {
+    #[cfg(feature = "d3d12")]
+    let no_d3d12 = surface.d3d12().is_none();
+    #[cfg(not(feature = "d3d12"))]
+    let no_d3d12 = true;
+    (surface.is_d3d12(), no_d3d12, surface.context().as_raw().addr(), surface.target().as_raw().addr())
+}
+
+#[test]
+fn an_older_loader_gives_no_d3d12_surface() {
+    // Version 1 lends a full surface; version 2 makes it on demand. Each with the whole table of the fake and with the
+    // table of its own version.
+    let full = surface(fake_pointer(0x1000));
+    let cases = [
+        (1, AmmlOverlayTable::SIZE_V3, full),
+        (2, AmmlOverlayTable::SIZE_V3, waiting(fake_pointer(0x1000))),
+        (1, AmmlOverlayTable::SIZE_V1, full),
+        (2, AmmlOverlayTable::SIZE_V2, waiting(fake_pointer(0x1000))),
+    ];
+    for (version, size, lent) in cases {
+        let fake = FakeGame::new();
+        fake.offer::<FramePresent>();
+        fake.offer_area(Area::OVERLAY_SURFACE);
+        if version == 2 {
+            fake.offer_surface_on_demand();
+        }
+        fake.set_prepared_surface(full);
+        fake.set_prepared_d3d12(d3d12_prepared());
+        let (_listener, seen) = listening_on(ctx_with_overlay_size(&fake, size), path);
+
+        fake.raise(&mut present(lent));
+
+        assert_eq!(*seen.lock().unwrap(), [Some((false, true, 0x2000, 0x3000))], "version {version}, table {size}");
+        assert_eq!(fake.prepare_d3d12_calls(), 0, "version {version}, table {size}");
+    }
+}
+
+#[test]
+fn a_d3d11_surface_of_a_version_3_loader_is_drawn_on_as_before() {
+    let fake = d3d12_loader();
+    fake.set_prepared_surface(surface(fake_pointer(0x1000)));
+    let (_listener, seen) = listening(&fake, path);
+
+    fake.raise(&mut present(waiting(fake_pointer(0x1000))));
+
+    assert_eq!(*seen.lock().unwrap(), [Some((false, true, 0x2000, 0x3000))]);
+    assert_eq!(fake.prepare_d3d12_calls(), 0);
+}
+
+#[test]
+fn is_d3d12_opens_no_list() {
+    let fake = d3d12_loader();
+    fake.set_prepared_d3d12(d3d12_prepared());
+    let (_listener, seen) = listening(&fake, |surface| surface.is_d3d12());
+
+    fake.raise(&mut present(d3d12_lent()));
+
+    assert_eq!(*seen.lock().unwrap(), [Some(true)]);
+    assert_eq!(fake.prepare_d3d12_calls(), 0);
+}
+
+#[test]
+fn the_d3d11_parts_are_absent_on_d3d12() {
+    let fake = d3d12_loader();
+    fake.set_prepared_surface(surface(fake_pointer(0x1000)));
+    let (_listener, seen) = listening(&fake, |surface| {
+        (
+            surface.device().as_raw().is_null(),
+            surface.context().as_raw().is_null(),
+            surface.target().as_raw().is_null(),
+            surface.ready(),
+        )
+    });
+
+    fake.raise(&mut present(d3d12_lent()));
+
+    assert_eq!(*seen.lock().unwrap(), [Some((true, true, true, false))]);
+    assert_eq!(fake.prepare_surface_calls(), 0);
+}
+
+#[cfg(feature = "d3d")]
+#[test]
+fn a_d3d11_copy_is_not_ready_on_d3d12() {
+    use amml_api::ComRef;
+    use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+    use windows::core::Interface;
+
+    let fake = d3d12_loader();
+    let (_listener, seen) = listening(&fake, |surface| {
+        let raw = fake_pointer(0x8000);
+        // SAFETY: the borrowed interface is never called or released; only its address is passed on.
+        #[allow(unsafe_code)]
+        let texture = unsafe { ID3D11Texture2D::from_raw_borrowed(&raw) }.unwrap();
+        surface.copy_back_buffer(ComRef::from_interface(texture))
+    });
+
+    fake.raise(&mut present(d3d12_lent()));
+
+    assert_eq!(*seen.lock().unwrap(), [Some(Err(ApiError::NotReady))]);
+}
+
+#[test]
+fn a_dropped_frame_is_read_as_frame_dropped() {
+    let fake = FakeGame::new();
+    fake.offer::<SurfaceLost>();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let record = seen.clone();
+    let _listener = fake
+        .ctx()
+        .events()
+        .listen::<SurfaceLost>(HookOrder::NORMAL, move |event, _| record.lock().unwrap().push(event.reason()))
+        .unwrap();
+
+    fake.raise(&mut SurfaceLost {
+        header: FakeGame::header::<SurfaceLost>(),
+        reason: AmmlSurfaceLoss::FRAME_DROPPED,
+        _reserved: [0; 7],
+        device_epoch: 3,
+    });
+
+    assert_eq!(*seen.lock().unwrap(), [SurfaceLoss::FrameDropped]);
+}
+
+#[cfg(feature = "d3d12")]
+mod d3d12 {
+    use std::sync::{Arc, Mutex};
+
+    use amml_abi::{AmmlStatus, FramePresent};
+    use amml_api::{ApiError, ComRef, FramePresentExt, HookOrder};
+    use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
+    use windows::core::Interface;
+
+    use super::{d3d12_lent, d3d12_loader, d3d12_prepared, fake_pointer, listening, overlay_table, present};
+
+    #[test]
+    fn the_d3d12_surface_is_what_the_loader_prepared() {
+        let fake = d3d12_loader();
+        fake.set_prepared_d3d12(d3d12_prepared());
+        let (_listener, seen) = listening(&fake, |surface| {
+            surface.d3d12().map(|surface| {
+                (
+                    (surface.size().width, surface.size().height, surface.format(), surface.device_epoch()),
+                    (surface.device().as_raw().addr(), surface.list().as_raw().addr(), surface.target().ptr),
+                    (surface.frame(), surface.completed()),
+                )
+            })
+        });
+
+        fake.raise(&mut present(d3d12_lent()));
+
+        assert_eq!(*seen.lock().unwrap(), [Some(Some(((1280, 720, 28, 3), (0x5000, 0x6000, 0x7000), (9, 7))))]);
+    }
+
+    #[test]
+    fn the_list_is_asked_for_once_in_a_listener_call() {
+        let fake = d3d12_loader();
+        fake.set_prepared_d3d12(d3d12_prepared());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let _listener = fake
+            .ctx()
+            .events()
+            .listen::<FramePresent>(HookOrder::NORMAL, move |event, _| {
+                // Two `DrawSurface`s of one call, each asked twice.
+                let got: Vec<bool> = (0..2)
+                    .filter_map(|_| event.surface())
+                    .flat_map(|surface| [surface.d3d12().is_some(), surface.d3d12().is_some()])
+                    .collect();
+                record.lock().unwrap().push(got);
+            })
+            .unwrap();
+
+        fake.raise(&mut present(d3d12_lent()));
+        assert_eq!(fake.prepare_d3d12_calls(), 1);
+        // The next call asks again.
+        fake.raise(&mut present(d3d12_lent()));
+        assert_eq!(fake.prepare_d3d12_calls(), 2);
+
+        assert_eq!(*seen.lock().unwrap(), [[true; 4], [true; 4]]);
+    }
+
+    #[test]
+    fn a_listener_after_a_panic_gets_no_list() {
+        let fake = d3d12_loader();
+        fake.set_prepared_d3d12(d3d12_prepared());
+        let table = overlay_table(&fake);
+        let _panics =
+            fake.ctx().events().listen::<FramePresent>(HookOrder::FIRST, |_, _| panic!("a listener fails")).unwrap();
+        let (_listener, seen) = listening(&fake, move |surface| {
+            // SAFETY: the address is only checked against null by the fake.
+            #[allow(unsafe_code)]
+            let copied = unsafe { table.copy_back_buffer_d3d12.map(|copy| copy(fake_pointer(0x8000))) };
+            (surface.d3d12().is_none(), copied)
+        });
+
+        let dispatch = fake.raise(&mut present(d3d12_lent()));
+
+        assert!(dispatch.panicked);
+        assert_eq!(*seen.lock().unwrap(), [Some((true, Some(AmmlStatus::NOT_READY)))]);
+    }
+
+    #[test]
+    fn the_d3d12_functions_are_refused_outside_a_raise() {
+        let fake = d3d12_loader();
+        fake.set_prepared_d3d12(d3d12_prepared());
+        let table = overlay_table(&fake);
+        let mut out = d3d12_prepared();
+        // A raise before the calls, so that they come after one and not before the first.
+        fake.raise(&mut present(d3d12_lent()));
+
+        // SAFETY: `out` is writable, and the fake only checks the copy's address against null.
+        #[allow(unsafe_code)]
+        let (prepared, copied) = unsafe {
+            (
+                table.prepare_d3d12.map(|prepare| prepare(&mut out)),
+                table.copy_back_buffer_d3d12.map(|copy| copy(fake_pointer(0x8000))),
+            )
+        };
+
+        assert_eq!((prepared, copied), (Some(AmmlStatus::REFUSED), Some(AmmlStatus::REFUSED)));
+    }
+
+    #[test]
+    fn a_refused_list_gives_none() {
+        let fake = d3d12_loader();
+        fake.refuse_d3d12(AmmlStatus::NOT_READY);
+        let (_listener, seen) = listening(&fake, |surface| (surface.d3d12().is_none(), surface.d3d12().is_none()));
+
+        fake.raise(&mut present(d3d12_lent()));
+
+        assert_eq!(*seen.lock().unwrap(), [Some((true, true))]);
+        assert_eq!(fake.prepare_d3d12_calls(), 1);
+    }
+
+    #[test]
+    fn a_copy_of_the_back_buffer_goes_to_the_loader() {
+        let fake = d3d12_loader();
+        fake.set_prepared_d3d12(d3d12_prepared());
+        let (_listener, seen) = listening(&fake, |surface| {
+            let raw = fake_pointer(0x8000);
+            // SAFETY: the borrowed interface is never called or released; only its address is passed on.
+            #[allow(unsafe_code)]
+            let resource = unsafe { ID3D12Resource::from_raw_borrowed(&raw) }.unwrap();
+            surface.d3d12().map(|surface| surface.copy_back_buffer(ComRef::from_interface(resource)))
+        });
+
+        fake.raise(&mut present(d3d12_lent()));
+
+        // The fake has no back buffer to copy, so it refuses every copy.
+        assert_eq!(*seen.lock().unwrap(), [Some(Some(Err(ApiError::Refused)))]);
+    }
 }
 
 #[cfg(feature = "d3d")]

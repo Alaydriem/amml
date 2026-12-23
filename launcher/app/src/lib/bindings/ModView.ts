@@ -3,4 +3,4 @@ import type { ModOriginView } from "./ModOriginView";
 import type { NeedsAmmlView } from "./NeedsAmmlView";
 import type { UpdateStatusView } from "./UpdateStatusView";
 
-export type ModView = { id: string, title: string | null, origin: ModOriginView, registryBase: string | null, enabled: boolean, installedVersion: string | null, availableVersion: string | null, api: number, update: UpdateStatusView, needsAmml: NeedsAmmlView | null, };
+export type ModView = { id: string, title: string | null, origin: ModOriginView, registryBase: string | null, enabled: boolean, installedVersion: string | null, availableVersion: string | null, api: number, update: UpdateStatusView, needsAmml: NeedsAmmlView | null, belowFloor: string | null, };

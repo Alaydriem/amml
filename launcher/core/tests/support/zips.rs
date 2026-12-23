@@ -57,6 +57,15 @@ impl Zips {
 
     // an AMML zip; the patcher in it is only a marker file because the tests use a fake patcher
     pub fn amml_zip(path: &Path, version: &str, with_patcher: bool) -> PathBuf {
+        Self::amml(path, version, with_patcher, None)
+    }
+
+    // like `amml_zip`, with `amml/core-mods.txt`
+    pub fn amml_zip_with_floors(path: &Path, version: &str, floors: &str) -> PathBuf {
+        Self::amml(path, version, true, Some(floors))
+    }
+
+    fn amml(path: &Path, version: &str, with_patcher: bool, floors: Option<&str>) -> PathBuf {
         let dll = format!("loader {version}");
         let mut entries: Vec<(&str, &[u8])> = vec![
             ("amml.dll", dll.as_bytes()),
@@ -66,6 +75,9 @@ impl Zips {
         ];
         if with_patcher {
             entries.push(("amml-patch.exe", b"patcher"));
+        }
+        if let Some(floors) = floors {
+            entries.push(("amml/core-mods.txt", floors.as_bytes()));
         }
         Self::raw(path, &entries)
     }

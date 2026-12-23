@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{CapturedImage, PixelConverter, WriterJob};
+use super::{CaptureImage, PixelConverter, PixelRows, WriterJob};
 use crate::{OwnerEvent, OwnerEvents};
 
 /// The loader's capture worker: one thread, started at the first job, that encodes screenshots to PNG and writes
@@ -120,13 +120,13 @@ impl PngWriter {
     }
 
     // Writes `<path>.tmp`, flushes it to disk and renames it over `path`; on any failure the temporary file goes.
-    fn write(path: &Path, image: &CapturedImage) -> io::Result<()> {
+    fn write(path: &Path, image: &CaptureImage) -> io::Result<()> {
         let rgb = PixelConverter::to_rgb(image)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "the image format is not read"))?;
         let mut tmp = path.as_os_str().to_owned();
         tmp.push(".tmp");
         let tmp = PathBuf::from(tmp);
-        let written = Self::encode(&tmp, image.width, image.height, &rgb).and_then(|()| fs::rename(&tmp, path));
+        let written = Self::encode(&tmp, image.width(), image.height(), &rgb).and_then(|()| fs::rename(&tmp, path));
         if written.is_err() {
             let _ = fs::remove_file(&tmp);
         }

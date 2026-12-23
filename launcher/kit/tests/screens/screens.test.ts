@@ -1,8 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import { createRawSnippet } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import FirstRunAdoptScreen from "../../src/screens/FirstRunAdoptScreen.svelte";
 import InstallProgressScreen from "../../src/screens/InstallProgressScreen.svelte";
 import InstancesScreen from "../../src/screens/InstancesScreen.svelte";
+import InstanceDetailScreen from "../../src/screens/InstanceDetailScreen.svelte";
+import { ModFixtures } from "../../src/fixtures/mods";
+import { instanceDetailEn } from "../../src/text/en/instanceDetail";
 import { InstancesScreenRules } from "../../src/screens/InstancesScreen";
 import FirstRunChecksScreen from "../../src/screens/FirstRunChecksScreen.svelte";
 import NewInstanceScreen from "../../src/screens/NewInstanceScreen.svelte";
@@ -453,5 +457,25 @@ describe("NewInstanceModsScreen not-copied note", () => {
 
         render(NewInstanceModsScreen, base);
         expect(screen.queryByRole("status")).toBeNull();
+    });
+});
+
+describe("InstanceDetailScreen notice", () => {
+    const props = {
+        mods: ModFixtures.installed,
+        text: instanceDetailEn,
+        header: createRawSnippet(() => ({ render: () => "<header></header>" })),
+        notice: createRawSnippet(() => ({ render: () => "<p>Old manager</p>" })),
+    };
+
+    it("draws the notice above the mod table and on no other tab", () => {
+        const { unmount } = render(InstanceDetailScreen, props);
+        const notice = screen.getByText("Old manager");
+        const table = screen.getByRole("table", { name: instanceDetailEn.tableLabel });
+        expect(notice.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        unmount();
+
+        render(InstanceDetailScreen, { ...props, tab: "worlds" });
+        expect(screen.queryByText("Old manager")).toBeNull();
     });
 });

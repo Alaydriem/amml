@@ -1,4 +1,4 @@
-use amml::{CapturedImage, PixelConverter};
+use amml::{CapturedImage, PixelConverter, PixelRows};
 
 fn image(width: u32, height: u32, format: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> CapturedImage {
     let mut pixels = Vec::new();
@@ -55,4 +55,39 @@ fn an_unread_format_or_short_buffer_gives_nothing() {
     assert_eq!(PixelConverter::to_bgra(&short, 1, &mut out), None);
     let tiny = image(1, 1, PixelConverter::DXGI_R8G8B8A8_UNORM, |_, _| [0; 4]);
     assert_eq!(PixelConverter::to_bgra(&tiny, 2, &mut out), None);
+}
+
+// Two rows of one RGBA pixel, each followed by four bytes that are not of the picture.
+struct Padded([u8; 12]);
+
+impl PixelRows for Padded {
+    fn width(&self) -> u32 {
+        1
+    }
+
+    fn height(&self) -> u32 {
+        2
+    }
+
+    fn format(&self) -> u32 {
+        PixelConverter::DXGI_R8G8B8A8_UNORM
+    }
+
+    fn pitch(&self) -> usize {
+        8
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+#[test]
+fn rows_with_a_pitch_are_read_without_their_padding() {
+    let source = Padded([1, 2, 3, 4, 9, 9, 9, 9, 5, 6, 7, 8]);
+    let mut out = Vec::new();
+
+    assert_eq!(PixelConverter::to_rgb(&source), Some(vec![1, 2, 3, 5, 6, 7]));
+    assert_eq!(PixelConverter::to_bgra(&source, 1, &mut out), Some((1, 2)));
+    assert_eq!(out, vec![3, 2, 1, 255, 7, 6, 5, 255]);
 }

@@ -15,6 +15,7 @@
         text,
         header,
         overlay,
+        notice,
         tab = "mods",
         worlds = [],
         packs = [],
@@ -69,6 +70,9 @@
             <WhereLine {...where} />
         {/if}
         {#if tab === "mods"}
+            {#if notice}
+                <div class="amml-instance-detail__notice">{@render notice()}</div>
+            {/if}
             <ModTable {mods} text={tableText} menuItems={text.menu} {onupdateall} {onadd} {ontoggle} {onmenu} {onupdate} />
         {:else if tab === "worlds"}
             <WorldTable worlds={shownWorlds} text={text.worlds} menuItems={text.worldMenu} onmenu={onworldmenu} />
@@ -117,6 +121,17 @@
 
     .amml-instance-detail__search {
         width: 240px;
+    }
+
+    .amml-instance-detail__notice {
+        margin-bottom: 12px;
+    }
+
+    .amml-instance-detail__notice :global(.amml-callout) {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
     }
 
     .amml-instance-detail__no-match {

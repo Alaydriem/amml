@@ -7,6 +7,8 @@ pub enum SurfaceLoss {
     DeviceChanged,
     /// The swap chain of the bound window was replaced.
     ChainReplaced,
+    /// The drawing of a frame was not submitted, so the uploads recorded in it are lost; the device and the chain stay.
+    FrameDropped,
     Other,
 }
 
@@ -15,6 +17,7 @@ impl From<AmmlSurfaceLoss> for SurfaceLoss {
         match loss {
             AmmlSurfaceLoss::DEVICE_CHANGED => Self::DeviceChanged,
             AmmlSurfaceLoss::CHAIN_REPLACED => Self::ChainReplaced,
+            AmmlSurfaceLoss::FRAME_DROPPED => Self::FrameDropped,
             _ => Self::Other,
         }
     }

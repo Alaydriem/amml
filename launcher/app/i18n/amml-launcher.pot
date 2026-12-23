@@ -498,7 +498,7 @@ msgstr ""
 msgid "AMML Launcher"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:23
+#: src/lib/text/ModNoteTextSet.ts:25
 msgid "AMML loader"
 msgstr ""
 
@@ -531,7 +531,7 @@ msgstr ""
 msgid "api"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:28
+#: src/lib/text/ModNoteTextSet.ts:30
 #: src/lib/text/UrlCheckTextSet.ts:30
 msgid "api {api}"
 msgstr ""
@@ -776,7 +776,7 @@ msgstr ""
 msgid "Core, always installed"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:24
+#: src/lib/text/ModNoteTextSet.ts:26
 msgid "core, always on"
 msgstr ""
 
@@ -1008,7 +1008,7 @@ msgstr ""
 msgid "From {from} → To {to}"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:27
+#: src/lib/text/ModNoteTextSet.ts:29
 msgid "from a URL"
 msgstr ""
 
@@ -1261,7 +1261,7 @@ msgstr ""
 msgid "last played {ago}"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:31
+#: src/lib/text/ModNoteTextSet.ts:33
 msgid "Later release needs AMML {version}"
 msgstr ""
 
@@ -1310,7 +1310,7 @@ msgstr ""
 msgid "Loading more mods"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:26
+#: src/lib/text/ModNoteTextSet.ts:28
 msgid "local"
 msgstr ""
 
@@ -1382,11 +1382,11 @@ msgstr ""
 msgid "Needed to install game versions"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:29
+#: src/lib/text/ModNoteTextSet.ts:31
 msgid "Needs AMML {version}"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:30
+#: src/lib/text/ModNoteTextSet.ts:32
 msgid "Needs AMML {version} (game {game})"
 msgstr ""
 
@@ -1535,7 +1535,7 @@ msgstr ""
 msgid "Off"
 msgstr ""
 
-#: src/lib/text/ModNoteTextSet.ts:25
+#: src/lib/text/ModNoteTextSet.ts:27
 msgid "official"
 msgstr ""
 
@@ -2072,6 +2072,10 @@ msgstr ""
 msgid "The link uses https"
 msgstr ""
 
+#: src/lib/text/ModNoteTextSet.ts:34
+msgid "The mod manager is too old for this AMML. Mods cannot show their windows and overlays until you update it."
+msgstr ""
+
 #: src/lib/text/NewInstanceModsTextSet.ts:10
 msgid "These are the **default AMML mods** for the new instance. Untick the ones you do not want, and tick the optional ones you want. You can add other mods from the catalog after the instance is installed."
 msgstr ""
@@ -2181,6 +2185,10 @@ msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:12
 msgid "Update and restart"
+msgstr ""
+
+#: src/lib/text/ModNoteTextSet.ts:37
+msgid "Update the mod manager"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:52

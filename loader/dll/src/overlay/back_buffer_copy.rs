@@ -57,7 +57,7 @@ impl BackBufferCopy {
             return status;
         }
         // SAFETY: both resources are live and of one device, the same size, format family and sample count, one mip and
-        // one slice; on the D3D12 path the back buffer is acquired for the raise this call runs in.
+        // one slice.
         unsafe { surface.context.CopyResource(&texture, &surface.back_buffer) };
         AmmlStatus::OK
     }
@@ -78,7 +78,7 @@ impl BackBufferCopy {
         unsafe { texture.GetDesc(&mut desc) };
         let fits = desc.Width == surface.width
             && desc.Height == surface.height
-            && Self::same_family(desc.Format, DXGI_FORMAT(surface.format as i32))
+            && Self::same_family(desc.Format.0 as u32, surface.format)
             && desc.SampleDesc.Count == surface.samples
             && desc.MipLevels == 1
             && desc.ArraySize == 1
@@ -89,7 +89,8 @@ impl BackBufferCopy {
 
     // The format itself, or its sRGB or UNORM twin: `CopyResource` copies between them, and a texture sampled as UNORM
     // reads the gamma-space bytes of an sRGB back buffer.
-    fn same_family(texture: DXGI_FORMAT, back_buffer: DXGI_FORMAT) -> bool {
+    pub(crate) fn same_family(texture: u32, back_buffer: u32) -> bool {
+        let (texture, back_buffer) = (DXGI_FORMAT(texture as i32), DXGI_FORMAT(back_buffer as i32));
         texture == back_buffer || Self::unorm(texture) == Self::unorm(back_buffer)
     }
 
@@ -103,7 +104,7 @@ impl BackBufferCopy {
     }
 
     // The object's `IUnknown` address, which is its COM identity; 0 when the cast fails.
-    fn identity(object: &impl Interface) -> usize {
+    pub(crate) fn identity(object: &impl Interface) -> usize {
         object.cast::<IUnknown>().map_or(0, |unknown| unknown.as_raw().expose_provenance())
     }
 }

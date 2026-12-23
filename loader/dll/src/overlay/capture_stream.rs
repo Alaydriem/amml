@@ -3,7 +3,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use amml_abi::{AmmlCaptureFrame, AmmlCaptureRequest, AmmlShotLayers};
 use amml_runtime::{CapturePoint, CaptureRing, SlotRelease};
 
-use super::{CapturedImage, PixelConverter};
+use super::{PixelConverter, PixelRows};
 
 // The pixels of one ring slot: BGRA8 rows of `width * 4` bytes, and the present they show. The buffer is kept for
 // the next frame of the slot and freed when the stream closes.
@@ -70,6 +70,11 @@ impl CaptureStream {
         self.ring.wants(present)
     }
 
+    /// Counts `present` as skipped when it is an nth present, for a frame that has no buffer to copy into.
+    pub fn skip(&self, present: u64) {
+        self.ring.skip(present);
+    }
+
     /// The copy of `present` will not be written: its slot is given back (and its buffer freed after a close).
     pub fn abandon(&self, present: u64) {
         let at = self.ring.writing(present);
@@ -82,12 +87,12 @@ impl CaptureStream {
 
     /// Writes `image` as the frame of `present` into its reserved slot, scaled down by the smallest whole factor that
     /// fits the stream's limit, and marks it filled. Worker thread. A copy that cannot be converted is abandoned.
-    pub fn fill(&self, present: u64, image: &CapturedImage) {
+    pub fn fill(&self, present: u64, image: &impl PixelRows) {
         let Some(at) = self.ring.writing(present) else {
             return;
         };
         let mut pixels = std::mem::take(&mut self.lock()[at].pixels);
-        let factor = PixelConverter::scale_factor(image.width, image.height, self.max_width, self.max_height);
+        let factor = PixelConverter::scale_factor(image.width(), image.height(), self.max_width, self.max_height);
         let Some((width, height)) = PixelConverter::to_bgra(image, factor, &mut pixels) else {
             self.lock()[at].pixels = pixels;
             self.abandon(present);
@@ -161,7 +166,7 @@ impl CaptureStream {
         if self.ring.is_closed() { 0 } else { self.ring.free_slots() }
     }
 
-    /// The nth presents skipped because no slot was free.
+    /// The nth presents skipped.
     pub fn skipped(&self) -> u64 {
         self.ring.skipped()
     }

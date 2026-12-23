@@ -4,8 +4,9 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use amml::{ModListener, OverlayService};
 use amml_abi::{
-    AmmlApi, AmmlBand, AmmlDrawSurface, AmmlEventContext, AmmlEventHeader, AmmlOverlayTable, AmmlServices, AmmlStatus,
-    AmmlThread, EventCallbackFn, FramePresent, RenderDeviceReset, SurfaceLost, SwapChainResized,
+    AmmlApi, AmmlBand, AmmlD3d12Surface, AmmlDrawSurface, AmmlEventContext, AmmlEventHeader, AmmlOverlayTable,
+    AmmlServices, AmmlStatus, AmmlThread, EventCallbackFn, FramePresent, RenderDeviceReset, SurfaceLost,
+    SwapChainResized,
 };
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL_11_0};
@@ -14,6 +15,7 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11_VIEWPORT,
     D3D11CreateDevice, ID3D11BlendState, ID3D11Device, ID3D11DeviceContext, ID3D11RenderTargetView, ID3D11Texture2D,
 };
+use windows::Win32::Graphics::Direct3D12::{D3D12_CPU_DESCRIPTOR_HANDLE, ID3D12GraphicsCommandList};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{
     DXGI_ERROR_DEVICE_REMOVED, DXGI_SWAP_CHAIN_FLAG, IDXGIAdapter, IDXGISwapChain, IDXGISwapChain3,
@@ -193,6 +195,34 @@ unsafe extern "C" fn on_present_clearing(
     AmmlStatus::OK
 }
 
+// The D3D12 listener: records the event's surface, then takes the list, clears the back buffer through it and
+// records what the list's surface holds.
+unsafe extern "C" fn on_present_d3d12(
+    event: *mut AmmlEventHeader,
+    context: *const AmmlEventContext,
+    _: *mut c_void,
+) -> AmmlStatus {
+    // SAFETY: the loader passes a live context.
+    let thread = unsafe { (*context).thread };
+    note(format!("present {} thread={}", describe(surface(event)), thread.0));
+    let prepare = table().prepare_d3d12.unwrap();
+    let mut out = std::mem::MaybeUninit::<AmmlD3d12Surface>::zeroed();
+    // SAFETY: `out` is writable for the call.
+    let status = unsafe { prepare(out.as_mut_ptr()) };
+    if status != AmmlStatus::OK {
+        note(format!("list status={}", status.0));
+        return AmmlStatus::OK;
+    }
+    // SAFETY: the loader wrote a whole surface.
+    let made = unsafe { out.assume_init() };
+    // SAFETY: the surface lends a live list for the listener call.
+    let list = unsafe { ID3D12GraphicsCommandList::from_raw_borrowed(&made.list) }.unwrap();
+    // SAFETY: the list is open and the view is of the back buffer in the render target state.
+    unsafe { list.ClearRenderTargetView(D3D12_CPU_DESCRIPTOR_HANDLE { ptr: made.target }, &RED, None) };
+    note(format!("list {}x{} format={} epoch={}", made.width, made.height, made.format, made.device_epoch));
+    AmmlStatus::OK
+}
+
 unsafe extern "C" fn on_present_setting_state(
     event: *mut AmmlEventHeader,
     _: *const AmmlEventContext,
@@ -221,6 +251,29 @@ unsafe extern "C" fn on_present_panicking(
         unsafe { context_of(surface).RSSetViewports(Some(&[LISTENER_VIEWPORT])) };
     }
     note("present panicked".to_string());
+    AmmlStatus::PANICKED
+}
+
+// The D3D12 listener that panics with the list in hand: takes it, clears the back buffer red through it and returns
+// `PANICKED`.
+unsafe extern "C" fn on_present_panicking_d3d12(
+    _: *mut AmmlEventHeader,
+    _: *const AmmlEventContext,
+    _: *mut c_void,
+) -> AmmlStatus {
+    let prepare = table().prepare_d3d12.unwrap();
+    let mut out = std::mem::MaybeUninit::<AmmlD3d12Surface>::zeroed();
+    // SAFETY: `out` is writable for the call.
+    let status = unsafe { prepare(out.as_mut_ptr()) };
+    if status == AmmlStatus::OK {
+        // SAFETY: the loader wrote a whole surface.
+        let made = unsafe { out.assume_init() };
+        // SAFETY: the surface lends a live list for the listener call.
+        let list = unsafe { ID3D12GraphicsCommandList::from_raw_borrowed(&made.list) }.unwrap();
+        // SAFETY: the list is open and the view is of the back buffer in the render target state.
+        unsafe { list.ClearRenderTargetView(D3D12_CPU_DESCRIPTOR_HANDLE { ptr: made.target }, &RED, None) };
+    }
+    note(format!("present panicked status={}", status.0));
     AmmlStatus::PANICKED
 }
 
@@ -334,6 +387,25 @@ fn listen(harness: &Harness, event: &str, owner: usize, band: AmmlBand, callback
     harness.state.events().listen(event, 1, band, listener).unwrap();
 }
 
+// As `start`, with `present` on `FramePresent` at the version that draws on the D3D12 path.
+fn start_d3d12(present: EventCallbackFn) -> Harness {
+    let harness = start(None);
+    let listener = ModListener { owner: 0, callback: present, user: 0 };
+    let version = FramePresent::D3D12_VERSION;
+    harness.state.events().listen("overlay.frame_present", version, AmmlBand::NORMAL, listener).unwrap();
+    harness
+}
+
+// The event surface of a D3D12 frame: the size, format and epoch, with no pointer.
+fn d3d12_line(width: u32, height: u32, epoch: u64) -> String {
+    let format = DXGI_FORMAT_R8G8B8A8_UNORM.0;
+    format!("present {width}x{height} format={format} wrapped=1 epoch={epoch} target_null=true device_null=true")
+}
+
+fn list_line(width: u32, height: u32, epoch: u64) -> String {
+    format!("list {width}x{height} format={} epoch={epoch}", DXGI_FORMAT_R8G8B8A8_UNORM.0)
+}
+
 fn log(harness: &Harness, needle: &str) -> String {
     LogFile::wait_for(&harness.logs().join("loader.log"), needle)
 }
@@ -358,7 +430,7 @@ fn a_d3d11_chain_gives_a_surface_with_its_size_and_format() {
 
 #[test]
 fn a_d3d12_chain_gives_a_wrapped_surface_after_the_queue_is_seen() {
-    let harness = start(Some(on_present));
+    let harness = start_d3d12(on_present_d3d12);
     let window = D3d12Window::new();
 
     // The first Present has no queue yet. DXGI's own Present submits on the chain's queue, which the hook sees, so
@@ -369,26 +441,26 @@ fn a_d3d12_chain_gives_a_wrapped_surface_after_the_queue_is_seen() {
     window.present();
 
     let size = SwapWindow::SIZE;
-    let format = DXGI_FORMAT_R8G8B8A8_UNORM.0;
     let thread = AmmlThread::RENDER.0;
     let empty = format!("present 0x0 format=0 wrapped=0 epoch=0 target_null=true device_null=true thread={thread}");
-    let wrapped = format!(
-        "present {size}x{size} format={format} wrapped=1 epoch=1 target_null=false device_null=false thread={thread}"
-    );
+    let wrapped = format!("{} thread={thread}", d3d12_line(size, size, 1));
     assert_eq!(lines("present"), vec![empty, wrapped.clone(), wrapped]);
+    let not_ready = format!("list status={}", AmmlStatus::NOT_READY.0);
+    assert_eq!(lines("list"), vec![not_ready, list_line(size, size, 1), list_line(size, size, 1)]);
     let text = log(&harness, "overlay queue");
     assert_eq!(text.matches("waiting for the command queue").count(), 1, "{text}");
-    assert!(text.contains("D3D12 through D3D11On12"), "{text}");
+    assert!(text.contains("\"path\":\"D3D12\""), "{text}");
     let queue_line = text.lines().find(|line| line.contains("overlay queue")).unwrap_or_else(|| panic!("{text}"));
     assert!(queue_line.contains("\"same_device\":true"), "{queue_line}");
     let bound_line = text.lines().find(|line| line.contains("overlay bound")).unwrap();
     assert!(bound_line.contains("\"d3d12\":true"), "{bound_line}");
 
-    // The wrappers are released before ResizeBuffers, so it succeeds, and the next frame has the new size.
+    // No back buffer is held at ResizeBuffers, so it succeeds, and the next frame has the new size.
     window.resize(128, 96).unwrap();
     window.present();
     assert_eq!(lines("resized"), vec!["resized ok=1 128x96".to_string()]);
     assert!(lines("present").last().unwrap().starts_with("present 128x96 "), "{:?}", seen());
+    assert_eq!(lines("list").last().unwrap(), &list_line(128, 96, 1));
 }
 
 #[test]
@@ -516,14 +588,23 @@ fn a_panicking_listener_still_restores_the_state_and_presents_once() {
 
 #[test]
 fn a_panicking_listener_on_d3d12_leaves_no_back_buffer_held() {
-    let _harness = start(Some(on_present_panicking));
+    let harness = start_d3d12(on_present_panicking_d3d12);
     let window = D3d12Window::new();
-    window.submit();
+    window.clear(&[0.0, 1.0, 0.0, 1.0]);
+    let buffer = window.back_buffer();
+    let held = D3d12Window::references(&buffer);
+
     window.present();
+
+    assert_eq!(lines("present"), vec![format!("present panicked status={}", AmmlStatus::OK.0)]);
+    assert!(harness.state.events().deferred().is_queued(0));
+    assert_eq!(D3d12Window::references(&buffer), held);
+    // The frame was dropped: the game's picture, without the listener's red.
+    assert_eq!(window.pixel(&buffer), [0, 255, 0, 255]);
+    drop(buffer);
 
     window.resize(128, 96).unwrap();
 
-    assert_eq!(lines("present"), vec!["present panicked".to_string()]);
     assert_eq!(lines("resized"), vec!["resized ok=1 128x96".to_string()]);
 }
 
@@ -568,7 +649,7 @@ fn a_resize_inside_frame_present_is_refused_and_frames_go_on() {
 
 #[test]
 fn a_removed_device_raises_surface_lost_once() {
-    let _harness = start(Some(on_present));
+    let _harness = start_d3d12(on_present_d3d12);
     let window = D3d12Window::new();
     window.submit();
     window.present();
@@ -586,7 +667,7 @@ fn a_removed_device_raises_surface_lost_once() {
 
 #[test]
 fn a_new_device_after_a_removed_one_binds_again() {
-    let harness = start(Some(on_present));
+    let harness = start_d3d12(on_present_d3d12);
     let window = D3d12Window::new();
     window.submit();
     window.present();
@@ -603,12 +684,13 @@ fn a_new_device_after_a_removed_one_binds_again() {
     assert_eq!(text.matches("overlay bound").count(), 2, "{text}");
     assert_eq!(lines("reset"), vec!["reset epoch=2".to_string()]);
     let last = lines("present").pop().unwrap();
-    assert!(last.contains("wrapped=1 epoch=2 target_null=false"), "{last}");
+    assert!(last.contains("wrapped=1 epoch=2 "), "{last}");
+    assert_eq!(lines("list").pop().unwrap(), list_line(SwapWindow::SIZE, SwapWindow::SIZE, 2));
 }
 
 #[test]
 fn a_d3d12_game_can_rebuild_its_chain_while_a_listener_draws() {
-    let _harness = start(Some(on_present_clearing));
+    let _harness = start_d3d12(on_present_d3d12);
     let window = D3d12Window::new();
     window.submit();
     window.present();
@@ -626,7 +708,8 @@ fn a_d3d12_game_can_rebuild_its_chain_while_a_listener_draws() {
     assert_eq!(lines("lost"), vec!["lost reason=1 epoch=1 phase=0 thread=1".to_string()], "{:?}", seen());
     assert_eq!(lines("reset"), vec!["reset epoch=2".to_string()]);
     let last = lines("present").pop().unwrap();
-    assert!(last.contains("wrapped=1 epoch=2 target_null=false"), "{last}");
+    assert!(last.contains("wrapped=1 epoch=2 "), "{last}");
+    assert_eq!(lines("list").pop().unwrap(), list_line(SwapWindow::SIZE, SwapWindow::SIZE, 2));
 }
 
 #[test]

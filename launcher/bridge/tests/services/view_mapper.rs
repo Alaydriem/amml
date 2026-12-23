@@ -18,6 +18,7 @@ fn row(id: &str, status: UpdateStatus, available: Option<&str>) -> UpdateRow {
         status,
         api_change: false,
         needs_amml: None,
+        below_floor: None,
     }
 }
 

@@ -357,7 +357,7 @@ flag "--modmanager <dir>" help="The modmanager checkout to build; default: AMML_
 run = "bash scripts/ingame-dejavu.sh"
 
 [tasks.install]
-description = "Builds release amml.dll and amml-patch, patches Minecraft.Windows.exe from Minecraft.Windows.exe.bak of an AMML instance under %LOCALAPPDATA%/amml/instances (--instance, required), copies amml.dll, the recipes and the data next to it, and marks the AMML as a local build (amml/amml-version.txt = <version>+local, amml/amml-api.txt). Close the game first: a running game locks the DLL"
+description = "Builds release amml.dll and amml-patch, patches Minecraft.Windows.exe from Minecraft.Windows.exe.bak of an AMML instance under %LOCALAPPDATA%/amml/instances (--instance, required), copies amml.dll, the recipes, the data and the core mod floors next to it, and marks the AMML as a local build (amml/amml-version.txt = <version>+local, amml/amml-api.txt). Close the game first: a running game locks the DLL"
 dir = "{{config_root}}"
 shell = "bash -c"
 usage = '''
@@ -380,6 +380,7 @@ cp -r recipes "$game/amml/recipes"
 rm -rf "$game/amml/data"
 mkdir -p "$game/amml/data"
 cp data/*.hcl "$game/amml/data/"
+cp loader/core-mods.txt "$game/amml/core-mods.txt"
 # amml-loader takes the workspace version; `+local` tells the launcher this AMML is not a core release
 version="$(sed -nE '/^\[workspace\.package\]/,/^\[/{s/^version *= *"([^"]+)".*/\1/p}' Cargo.toml)"
 api="$(sed -nE 's/^pub const AMML_API_VERSION: u32 = ([0-9]+);.*/\1/p' loader/abi/src/amml_api.rs)"

@@ -1,7 +1,7 @@
 use amml_abi::{
     AMML_API_VERSION, AmmlApi, AmmlCoreTable, AmmlEvent, AmmlEventsTable, AmmlRegistryTable, AmmlServices, AmmlStatus,
-    AmmlStr, AvailableFn, DirFn, FramePresent, GameAliveFn, ListenFn, LogFieldsFn, OverlayPrepareSurfaceFn, ProvideFn,
-    RequireFn, UnlistenFn,
+    AmmlStr, AvailableFn, DirFn, FramePresent, GameAliveFn, ListenFn, LogFieldsFn, OverlayPrepareD3d12Fn,
+    OverlayPrepareSurfaceFn, ProvideFn, RequireFn, UnlistenFn,
 };
 
 use crate::area_tables::AreaTables;
@@ -120,6 +120,8 @@ impl Ctx {
         let lent = LentTables {
             copy_back_buffer: self.areas.overlay.map(|table| table.copy_back_buffer),
             prepare_surface: self.prepare_surface(),
+            prepare_d3d12: self.prepare_d3d12(),
+            copy_back_buffer_d3d12: self.areas.overlay.and_then(|table| table.copy_back_buffer_d3d12),
             ui: self.areas.ui,
             inventory: self.areas.inventory,
             network: self.areas.network,
@@ -251,12 +253,20 @@ impl Ctx {
     // The loader's `prepare_surface` when it serves `FramePresent` at the version that takes the surface on demand.
     fn prepare_surface(&self) -> Option<OverlayPrepareSurfaceFn> {
         let prepare = self.areas.overlay.and_then(|table| table.prepare_surface)?;
+        self.serves_frame_present(FramePresent::ON_DEMAND_VERSION).then_some(prepare)
+    }
+
+    // The loader's `prepare_d3d12` when it serves `FramePresent` at the version that draws on the D3D12 path.
+    fn prepare_d3d12(&self) -> Option<OverlayPrepareD3d12Fn> {
+        let prepare = self.areas.overlay.and_then(|table| table.prepare_d3d12)?;
+        self.serves_frame_present(FramePresent::D3D12_VERSION).then_some(prepare)
+    }
+
+    fn serves_frame_present(&self, version: u32) -> bool {
         // SAFETY: the id lives for the call.
         #[allow(unsafe_code)]
-        let status = unsafe {
-            (self.available)(AmmlStr::from_str(<FramePresent as AmmlEvent>::ID), FramePresent::ON_DEMAND_VERSION)
-        };
-        status.is_ok().then_some(prepare)
+        let status = unsafe { (self.available)(AmmlStr::from_str(<FramePresent as AmmlEvent>::ID), version) };
+        status.is_ok()
     }
 
     /// Whether the loader can deliver `E` on this game build.

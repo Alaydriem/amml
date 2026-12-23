@@ -68,6 +68,11 @@ impl ShotBook {
         due.into_iter().map(|pending| pending.request).collect()
     }
 
+    /// True when a request waits for `point`.
+    pub fn is_waiting(&self, point: CapturePoint) -> bool {
+        self.lock().pending.iter().any(|pending| pending.point == point)
+    }
+
     /// Takes the requests that waited at least `presents` presents or at least `wait`, at present count `present` and
     /// time `now`, oldest first.
     pub fn expired(&self, present: u64, now: Instant, presents: u64, wait: Duration) -> Vec<ShotRequest> {

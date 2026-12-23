@@ -7,14 +7,15 @@ use std::time::{Duration, Instant};
 
 use amml::{CaptureService, ModListener, ModLoader, OverlayService, OverlayShared, SessionAdapter};
 use amml_abi::{
-    AmmlApi, AmmlBand, AmmlCaptureFrame, AmmlCaptureRequest, AmmlDrawSurface, AmmlEventContext, AmmlEventHeader,
-    AmmlOverlayTable, AmmlServices, AmmlShotLayers, AmmlStatus, AmmlStr, EventCallbackFn, FramePresent,
-    ScreenshotTaken, ScreenshotWritten,
+    AmmlApi, AmmlBand, AmmlCaptureFrame, AmmlCaptureRequest, AmmlD3d12Surface, AmmlDrawSurface, AmmlEventContext,
+    AmmlEventHeader, AmmlOverlayTable, AmmlServices, AmmlShotLayers, AmmlStatus, AmmlStr, EventCallbackFn,
+    FramePresent, ScreenshotTaken, ScreenshotWritten,
 };
 use amml_runtime::ModRegistry;
 use windows::Win32::Graphics::Direct3D11::{
     ID3D11Device, ID3D11DeviceContext, ID3D11RenderTargetView, ID3D11Texture2D,
 };
+use windows::Win32::Graphics::Direct3D12::{D3D12_CPU_DESCRIPTOR_HANDLE, ID3D12GraphicsCommandList};
 use windows::core::Interface;
 
 use crate::support::{D3d12Window, EchoMod, Harness, LogFile, SessionGame, SwapWindow};
@@ -75,6 +76,27 @@ unsafe extern "C" fn on_present_blue(
     AmmlStatus::OK
 }
 
+// The D3D12 listener: clears the back buffer red through the frame's list, when it gets one.
+unsafe extern "C" fn on_present_red_d3d12(
+    _: *mut AmmlEventHeader,
+    _: *const AmmlEventContext,
+    _: *mut c_void,
+) -> AmmlStatus {
+    let prepare = table().prepare_d3d12.unwrap();
+    let mut out = std::mem::MaybeUninit::<AmmlD3d12Surface>::zeroed();
+    // SAFETY: `out` is writable for the call.
+    if unsafe { prepare(out.as_mut_ptr()) } == AmmlStatus::OK {
+        // SAFETY: the loader wrote a whole surface.
+        let made = unsafe { out.assume_init() };
+        // SAFETY: the surface lends a live list for the listener call.
+        let list = unsafe { ID3D12GraphicsCommandList::from_raw_borrowed(&made.list) }.unwrap();
+        let red = [1.0, 0.0, 0.0, 1.0];
+        // SAFETY: the list is open and the view is of the back buffer in the render target state.
+        unsafe { list.ClearRenderTargetView(D3D12_CPU_DESCRIPTOR_HANDLE { ptr: made.target }, &red, None) };
+    }
+    AmmlStatus::OK
+}
+
 unsafe extern "C" fn on_taken(
     event: *mut AmmlEventHeader,
     _: *const AmmlEventContext,
@@ -117,6 +139,12 @@ fn start() -> Harness {
 fn listen(harness: &Harness, event: &str, owner: usize, band: AmmlBand, callback: EventCallbackFn) {
     let listener = ModListener { owner, callback, user: owner };
     harness.state.events().listen(event, 1, band, listener).unwrap();
+}
+
+fn listen_d3d12(harness: &Harness) {
+    let listener = ModListener { owner: DRAWER, callback: on_present_red_d3d12, user: DRAWER };
+    let version = FramePresent::D3D12_VERSION;
+    harness.state.events().listen("overlay.frame_present", version, AmmlBand::NORMAL, listener).unwrap();
 }
 
 fn capture(harness: &Harness) -> &CaptureService {
@@ -376,7 +404,7 @@ fn disable_closes_the_mods_streams() {
 #[test]
 fn a_d3d12_chain_gives_captured_frames() {
     let harness = start();
-    listen(&harness, "overlay.frame_present", DRAWER, AmmlBand::NORMAL, on_present_red);
+    listen_d3d12(&harness);
     let window = D3d12Window::new();
     window.present();
     window.present();
@@ -386,7 +414,7 @@ fn a_d3d12_chain_gives_captured_frames() {
 
     assert_eq!((frame.width, frame.height), (SwapWindow::SIZE, SwapWindow::SIZE));
     assert_eq!(first_bgra(&frame), [0, 0, 255, 255]);
-    // The wrappers were released after the copy: a resize still works.
+    // No back buffer is held after the copy: a resize still works.
     assert_eq!(capture(&harness).give_back(stream, frame.present_index), Ok(()));
     window.resize(128, 96).unwrap();
 }
@@ -405,7 +433,7 @@ fn drain(harness: &Harness) {
 #[test]
 fn a_shot_on_a_d3d12_chain_with_no_queue_fails_after_its_presents() {
     let harness = start();
-    listen(&harness, "overlay.frame_present", DRAWER, AmmlBand::NORMAL, on_present_red);
+    listen_d3d12(&harness);
     let window = D3d12Window::new();
     present_without_queue(&window);
     let id = capture(&harness).screenshot(0, &shot_path(&harness, "never.png"), AmmlShotLayers::WITH_OVERLAYS).unwrap();

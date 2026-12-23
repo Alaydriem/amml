@@ -1,6 +1,14 @@
 mod capture_service;
 mod cost_window;
+mod d3d12_capture;
+mod d3d12_frame;
 mod draw_surface;
+mod dropped_frame;
 mod frame_flow;
+mod frame_ring;
+mod gpu_progress;
+mod gpu_waits;
+mod old_listener_note;
+mod path_choice;
 mod pixel_converter;
 mod surface_demand;

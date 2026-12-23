@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use amml_abi::{
-    AmmlApi, AmmlDirKind, AmmlDrawSurface, AmmlEvent, AmmlEventContext, AmmlEventHeader, AmmlInputBlocks,
-    AmmlLeaseMode, AmmlMouseAction, AmmlMouseButton, AmmlMoveIntent, AmmlOrigin, AmmlPhase, AmmlServices, AmmlStatus,
-    AmmlThread, AmmlUseRow, FramePresent, InjectedInputReleased, InputLeaseLost, InputLeaseResumed,
-    InputLeaseSuspended, InventoryRequestDone, KeyInput, LookDelta, MouseInput,
+    AmmlApi, AmmlD3d12Surface, AmmlDirKind, AmmlDrawSurface, AmmlEvent, AmmlEventContext, AmmlEventHeader,
+    AmmlInputBlocks, AmmlLeaseMode, AmmlMouseAction, AmmlMouseButton, AmmlMoveIntent, AmmlOrigin, AmmlPhase,
+    AmmlServices, AmmlStatus, AmmlThread, AmmlUseRow, FramePresent, InjectedInputReleased, InputLeaseLost,
+    InputLeaseResumed, InputLeaseSuspended, InventoryRequestDone, KeyInput, LookDelta, MouseInput,
 };
 use amml_runtime::{CallOutcome, HeaderStamp, InjectedOp, LeaseTerms, NoticeKind};
 
@@ -329,8 +329,18 @@ impl FakeGame {
         header.cancelled = u8::from(blocked);
         let mut stamp = HeaderStamp::new(*header, cancellable);
         let context = AmmlEventContext { thread, ..Self::context_on(state, client) };
-        let report =
-            state.bus().dispatch(E::ID, value, |listener, value| Self::call(listener, value, &context, &mut stamp));
+        // The raise the D3D12 functions are served in; a nested raise puts the outer one back.
+        let outer = (E::ID == <FramePresent as AmmlEvent>::ID).then(|| state.overlay().begin_raise());
+        let report = state.bus().dispatch(E::ID, value, |listener, value| {
+            let outcome = Self::call(listener, value, &context, &mut stamp);
+            if outer.is_some() && matches!(outcome, CallOutcome::Panicked) {
+                state.overlay().drop_frame();
+            }
+            outcome
+        });
+        if let Some(outer) = outer {
+            state.overlay().end_raise(outer);
+        }
         stamp.stamp(Self::header_of(value));
         let panicked = !report.panicked_owners.is_empty();
         if panicked {
@@ -383,6 +393,41 @@ impl FakeGame {
         let _ = self.dispatch(value, false, std::ptr::with_exposed_provenance(self.state.current_client()), false);
     }
 
+    // The D3D12 path as the loader serves it: a listener below `FramePresent::D3D12_VERSION` gets an empty surface in
+    // place of one with a size and no object. Gives the surface to put back after the call.
+    fn empty_for_old_listener<E: Event>(value: &mut E, version: u32) -> Option<AmmlDrawSurface> {
+        if version >= FramePresent::D3D12_VERSION {
+            return None;
+        }
+        let present = Self::frame_present(value)?;
+        let surface = present.surface;
+        if !surface.device.is_null() || surface.width == 0 {
+            return None;
+        }
+        present.surface = AmmlDrawSurface {
+            size: AmmlDrawSurface::SIZE_V1,
+            version: 1,
+            width: 0,
+            height: 0,
+            format: 0,
+            wrapped: 0,
+            _reserved: [0; 3],
+            device_epoch: 0,
+            device: std::ptr::null_mut(),
+            context: std::ptr::null_mut(),
+            target: std::ptr::null_mut(),
+            back_buffer: std::ptr::null_mut(),
+        };
+        Some(surface)
+    }
+
+    fn frame_present<E: Event>(value: &mut E) -> Option<&mut FramePresent> {
+        // SAFETY: the id of `FramePresent` names only that event, so `E` is laid out as it; the borrow of `value`
+        // covers it.
+        (E::ID == <FramePresent as AmmlEvent>::ID)
+            .then(|| unsafe { &mut *std::ptr::from_mut(value).cast::<FramePresent>() })
+    }
+
     // The header at the start of `value`.
     fn header_of<E: Event>(value: &mut E) -> &mut AmmlEventHeader {
         // SAFETY: by the `Event` contract `E` starts with an `AmmlEventHeader`; the borrow of `value`
@@ -397,11 +442,15 @@ impl FakeGame {
         stamp: &mut HeaderStamp,
     ) -> CallOutcome {
         stamp.stamp(Self::header_of(value));
+        let held = Self::empty_for_old_listener(value, listener.version);
         let event = std::ptr::from_mut(value).cast::<AmmlEventHeader>();
         let user = std::ptr::with_exposed_provenance_mut(listener.user);
         // SAFETY: `event` points to a live `E` that starts with its header, `context` lives for the
         // call, and `user` is the pointer registered with this callback.
         let status = unsafe { (listener.callback)(event, context, user) };
+        if let (Some(surface), Some(present)) = (held, Self::frame_present(value)) {
+            present.surface = surface;
+        }
         if status == AmmlStatus::PANICKED {
             return CallOutcome::Panicked;
         }
@@ -1387,6 +1436,29 @@ impl FakeGame {
     /// How many times a mod called `prepare_surface`.
     pub fn prepare_surface_calls(&self) -> u32 {
         self.state.overlay().prepare_calls()
+    }
+
+    /// Offers `FramePresent` at `FramePresent::D3D12_VERSION`, as a loader that draws on the D3D12 path: a `Ctx` taken
+    /// after this listens at that version. A test raises a D3D12 frame with a `FramePresent` whose surface has a size,
+    /// `wrapped` 1 and null pointers; a listener below that version then gets an empty surface.
+    pub fn offer_surface_d3d12(&self) {
+        self.state.bus().offer(<FramePresent as AmmlEvent>::ID, FramePresent::D3D12_VERSION);
+    }
+
+    /// The surface the fake's `prepare_d3d12` gives from now on (call `offer_area(Area::OVERLAY_SURFACE)` too);
+    /// before a call to this or to `refuse_d3d12` it gives `NOT_READY`.
+    pub fn set_prepared_d3d12(&self, surface: AmmlD3d12Surface) {
+        self.state.overlay().set_prepared_d3d12(Ok(surface));
+    }
+
+    /// Makes the fake's `prepare_d3d12` give `status` from now on.
+    pub fn refuse_d3d12(&self, status: AmmlStatus) {
+        self.state.overlay().set_prepared_d3d12(Err(status));
+    }
+
+    /// How many times a mod called `prepare_d3d12`.
+    pub fn prepare_d3d12_calls(&self) -> u32 {
+        self.state.overlay().prepare_d3d12_calls()
     }
 
     /// The capture streams open now; a dropped `CaptureStream` is closed.

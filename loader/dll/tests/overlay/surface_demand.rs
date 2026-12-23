@@ -4,14 +4,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use amml::{ModListener, OverlayService, SurfaceCounts};
 use amml_abi::{
-    AmmlApi, AmmlBand, AmmlDrawSurface, AmmlEventContext, AmmlEventHeader, AmmlOverlayTable, AmmlServices, AmmlStatus,
-    EventCallbackFn, FramePresent, SwapChainResized,
+    AmmlApi, AmmlBand, AmmlD3d12Surface, AmmlDrawSurface, AmmlEventContext, AmmlEventHeader, AmmlOverlayTable,
+    AmmlServices, AmmlStatus, EventCallbackFn, FramePresent, SwapChainResized,
 };
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_TEXTURE2D_DESC, D3D11_USAGE,
     D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11_VIEWPORT, ID3D11Device, ID3D11DeviceContext,
     ID3D11RenderTargetView, ID3D11Texture2D,
 };
+use windows::Win32::Graphics::Direct3D12::{D3D12_CPU_DESCRIPTOR_HANDLE, ID3D12GraphicsCommandList};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::IDXGISwapChain;
 use windows::core::Interface;
@@ -56,6 +57,21 @@ fn prepare() -> (AmmlStatus, AmmlDrawSurface) {
     let status = unsafe { prepare(out.as_mut_ptr()) };
     // SAFETY: all zero bytes are a valid surface (null pointers), and the loader writes a whole one on `OK`.
     (status, unsafe { out.assume_init() })
+}
+
+// The status of `prepare_d3d12` with a writable surface.
+fn prepare_d3d12() -> AmmlStatus {
+    let prepare = table().prepare_d3d12.unwrap();
+    let mut out = std::mem::MaybeUninit::<AmmlD3d12Surface>::zeroed();
+    // SAFETY: `out` is writable for the call.
+    unsafe { prepare(out.as_mut_ptr()) }
+}
+
+// The status of `copy_back_buffer_d3d12` with a non-null destination, which no refused call reads.
+fn copy_d3d12() -> AmmlStatus {
+    let copy = table().copy_back_buffer_d3d12.unwrap();
+    // SAFETY: a call that records no copy does not use the pointer.
+    unsafe { copy(std::ptr::dangling_mut()) }
 }
 
 // The surface of a `FramePresent`.
@@ -194,6 +210,41 @@ unsafe extern "C" fn on_present_copying(
     AmmlStatus::OK
 }
 
+unsafe extern "C" fn on_present_asking_d3d12(
+    _: *mut AmmlEventHeader,
+    _: *const AmmlEventContext,
+    _: *mut c_void,
+) -> AmmlStatus {
+    note(format!("d3d12 prepare={} copy={}", prepare_d3d12().0, copy_d3d12().0));
+    AmmlStatus::OK
+}
+
+// Takes the list in a D3D12 frame, clears the back buffer through it and records what its surface holds.
+unsafe extern "C" fn on_present_asking_list(
+    event: *mut AmmlEventHeader,
+    _: *const AmmlEventContext,
+    _: *mut c_void,
+) -> AmmlStatus {
+    let before = describe(surface(event));
+    let prepare = table().prepare_d3d12.unwrap();
+    let mut out = std::mem::MaybeUninit::<AmmlD3d12Surface>::zeroed();
+    // SAFETY: `out` is writable for the call.
+    let status = unsafe { prepare(out.as_mut_ptr()) };
+    // SAFETY: all zero bytes are a valid surface, and the loader writes a whole one on `OK`.
+    let made = unsafe { out.assume_init() };
+    note(format!(
+        "asking before=[{before}] status={} {}x{} epoch={}",
+        status.0, made.width, made.height, made.device_epoch
+    ));
+    if status == AmmlStatus::OK {
+        // SAFETY: the surface lends a live list for the listener call.
+        let list = unsafe { ID3D12GraphicsCommandList::from_raw_borrowed(&made.list) }.unwrap();
+        // SAFETY: the list is open and the view is of the back buffer in the render target state.
+        unsafe { list.ClearRenderTargetView(D3D12_CPU_DESCRIPTOR_HANDLE { ptr: made.target }, &RED, None) };
+    }
+    AmmlStatus::OK
+}
+
 unsafe extern "C" fn on_resized(event: *mut AmmlEventHeader, _: *const AmmlEventContext, _: *mut c_void) -> AmmlStatus {
     // SAFETY: the loader raises `overlay.swap_chain_resized` with a `SwapChainResized`.
     let resized = unsafe { &*event.cast::<SwapChainResized>() };
@@ -250,6 +301,22 @@ fn full_surface(wrapped: u8) -> String {
     )
 }
 
+// The event surface of a D3D12 frame: the size and epoch, with no pointer.
+fn d3d12_event_surface(epoch: u64) -> String {
+    let size = SwapWindow::SIZE;
+    format!(
+        "{size}x{size} wrapped=1 epoch={epoch} device_null=true context_null=true target_null=true \
+         back_buffer_null=true"
+    )
+}
+
+// What `on_present_asking_list` records for a list it got.
+fn took_list(epoch: u64) -> String {
+    let size = SwapWindow::SIZE;
+    let ok = AmmlStatus::OK.0;
+    format!("asking before=[{}] status={ok} {size}x{size} epoch={epoch}", d3d12_event_surface(epoch))
+}
+
 #[test]
 fn an_idle_on_demand_listener_on_d3d11_makes_no_surface() {
     let harness = start();
@@ -269,7 +336,7 @@ fn an_idle_on_demand_listener_on_d3d11_makes_no_surface() {
 #[test]
 fn an_idle_on_demand_listener_on_d3d12_makes_no_surface_and_holds_no_buffer() {
     let harness = start();
-    present_listener(&harness, FramePresent::ON_DEMAND_VERSION, AmmlBand::NORMAL, on_present_idle);
+    present_listener(&harness, FramePresent::D3D12_VERSION, AmmlBand::NORMAL, on_present_idle);
     let window = D3d12Window::new();
     window.submit();
     window.present();
@@ -280,7 +347,7 @@ fn an_idle_on_demand_listener_on_d3d12_makes_no_surface_and_holds_no_buffer() {
     window.resize(128, 96).unwrap();
 
     assert_eq!(counts_since(counted), SurfaceCounts::default());
-    let idle = format!("idle {}", on_demand_surface(1));
+    let idle = format!("idle {}", d3d12_event_surface(1));
     assert_eq!(lines("idle"), vec![idle.clone(), idle.clone(), idle]);
     assert_eq!(lines("resized"), vec!["resized ok=1 128x96".to_string()]);
 }
@@ -319,7 +386,7 @@ fn an_asking_listener_gets_one_surface_and_later_listeners_see_it() {
 #[test]
 fn an_asking_listener_on_d3d12_draws_and_leaves_no_buffer_held() {
     let harness = start();
-    present_listener(&harness, FramePresent::ON_DEMAND_VERSION, AmmlBand::NORMAL, on_present_asking);
+    present_listener(&harness, FramePresent::D3D12_VERSION, AmmlBand::NORMAL, on_present_asking_list);
     let window = D3d12Window::new();
     window.submit();
     window.present();
@@ -328,9 +395,8 @@ fn an_asking_listener_on_d3d12_draws_and_leaves_no_buffer_held() {
     window.present();
     window.resize(128, 96).unwrap();
 
-    assert_eq!(counts_since(counted), SurfaceCounts { made: 1, asked: 1, state_saves: 1 });
-    let asking = lines("asking");
-    assert!(asking.last().unwrap().contains(&format!("made=[{}]", full_surface(1))), "{asking:?}");
+    assert_eq!(counts_since(counted), SurfaceCounts { made: 1, asked: 1, state_saves: 0 });
+    assert_eq!(lines("asking").pop().unwrap(), took_list(1));
     assert_eq!(lines("resized"), vec!["resized ok=1 128x96".to_string()]);
 }
 
@@ -416,7 +482,8 @@ fn prepare_surface_in_a_frame_made_before_listeners_gives_that_surface() {
 #[test]
 fn prepare_surface_in_a_frame_with_no_device_is_not_ready() {
     let harness = start();
-    present_listener(&harness, FramePresent::ON_DEMAND_VERSION, AmmlBand::NORMAL, on_present_asking);
+    present_listener(&harness, FramePresent::D3D12_VERSION, AmmlBand::NORMAL, on_present_asking);
+    present_listener(&harness, FramePresent::D3D12_VERSION, AmmlBand::LAST, on_present_asking_d3d12);
     let window = D3d12Window::new();
 
     // The first Present has no queue yet, so no device and no surface.
@@ -425,13 +492,15 @@ fn prepare_surface_in_a_frame_with_no_device_is_not_ready() {
     let asking = lines("asking");
     assert_eq!(asking.len(), 1, "{asking:?}");
     assert!(asking[0].contains(&format!("status={} ", AmmlStatus::NOT_READY.0)), "{asking:?}");
+    let not_ready = AmmlStatus::NOT_READY.0;
+    assert_eq!(lines("d3d12"), vec![format!("d3d12 prepare={not_ready} copy={not_ready}")]);
     assert_eq!(OverlayService::surface_counts().made, 0);
 }
 
 #[test]
 fn a_d3d12_game_can_rebuild_its_chain_after_an_asking_listener_drew() {
     let harness = start();
-    present_listener(&harness, FramePresent::ON_DEMAND_VERSION, AmmlBand::NORMAL, on_present_asking);
+    present_listener(&harness, FramePresent::D3D12_VERSION, AmmlBand::NORMAL, on_present_asking_list);
     let window = D3d12Window::new();
     window.submit();
     window.present();
@@ -444,7 +513,39 @@ fn a_d3d12_game_can_rebuild_its_chain_after_an_asking_listener_drew() {
     window.present();
     window.present();
 
-    let last = lines("asking").pop().unwrap();
-    assert!(last.contains(&format!("status={} ", AmmlStatus::OK.0)), "{last}");
-    assert!(last.contains("made=[64x64 wrapped=1 epoch=2 "), "{last}");
+    assert_eq!(lines("asking").pop().unwrap(), took_list(2));
+}
+
+#[test]
+fn prepare_d3d12_outside_frame_present_is_refused() {
+    let _harness = start();
+    let prepare = table().prepare_d3d12.unwrap();
+
+    assert_eq!(prepare_d3d12(), AmmlStatus::REFUSED);
+    // SAFETY: a null `out` is refused and nothing is written.
+    assert_eq!(unsafe { prepare(std::ptr::null_mut()) }, AmmlStatus::INVALID_ARGUMENT);
+}
+
+#[test]
+fn copy_back_buffer_d3d12_outside_frame_present_is_refused() {
+    let _harness = start();
+    let copy = table().copy_back_buffer_d3d12.unwrap();
+
+    assert_eq!(copy_d3d12(), AmmlStatus::REFUSED);
+    // SAFETY: a null `dest` is refused and nothing is read.
+    assert_eq!(unsafe { copy(std::ptr::null_mut()) }, AmmlStatus::INVALID_ARGUMENT);
+}
+
+#[test]
+fn the_d3d12_functions_inside_frame_present_are_not_ready() {
+    let harness = start();
+    present_listener(&harness, FramePresent::ON_DEMAND_VERSION, AmmlBand::NORMAL, on_present_asking_d3d12);
+    let window = SwapWindow::new();
+    let counted = OverlayService::surface_counts();
+
+    window.present();
+
+    let not_ready = AmmlStatus::NOT_READY.0;
+    assert_eq!(lines("d3d12"), vec![format!("d3d12 prepare={not_ready} copy={not_ready}")]);
+    assert_eq!(counts_since(counted), SurfaceCounts::default());
 }

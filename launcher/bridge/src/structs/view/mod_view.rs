@@ -18,4 +18,6 @@ pub struct ModView {
     pub update: UpdateStatusView,
     // set when `update` is `NeedsAmml`, and when it is `Available` but a newer release needs a newer AMML
     pub needs_amml: Option<NeedsAmmlView>,
+    // the least version the instance's AMML works with, set when the installed one is older
+    pub below_floor: Option<String>,
 }

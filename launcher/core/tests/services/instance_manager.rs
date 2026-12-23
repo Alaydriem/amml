@@ -306,6 +306,137 @@ fn update_amml_replaces_the_loader_and_records_the_version() {
     assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.60.0");
 }
 
+// AMML 26.60.0 with the old manager from the official registry, which now has 26.60.1 of both
+fn old_manager_instance(harness: &Harness) -> std::path::PathBuf {
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let docs = [harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2)];
+    harness.publish(vec![amml], &docs);
+    let dir = existing_instance(harness, "one", "26.60.0");
+    InstanceFolder { dir: dir.clone() }.with_mod(true, "amml", "modmanager", Some("26.60.0"), 2);
+    LauncherBlockStore::set_amml(&dir, "26.60.0").unwrap();
+    held_from(&dir, "@amml/modmanager", Some("26.60.0"), ModSource::Registry(harness.server.base()));
+    dir
+}
+
+fn held_from(dir: &std::path::Path, id: &str, version: Option<&str>, source: ModSource) {
+    let entry = LauncherModEntry { version: version.map(String::from), source, core: Some(true) };
+    LauncherBlockStore::set_mod(dir, id, entry).unwrap();
+}
+
+#[test]
+fn update_amml_updates_the_mod_manager_too() {
+    let harness = Harness::new();
+    let dir = old_manager_instance(&harness);
+
+    let mut steps = Vec::new();
+    harness.manager().update_amml("one", None, &mut |step| steps.push(step)).unwrap();
+
+    let folder = InstanceFolder { dir: dir.clone() }.mod_folder(true, "amml", "modmanager");
+    assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.60.1");
+    assert_eq!(std::fs::read(folder.join("modmanager.dll")).unwrap(), b"dll 26.60.1");
+    assert_eq!(std::fs::read(folder.join("config").join("keys.hcl")).unwrap(), b"old keys");
+    let block = LauncherBlockStore::read(&dir).unwrap();
+    assert_eq!(block.amml.as_deref(), Some("26.60.1"));
+    assert_eq!(block.mods["@amml/modmanager"].version.as_deref(), Some("26.60.1"));
+    assert!(InstanceFolder::names(&dir).iter().all(|name| !name.contains(".old-")));
+    assert!(steps.iter().any(|step| matches!(step, CoreProgress::InstallingMod { id } if id == "@amml/modmanager")));
+    assert_eq!(steps.last(), Some(&CoreProgress::Done));
+    assert!(harness.downloads_empty());
+}
+
+#[test]
+fn a_failed_manager_download_puts_the_old_amml_back() {
+    let harness = Harness::new();
+    let dir = old_manager_instance(&harness);
+    harness.server.replace("/zips/amml-modmanager-26.60.1.zip", failing(500));
+    let before = InstanceFolder::hashes(&dir);
+    let mut names = InstanceFolder::names(&dir);
+
+    let result = harness.manager().update_amml("one", None, &mut |_| {});
+
+    assert!(matches!(result, Err(LauncherError::Gdk(_))), "{result:?}");
+    assert_eq!(InstanceFolder::hashes(&dir), before);
+    let mut after = InstanceFolder::names(&dir);
+    names.sort();
+    after.sort();
+    assert_eq!(after, names);
+    assert_eq!(LauncherBlockStore::read(&dir).unwrap().amml.as_deref(), Some("26.60.0"));
+}
+
+#[test]
+fn update_amml_updates_both_when_the_new_manager_needs_the_new_amml() {
+    let harness = Harness::new();
+    let dir = old_manager_instance(&harness);
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let mut manager = harness.mod_document("amml", "modmanager", true, false, "26.60.1", 2);
+    manager.versions[0].min_amml = Some("26.60.1".to_string());
+    harness.publish(vec![amml], &[manager]);
+
+    harness.manager().update_amml("one", None, &mut |_| {}).unwrap();
+
+    let folder = InstanceFolder { dir: dir.clone() }.mod_folder(true, "amml", "modmanager");
+    assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.60.1");
+    assert_eq!(std::fs::read(folder.join("modmanager.dll")).unwrap(), b"dll 26.60.1");
+    let block = LauncherBlockStore::read(&dir).unwrap();
+    assert_eq!(block.amml.as_deref(), Some("26.60.1"));
+    assert_eq!(block.mods["@amml/modmanager"].version.as_deref(), Some("26.60.1"));
+}
+
+#[test]
+fn a_locked_manager_file_puts_the_old_amml_back() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let harness = Harness::new();
+    let dir = old_manager_instance(&harness);
+    let folder = InstanceFolder { dir: dir.clone() }.mod_folder(true, "amml", "modmanager");
+    let before = InstanceFolder::hashes(&dir);
+    let mut names = InstanceFolder::names(&dir);
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(folder.join("modmanager.dll")).unwrap();
+
+    let mut steps = Vec::new();
+    let result = harness.manager().update_amml("one", None, &mut |step| steps.push(step));
+    drop(held);
+
+    assert!(result.is_err(), "{result:?}");
+    // the new AMML was already in place when the manager failed
+    assert!(steps.iter().any(|step| matches!(step, CoreProgress::InstallingAmml { .. })));
+    assert!(steps.iter().any(|step| matches!(step, CoreProgress::InstallingMod { id } if id == "@amml/modmanager")));
+    assert_eq!(InstanceFolder::hashes(&dir), before);
+    let mut after = InstanceFolder::names(&dir);
+    names.sort();
+    after.sort();
+    assert_eq!(after, names);
+    assert_eq!(LauncherBlockStore::read(&dir).unwrap().amml.as_deref(), Some("26.60.0"));
+}
+
+#[test]
+fn update_amml_leaves_other_core_mods_alone() {
+    let harness = Harness::new();
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let docs =
+        ["fromurl", "unversioned", "newest"].map(|name| harness.mod_document("amml", name, true, false, "26.60.1", 2));
+    harness.publish(vec![amml], &docs);
+    let dir = existing_instance(&harness, "one", "26.60.0");
+    InstanceFolder { dir: dir.clone() }
+        .with_mod(true, "amml", "fromurl", Some("26.60.0"), 2)
+        .with_mod(true, "amml", "unversioned", None, 2)
+        .with_mod(true, "amml", "newest", Some("26.60.1"), 2);
+    let official = ModSource::Registry(harness.server.base());
+    let url = ModSource::Url("https://example.test/fromurl.zip".to_string());
+    held_from(&dir, "@amml/fromurl", Some("26.60.0"), url);
+    held_from(&dir, "@amml/unversioned", None, official.clone());
+    held_from(&dir, "@amml/newest", Some("26.60.1"), official);
+    let mods = InstanceFolder::hashes(&dir.join("mods"));
+
+    harness.manager().update_amml("one", None, &mut |_| {}).unwrap();
+
+    assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.60.1");
+    assert_eq!(InstanceFolder::hashes(&dir.join("mods")), mods);
+    for name in ["fromurl", "unversioned", "newest"] {
+        assert_eq!(harness.server.count(&format!("/zips/amml-{name}-26.60.1.zip")), 0, "{name}");
+    }
+}
+
 #[test]
 fn update_amml_of_a_running_instance_changes_nothing() {
     let harness = Harness::new();

@@ -15,21 +15,28 @@ name = "amml_apitest"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# `d3d`: the draw surface as `windows` D3D11 types
-amml-api = { path = "../../sdk/api", features = ["d3d"] }
-# `ID3D11DeviceContext1::ClearView` for the square; the same version as `amml-api`'s, D3D11 types only
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common"] }
+# `d3d`, `d3d12`: the draw surfaces as `windows` D3D11 and D3D12 types
+amml-api = { path = "../../sdk/api", features = ["d3d", "d3d12"] }
+# The clears that draw the square and the textures of the copy check; the same version as `amml-api`'s
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Direct3D12",
+  "Win32_Graphics_Dxgi_Common",
+] }
 
 [dev-dependencies]
-# A WARP device for the draw surface the tests raise
+# WARP devices for the draw surfaces the tests raise
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Graphics_Direct3D",
   "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Direct3D12",
+  "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
 ] }
 # The tests drive the mod through `FakeGame`
-amml-api = { path = "../../sdk/api", features = ["test", "d3d"] }
+amml-api = { path = "../../sdk/api", features = ["test", "d3d", "d3d12"] }
 
 [[test]]
 name = "integration"

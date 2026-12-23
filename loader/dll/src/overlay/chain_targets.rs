@@ -1,18 +1,15 @@
 use windows::Win32::Foundation::E_POINTER;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_RENDER_TARGET, D3D11_TEXTURE2D_DESC, ID3D11Device, ID3D11RenderTargetView, ID3D11Resource,
-    ID3D11Texture2D,
+    D3D11_TEXTURE2D_DESC, ID3D11Device, ID3D11RenderTargetView, ID3D11Resource, ID3D11Texture2D,
 };
-use windows::Win32::Graphics::Direct3D11on12::{D3D11_RESOURCE_FLAGS, ID3D11On12Device};
-use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_PRESENT, ID3D12Resource};
-use windows::Win32::Graphics::Dxgi::{DXGI_SWAP_CHAIN_DESC, IDXGISwapChain, IDXGISwapChain3};
+use windows::Win32::Graphics::Dxgi::{DXGI_SWAP_CHAIN_DESC, IDXGISwapChain};
 use windows::core::{GUID, Interface};
 
 /// The bound swap chain as the overlay holds it: its identity (no reference to the chain is held), its buffer size,
 /// format and sample count. The identity is the address and a mark: at the bind the chain gets the bind number as
 /// private data (plain bytes, no reference), so a new chain made at the freed address of the bound one is not taken
-/// for it. No back buffer is held between frames on either path: `native` (D3D11) and `wrapped`
-/// (D3D12) make the objects of one frame, which drop before the original Present.
+/// for it. No back buffer is held between frames: `native` makes the D3D11 objects of one frame, which drop before
+/// the original Present.
 ///
 /// A held back buffer keeps a flip chain alive, and a window takes one flip chain at a time: a game that rebuilds its
 /// chain on the window would get `E_ACCESSDENIED`. Holding nothing between frames also means no back buffer is held
@@ -108,36 +105,6 @@ impl ChainTargets {
     /// The sample count of the bound chain's buffers.
     pub fn samples(&self) -> u32 {
         self.samples
-    }
-
-    /// A D3D11On12 wrapper (in the `PRESENT` state) of the back buffer `chain` draws into now, and a render target
-    /// view of it on `device` (the D3D11 device of `on12`), for one frame.
-    pub fn wrapped(
-        device: &ID3D11Device,
-        on12: &ID3D11On12Device,
-        chain: &IDXGISwapChain,
-    ) -> windows::core::Result<(ID3D11Resource, ID3D11RenderTargetView)> {
-        let chain3 = chain.cast::<IDXGISwapChain3>()?;
-        // SAFETY: the chain is live for the Present that called this.
-        let index = unsafe { chain3.GetCurrentBackBufferIndex() };
-        // SAFETY: the chain is live and `index` is its current back buffer.
-        let buffer: ID3D12Resource = unsafe { chain.GetBuffer(index) }?;
-        let flags = D3D11_RESOURCE_FLAGS { BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
-        let mut wrapped: Option<ID3D11Resource> = None;
-        // SAFETY: the buffer is a live back buffer, in the PRESENT state outside a Present; the flags and the out
-        // pointer live for the call.
-        unsafe {
-            on12.CreateWrappedResource(
-                &buffer,
-                &flags,
-                D3D12_RESOURCE_STATE_PRESENT,
-                D3D12_RESOURCE_STATE_PRESENT,
-                &mut wrapped,
-            )
-        }?;
-        let wrapped = wrapped.ok_or(E_POINTER)?;
-        let view = Self::view(device, &wrapped)?;
-        Ok((wrapped, view))
     }
 
     /// The back buffer of a D3D11 `chain` (buffer 0, which a flip chain always shows as its current back buffer),

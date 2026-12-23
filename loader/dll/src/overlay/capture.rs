@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING;
 use windows::core::{HRESULT, Interface};
 
-use super::{CaptureJob, CaptureRead, CapturedImage, PixelConverter, StagingSlot};
+use super::{CaptureImage, CaptureJob, CaptureRead, CapturedImage, PixelConverter, StagingSlot};
 
 /// Copies the back buffer for screenshots and capture stream frames and reads the copies back with no wait on the
 /// GPU. Render thread only, inside Present. A fixed pool of `SLOTS` staging textures: `request` issues one
@@ -40,8 +40,8 @@ impl FrameCapture {
         Self { slots: [const { StagingSlot::new() }; Self::SLOTS], warned: Vec::new() }
     }
 
-    /// Copies `back_buffer` into a free staging texture for `jobs`, on `context` of `device`. On D3D11On12 call it
-    /// while the wrapped back buffer is acquired. `Err` gives the jobs back when no copy was made.
+    /// Copies `back_buffer` into a free staging texture for `jobs`, on `context` of `device`. `Err` gives the jobs back
+    /// when no copy was made.
     pub fn request(
         &mut self,
         device: &ID3D11Device,
@@ -174,7 +174,10 @@ impl FrameCapture {
         if image.is_none() {
             self.warn("the mapped copy is shorter than its rows", S_FALSE);
         }
-        Some(CaptureRead { jobs: self.slots[at].free(), image: image.map(Arc::new) })
+        Some(CaptureRead {
+            jobs: self.slots[at].free(),
+            image: image.map(|image| CaptureImage::Owned(Arc::new(image))),
+        })
     }
 
     // The rows of the mapped copy without their padding; `None` for a null pointer or a pitch too short for a row.

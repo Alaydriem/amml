@@ -17,6 +17,12 @@ use crate::{
     PlayerMovedDetours, RenderLevelDetours, ScreenDetours, TimeDetours, UiInputDetours, UseBuildDetours, WireDetours,
 };
 
+// What runs after each listener call; true when that listener panicked.
+type Keep<'a, E> = &'a dyn Fn(&mut E, bool);
+
+// What a raise sets in the event before each listener, from the listener's owner and version.
+type Lend<'a, E> = &'a dyn Fn(&mut E, usize, u32);
+
 // The pause of a split raise: the band it follows and what runs there.
 type Between<'a, E> = (AmmlBand, &'a mut dyn FnMut(&mut E));
 
@@ -163,7 +169,7 @@ impl EventHub {
         context: &AmmlEventContext,
         skip: Option<usize>,
     ) -> DispatchReport {
-        self.dispatch(value, context, None, skip, None, true, None, None)
+        self.dispatch(value, context, None, skip, None, true, None, None, None)
     }
 
     /// Like `raise`, and `keep` runs after every listener call: the fields it writes are the loader's, so no
@@ -174,7 +180,8 @@ impl EventHub {
         context: &AmmlEventContext,
         keep: &dyn Fn(&mut E),
     ) -> DispatchReport {
-        self.dispatch(value, context, None, None, None, true, Some(keep), None)
+        let keep = |value: &mut E, _: bool| keep(value);
+        self.dispatch(value, context, None, None, None, true, Some(&keep), None, None)
     }
 
     /// Like `raise`, with a pause: `between` runs once after the listeners of band `after_band` and before those of
@@ -187,20 +194,36 @@ impl EventHub {
         after_band: AmmlBand,
         mut between: impl FnMut(&mut E),
     ) -> DispatchReport {
-        self.dispatch(value, context, None, None, None, true, None, Some((after_band, &mut between)))
+        self.dispatch(value, context, None, None, None, true, None, Some((after_band, &mut between)), None)
     }
 
-    /// `raise_split` and `raise_keeping` together: `keep` runs after every listener call, `between` once after band
-    /// `after_band`.
+    /// `raise_split` and `raise_keeping` together: `keep` runs after every listener call, also with whether that
+    /// listener panicked, `between` once after band `after_band`.
     pub fn raise_split_keeping<E: AmmlEvent + Clone>(
         &self,
         value: &mut E,
         context: &AmmlEventContext,
-        keep: &dyn Fn(&mut E),
+        keep: &dyn Fn(&mut E, bool),
         after_band: AmmlBand,
         mut between: impl FnMut(&mut E),
     ) -> DispatchReport {
-        self.dispatch(value, context, None, None, None, true, Some(keep), Some((after_band, &mut between)))
+        self.dispatch(value, context, None, None, None, true, Some(keep), Some((after_band, &mut between)), None)
+    }
+
+    /// `raise_split`, and `lend` runs before every listener call with the listener's owner and the version it asked
+    /// for, so what it writes is what that listener gets. `keep` runs after every listener call, as for
+    /// `raise_split_keeping`.
+    pub fn raise_split_lending<E: AmmlEvent + Clone>(
+        &self,
+        value: &mut E,
+        context: &AmmlEventContext,
+        lend: &dyn Fn(&mut E, usize, u32),
+        keep: &dyn Fn(&mut E, bool),
+        after_band: AmmlBand,
+        mut between: impl FnMut(&mut E),
+    ) -> DispatchReport {
+        let split: Between<'_, E> = (after_band, &mut between);
+        self.dispatch(value, context, None, None, None, true, Some(keep), Some(split), Some(lend))
     }
 
     /// True when `event` has at least one listener now.
@@ -247,7 +270,7 @@ impl EventHub {
     /// Like `raise`, for a message the loader passes on whatever the listeners say: a cancel is
     /// ignored and every listener sees `cancelled` 0.
     pub fn raise_fixed<E: AmmlEvent + Clone>(&self, value: &mut E, context: &AmmlEventContext) -> DispatchReport {
-        self.dispatch(value, context, None, None, None, false, None, None)
+        self.dispatch(value, context, None, None, None, false, None, None, None)
     }
 
     /// Like `raise`, and only the listeners of the mod at `owner` are called.
@@ -257,7 +280,7 @@ impl EventHub {
         context: &AmmlEventContext,
         owner: usize,
     ) -> DispatchReport {
-        self.dispatch(value, context, Some(owner), None, None, true, None, None)
+        self.dispatch(value, context, Some(owner), None, None, true, None, None, None)
     }
 
     /// Raises an event the loader injected for the mod at `injector`: `injected` is 1, `origin` is
@@ -271,7 +294,7 @@ impl EventHub {
         injector: usize,
     ) -> DispatchReport {
         Self::header_of(value).injected = 1;
-        self.dispatch(value, context, None, None, Some(injector), false, None, None)
+        self.dispatch(value, context, None, None, Some(injector), false, None, None, None)
     }
 
     /// Raises an event the game raised inside an action of the mod at `actor` (a mod's own build): `origin` is
@@ -283,7 +306,7 @@ impl EventHub {
         context: &AmmlEventContext,
         actor: usize,
     ) -> DispatchReport {
-        self.dispatch(value, context, None, None, Some(actor), true, None, None)
+        self.dispatch(value, context, None, None, Some(actor), true, None, None, None)
     }
 
     /// `raise_injected` and `raise_keeping` together: `keep` runs after every listener call.
@@ -295,12 +318,13 @@ impl EventHub {
         keep: &dyn Fn(&mut E),
     ) -> DispatchReport {
         Self::header_of(value).injected = 1;
-        self.dispatch(value, context, None, None, Some(injector), false, Some(keep), None)
+        let keep = |value: &mut E, _: bool| keep(value);
+        self.dispatch(value, context, None, None, Some(injector), false, Some(&keep), None, None)
     }
 
     // `only` and `skip` select listeners by owner; `injector` is the mod whose listeners get the origin `THIS_MOD` (the
     // others get `OTHER_MOD`); `may_cancel` false ignores every cancel; `keep` runs after each listener call; `split`
-    // runs its closure once after the listeners of its band.
+    // runs its closure once after the listeners of its band; `lend` runs before each listener call of a split raise.
     #[allow(clippy::too_many_arguments)]
     fn dispatch<E: AmmlEvent + Clone>(
         &self,
@@ -310,8 +334,9 @@ impl EventHub {
         skip: Option<usize>,
         injector: Option<usize>,
         may_cancel: bool,
-        keep: Option<&dyn Fn(&mut E)>,
+        keep: Option<Keep<'_, E>>,
         split: Option<Between<'_, E>>,
+        lend: Option<Lend<'_, E>>,
     ) -> DispatchReport {
         const {
             assert!(std::mem::size_of::<E>() >= std::mem::size_of::<AmmlEventHeader>());
@@ -322,7 +347,7 @@ impl EventHub {
         }
         let cancellable = E::CANCELLABLE && may_cancel;
         let mut stamp = HeaderStamp::new(*Self::header_of(value), cancellable);
-        let call = |listener: &ModListener, value: &mut E| {
+        let mut call = |listener: &ModListener, version: u32, value: &mut E| {
             if Some(listener.owner) == skip || only.is_some_and(|only| only != listener.owner) {
                 CallOutcome::Done
             } else {
@@ -331,16 +356,19 @@ impl EventHub {
                     Some(injector) if injector == listener.owner => Some(AmmlOrigin::THIS_MOD),
                     Some(_) => Some(AmmlOrigin::OTHER_MOD),
                 };
+                if let Some(lend) = lend {
+                    lend(value, listener.owner, version);
+                }
                 let outcome = Self::call(listener, value, context, &mut stamp, origin);
                 if let Some(keep) = keep {
-                    keep(value);
+                    keep(value, matches!(outcome, CallOutcome::Panicked));
                 }
                 outcome
             }
         };
         let report = CurrentMod::outside(|| match split {
-            None => self.bus.dispatch(E::ID, value, call),
-            Some((band, between)) => self.bus.dispatch_split(E::ID, value, band.0, call, between),
+            None => self.bus.dispatch(E::ID, value, |listener, value| call(listener, 0, value)),
+            Some((band, between)) => self.bus.dispatch_split_versioned(E::ID, value, band.0, call, between),
         });
         stamp.stamp(Self::header_of(value));
         for owner in &report.panicked_owners {

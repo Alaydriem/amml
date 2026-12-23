@@ -2,15 +2,16 @@ use std::ffi::c_void;
 use std::path::Path;
 
 use amml_abi::{
-    AmmlCaptureFrame, AmmlCaptureRequest, AmmlDrawSurface, AmmlOverlayTable, AmmlShotLayers, AmmlStatus, AmmlStr,
+    AmmlCaptureFrame, AmmlCaptureRequest, AmmlD3d12Surface, AmmlDrawSurface, AmmlOverlayTable, AmmlShotLayers,
+    AmmlStatus, AmmlStr,
 };
 
-use crate::{BackBufferCopy, Boundary, CaptureService, LoaderState, OverlayService, OverlayShared};
+use crate::{BackBufferCopy, Boundary, CaptureService, LoaderState, OverlayService, OverlayShared, SurfaceDemand};
 
-const TABLE_VERSION: u32 = 2;
+const TABLE_VERSION: u32 = 3;
 
 pub(crate) static OVERLAY: AmmlOverlayTable = AmmlOverlayTable {
-    size: AmmlOverlayTable::SIZE_V2,
+    size: AmmlOverlayTable::SIZE_V3,
     version: TABLE_VERSION,
     screenshot: OverlayTable::screenshot,
     open_capture: OverlayTable::open_capture,
@@ -21,13 +22,15 @@ pub(crate) static OVERLAY: AmmlOverlayTable = AmmlOverlayTable {
     present_count: OverlayTable::present_count,
     copy_back_buffer: OverlayTable::copy_back_buffer,
     prepare_surface: Some(OverlayTable::prepare_surface),
+    prepare_d3d12: Some(OverlayTable::prepare_d3d12),
+    copy_back_buffer_d3d12: Some(OverlayTable::copy_back_buffer_d3d12),
 };
 
 /// The overlay table behind `AmmlServices::overlay`, and its `extern "C"` functions. Each function checks its
 /// pointers and delegates inside the boundary, so a panic never crosses it. While an area is not offered (no overlay
-/// hooks, or the LeviLamina host), its functions give `NOT_AVAILABLE`: `overlay.surface` for `copy_back_buffer` and
-/// `prepare_surface` (and `present_count` gives 0), `overlay.screenshot` for `screenshot`, `overlay.capture` for the
-/// stream functions (`capture_free_slots` gives 0).
+/// hooks, or the LeviLamina host), its functions give `NOT_AVAILABLE`: `overlay.surface` for `copy_back_buffer`,
+/// `prepare_surface` and the two D3D12 functions (and `present_count` gives 0), `overlay.screenshot` for
+/// `screenshot`, `overlay.capture` for the stream functions (`capture_free_slots` gives 0).
 pub struct OverlayTable;
 
 impl OverlayTable {
@@ -143,6 +146,9 @@ impl OverlayTable {
             if dest.is_null() {
                 return AmmlStatus::INVALID_ARGUMENT;
             }
+            if SurfaceDemand::is_d3d12() {
+                return AmmlStatus::NOT_READY;
+            }
             // In an on-demand frame the copy needs the surface; in any other frame this changes nothing.
             let _ = OverlayShared::global().prepare_surface();
             // SAFETY: the caller promises `dest` is a live COM object for the call.
@@ -166,6 +172,38 @@ impl OverlayTable {
                 }
                 Err(status) => status,
             }
+        })
+    }
+
+    unsafe extern "C" fn prepare_d3d12(out: *mut AmmlD3d12Surface) -> AmmlStatus {
+        Boundary::guard(|| {
+            if !Self::available() {
+                return AmmlStatus::NOT_AVAILABLE;
+            }
+            if out.is_null() {
+                return AmmlStatus::INVALID_ARGUMENT;
+            }
+            match OverlayShared::global().prepare_d3d12() {
+                Ok(surface) => {
+                    // SAFETY: `out` is non-null and the caller promises it is writable.
+                    unsafe { out.write(surface) };
+                    AmmlStatus::OK
+                }
+                Err(status) => status,
+            }
+        })
+    }
+
+    unsafe extern "C" fn copy_back_buffer_d3d12(dest: *mut c_void) -> AmmlStatus {
+        Boundary::guard(|| {
+            if !Self::available() {
+                return AmmlStatus::NOT_AVAILABLE;
+            }
+            if dest.is_null() {
+                return AmmlStatus::INVALID_ARGUMENT;
+            }
+            // SAFETY: the caller promises `dest` is a live COM object for the call.
+            unsafe { OverlayShared::global().copy_back_buffer_d3d12(dest) }
         })
     }
 

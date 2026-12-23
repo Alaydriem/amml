@@ -47,6 +47,8 @@ export interface InstanceDetailScreenProps {
     header: Snippet;
     /** Drawn over the tabs and lists, not the header: the drop overlay. */
     overlay?: Snippet;
+    /** A warning above the mod table: a `Callout` that holds its text and then its `Button`. */
+    notice?: Snippet;
     /** Default `mods`. */
     tab?: InstanceDetailTab;
     worlds?: World[];

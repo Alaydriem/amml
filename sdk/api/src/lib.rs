@@ -1,7 +1,8 @@
 //! The stable mod-side API of AMML: a safe, typed view of the v3 loader tables (events, logging,
 //! folders, the provider registry, the game client, input, the game window and the overlay) and the
 //! `amml_mod!` / `amml_uses!` macros. The `test` feature adds `testing::FakeGame`, a v3 loader table
-//! for mod tests; the `d3d` feature gives the draw surface as `windows` D3D11 types.
+//! for mod tests; the `d3d` feature gives the draw surface as `windows` D3D11 types, the `d3d12` feature the
+//! D3D12 surface as `windows` D3D12 types.
 
 #![deny(unsafe_code)]
 
@@ -73,6 +74,8 @@ pub mod container_slot_hover_ext;
 pub mod ctx;
 pub mod cursor_clip;
 pub mod cursor_shape;
+#[cfg(feature = "d3d12")]
+pub mod d3d12_surface;
 pub mod dimension;
 pub mod dirs;
 pub mod disable_ctx;
@@ -323,6 +326,8 @@ pub use container_slot_hover_ext::ContainerSlotHoverExt;
 pub use ctx::Ctx;
 pub use cursor_clip::CursorClip;
 pub use cursor_shape::CursorShape;
+#[cfg(feature = "d3d12")]
+pub use d3d12_surface::D3d12Surface;
 pub use dimension::Dimension;
 pub use dirs::Dirs;
 pub use disable_ctx::DisableCtx;
