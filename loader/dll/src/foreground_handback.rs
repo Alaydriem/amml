@@ -1,17 +1,19 @@
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
+    GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, WindowFromPoint,
 };
 
 /// The loader's test switch that keeps a test game from taking the person's mouse and keyboard: when
 /// `AMML_TEST_BACKGROUND` is `1`, the window that had the foreground when the loader started gets it back each time a
 /// window of the game process takes it, during the first `WATCH` of the process. A foreground window takes the raw
 /// mouse and the keys, so without this a test game started on another screen moves with the person's mouse. Windows
-/// lets the foreground process give the foreground away, and the loader runs in the game process. Read by the
-/// standalone host only; it is not offered to mods.
+/// lets the foreground process give the foreground away, and the loader runs in the game process. The watch ends when
+/// the person clicks the game window. `BackgroundGuard` stops the calls that take the foreground; this is the net
+/// under it. Read by the standalone host only; it is not offered to mods.
 pub struct ForegroundHandback {
     enabled: bool,
     previous: usize,
@@ -61,10 +63,28 @@ impl ForegroundHandback {
         }
     }
 
+    // Whether the left button went down since the last poll with the cursor on a window of the game.
+    fn person_clicked_game(&self) -> bool {
+        let mut point = POINT::default();
+        let mut process = 0u32;
+        // SAFETY: reads the button and cursor state into live locals; a point without a window leaves `process` at 0.
+        unsafe {
+            if GetAsyncKeyState(i32::from(VK_LBUTTON.0)) == 0 || GetCursorPos(&mut point).is_err() {
+                return false;
+            }
+            GetWindowThreadProcessId(WindowFromPoint(point), Some(&raw mut process));
+        }
+        process == self.own_process
+    }
+
     fn watch(self) {
         let until = Instant::now() + Self::WATCH;
         let mut handed = 0u32;
         while Instant::now() < until {
+            if self.person_clicked_game() {
+                curia::info!("test background start: the person clicked the game, it keeps the foreground");
+                return;
+            }
             // SAFETY: reads the foreground window and its owner; a window that is gone gives 0.
             let (foreground, process) = unsafe {
                 let window = GetForegroundWindow();

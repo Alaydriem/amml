@@ -121,6 +121,7 @@ impl LauncherApp {
                 commands::settings::downloads_remove_unfinished,
                 commands::settings::settings_get,
                 commands::settings::settings_set_preview,
+                commands::settings::settings_set_early_amml,
                 commands::jobs::job_get,
                 commands::jobs::job_cancel,
                 commands::jobs::job_retry,

@@ -1,101 +1,9 @@
 use std::fs;
-use std::path::{Path, PathBuf};
 
-use amml_registry::{CliOutput, RegistryCli, RegistryRoot};
-use tempfile::TempDir;
+use amml_registry::{HeldFile, HeldMod, HeldStore, RegistryRoot};
 
-use crate::support::{DirReleaseSource, Samples, ZipFixture};
-
-const ALLOW: &str = "amml { repo = \"alaydriem/amml\" }\n\nmod \"alaydriem\" \"zoom\" {\n  repo    = \"alaydriem/amml-zoom\"\n  default = true\n}\n";
-const REPO: &str = "alaydriem/amml-zoom";
-
-struct Rig {
-    _dir: TempDir,
-    releases: PathBuf,
-    tree: PathBuf,
-    allow: PathBuf,
-}
-
-impl Rig {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let releases = dir.path().join("releases");
-        let tree = dir.path().join("tree");
-        let allow = dir.path().join("mods.hcl");
-        fs::create_dir_all(&tree).unwrap();
-        fs::write(&allow, ALLOW).unwrap();
-        Self { _dir: dir, releases, tree, allow }
-    }
-
-    fn source(&self) -> DirReleaseSource {
-        DirReleaseSource::new(self.releases.clone())
-    }
-
-    fn publish_zoom(&self, version: &str, extra_file: &[u8]) {
-        let manifest = ZipFixture::manifest("zoom", Some(version), None);
-        let zip = ZipFixture::new()
-            .file("@alaydriem/zoom/amml.hcl", manifest.as_bytes())
-            .file("@alaydriem/zoom/alaydriem_zoom.dll", extra_file)
-            .build();
-        let asset = format!("zoom-{version}-windows-x64.zip");
-        self.source().put_release(REPO, version, &asset, &zip);
-    }
-
-    fn publish_zoom_with_icon(&self, version: &str, icon: Option<&[u8]>) {
-        let manifest = ZipFixture::manifest("zoom", Some(version), icon.map(|_| "icon.png"));
-        let mut zip = ZipFixture::new().file("@alaydriem/zoom/amml.hcl", manifest.as_bytes());
-        if let Some(bytes) = icon {
-            zip = zip.file("@alaydriem/zoom/icon.png", bytes);
-        }
-        let asset = format!("zoom-{version}-windows-x64.zip");
-        self.source().put_release(REPO, version, &asset, &zip.build());
-    }
-
-    fn run(&self, args: &[&str]) -> CliOutput {
-        let mut full = vec!["amml-registry".to_string()];
-        full.extend(args.iter().map(|arg| arg.to_string()));
-        RegistryCli::new(self.source()).run(&full)
-    }
-
-    fn add_mod(&self, version: &str) -> CliOutput {
-        self.run(&[
-            "add-mod",
-            "--tree",
-            self.tree.to_str().unwrap(),
-            "--allow",
-            self.allow.to_str().unwrap(),
-            "--repo",
-            REPO,
-            "--namespace",
-            "alaydriem",
-            "--name",
-            "zoom",
-            "--version",
-            version,
-            "--now",
-            Samples::NOW,
-        ])
-    }
-
-    fn snapshot(&self) -> Vec<(PathBuf, Vec<u8>)> {
-        let mut files = Vec::new();
-        Self::collect(&self.tree, &mut files);
-        files.sort();
-        files
-    }
-
-    fn collect(dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                Self::collect(&path, out);
-            } else {
-                let bytes = fs::read(&path).unwrap();
-                out.push((path, bytes));
-            }
-        }
-    }
-}
+use crate::support::rig::{ALLOW, REPO};
+use crate::support::{Rig, Samples, ZipFixture};
 
 #[test]
 fn add_mod_writes_the_document_and_the_derived_files_and_returns_0() {
@@ -195,6 +103,10 @@ fn add_amml_keeps_the_mod_documents_and_lists_the_release() {
     let root: RegistryRoot = serde_json::from_slice(&fs::read(rig.tree.join("registry.json")).unwrap()).unwrap();
     assert_eq!(root.amml.versions[0].game_versions, ["1.26.60.5", "1.26.60.6"]);
     assert_eq!(root.mod_count, 1);
+    let preview = fs::read(rig.tree.join("preview/registry.json")).unwrap();
+    let preview: RegistryRoot = serde_json::from_slice(&preview).unwrap();
+    assert_eq!(preview.amml, root.amml);
+    assert!(rig.tree.join("preview/held.json").is_file());
     assert_eq!(rig.run(&args).code, 10);
 }
 
@@ -394,5 +306,45 @@ fn add_mod_refuses_min_amml_above_newest() {
     assert_ne!(output.code, 0);
     assert_ne!(output.code, 10);
     assert!(output.stderr.contains("26.62.5"), "{}", output.stderr);
+    assert_eq!(rig.snapshot(), before);
+}
+
+#[test]
+fn add_mod_and_build_tree_also_write_the_preview() {
+    let rig = Rig::new();
+    let held = rig.tree.join("preview/held.json");
+    rig.publish_zoom("26.60.1", b"MZ");
+    assert_eq!(rig.add_mod("26.60.1").code, 0);
+    assert!(held.is_file());
+    assert!(rig.tree.join("preview/mods/@alaydriem/zoom.json").is_file());
+
+    fs::remove_dir_all(rig.tree.join("preview")).unwrap();
+    let before = rig.public_snapshot();
+    let tree = rig.tree.to_str().unwrap();
+    let output = rig.run(&["build-tree", "--tree", tree, "--allow", rig.allow.to_str().unwrap()]);
+    assert_eq!(output.code, 0, "{}", output.stderr);
+    assert!(held.is_file());
+    assert_eq!(rig.public_snapshot(), before);
+}
+
+#[test]
+fn build_tree_without_the_allow_list_is_refused_while_mods_are_held() {
+    let rig = Rig::new();
+    rig.publish_zoom("26.60.1", b"MZ");
+    assert_eq!(rig.add_mod("26.60.1").code, 0);
+    let entry = HeldMod {
+        namespace: "alaydriem".to_string(),
+        name: "zoom".to_string(),
+        amml: "26.61.0".to_string(),
+        release: Samples::release("26.61.0", 2, "bb", Samples::NOW),
+        listing: Samples::listing("Zoom"),
+    };
+    let file = HeldFile { mods: vec![entry], ..HeldFile::default() };
+    HeldStore::new(&rig.tree).save(&file).unwrap();
+
+    let before = rig.snapshot();
+    let output = rig.run(&["build-tree", "--tree", rig.tree.to_str().unwrap()]);
+    assert_eq!(output.code, 1);
+    assert!(output.stderr.contains("--allow"), "{}", output.stderr);
     assert_eq!(rig.snapshot(), before);
 }

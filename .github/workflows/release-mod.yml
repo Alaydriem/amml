@@ -37,12 +37,12 @@ on:
         type: string
         default: ""
       amml_ref:
-        description: amml branch, tag or commit to build against; empty means the amml tag that amml-modmanager pins for amml-api, or the highest amml tag in the release's MAJOR.MINOR series when modmanager is off
+        description: amml branch, tag or commit to build against; empty means the amml tag that amml-modmanager pins for amml-api, or the highest amml tag in the release's MAJOR.MINOR series when modmanager is off. To publish a public fix while a newer AMML is held, enter both amml_ref and modmanager_ref
         required: false
         type: string
         default: ""
       modmanager_ref:
-        description: amml-modmanager branch, tag or commit; empty means the highest amml-modmanager tag in the release's MAJOR.MINOR series
+        description: amml-modmanager branch, tag or commit; empty means the highest amml-modmanager tag in the release's MAJOR.MINOR series. To publish a public fix while a newer AMML is held, enter both amml_ref and modmanager_ref
         required: false
         type: string
         default: ""
@@ -75,6 +75,8 @@ env:
 jobs:
   release:
     runs-on: windows-latest
+    outputs:
+      amml: ${{ steps.refs.outputs.amml }}
     defaults:
       run:
         shell: bash
@@ -154,6 +156,41 @@ jobs:
           amml=$(pick amml "$AMML_REF" amml_ref)
           echo "amml ref: $amml"
           echo "amml=$amml" >> "$GITHUB_OUTPUT"
+
+      # The release scripts come from amml master, not from the picked amml ref, because an older amml tag has none.
+      - uses: actions/checkout@v7
+        if: ${{ inputs.registry && !contains(inputs.version, '-') }}
+        with:
+          repository: alaydriem/amml
+          ref: master
+          path: amml-release-scripts
+          sparse-checkout: scripts/release
+
+      # A mod built against a public AMML reaches users at once, so a release that is most likely meant for a held
+      # AMML stops here, before anything is built. So does a release whose AMML tag is not in the registry, unless a
+      # person entered the refs: the registry would refuse the mod after its release is made.
+      - name: Check the amml release
+        if: ${{ inputs.registry && !contains(inputs.version, '-') }}
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMML: ${{ steps.refs.outputs.amml }}
+          ENTERED: ${{ inputs.amml_ref != '' || inputs.modmanager_ref != '' }}
+        run: |
+          set -eu
+          out=$(bash amml-release-scripts/scripts/release/mod-amml-state.sh "$AMML" "$ENTERED")
+          out=$(printf '%s' "$out" | tr -d '\r')
+          case "$out" in
+            state=public) line="AMML $AMML: this mod release becomes public at once." ;;
+            state=held) line="AMML $AMML: this mod release is held until that AMML is approved." ;;
+            state=unknown) line="AMML $AMML is not a public or held AMML release: the registry will refuse this mod. Release it again, with a new version, against a public or a held AMML." ;;
+            *)
+              echo "::error::cannot read the AMML state from '$out'"
+              exit 1
+              ;;
+          esac
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v7
         with:
@@ -251,6 +288,8 @@ jobs:
             for m in $manifests; do
               sed -E -i "s#(github\.com/[Aa]laydriem/$repo\.git\"[^}]*tag[[:space:]]*=[[:space:]]*\")[^\"]*\"#\1$ref\"#" "$m"
             done
+            # word splitting is intended: one argument per manifest
+            # shellcheck disable=SC2086
             bad=$(grep -nE "github\.com/[Aa]laydriem/$repo\.git\"" $manifests | grep -vF "tag = \"$ref\"" || true)
             if [ -n "$bad" ]; then
               echo "::error::these $repo dependencies do not name tag $ref:"
@@ -476,6 +515,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           NAMESPACE: ${{ inputs.namespace }}
           MOD_NAME: ${{ inputs.name }}
+          AMML: ${{ needs.release.outputs.amml }}
         run: |
           set -eu
           case "$VERSION" in
@@ -484,10 +524,15 @@ jobs:
               exit 0
               ;;
           esac
+          if [ -z "$AMML" ]; then
+            echo "::error::the release job gave no amml ref, so the registry is not notified"
+            exit 1
+          fi
           gh api repos/alaydriem/amml-registry/dispatches \
             -f event_type=amml-released \
-            -f "client_payload[kind]=mod" \
+            -f "client_payload[kind]=mod-staged" \
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[namespace]=$NAMESPACE" \
             -f "client_payload[name]=$MOD_NAME" \
-            -f "client_payload[version]=$VERSION"
+            -f "client_payload[version]=$VERSION" \
+            -f "client_payload[amml]=$AMML"

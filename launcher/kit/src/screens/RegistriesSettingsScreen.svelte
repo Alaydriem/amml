@@ -2,10 +2,19 @@
     import Button from "../components/primitives/Button.svelte";
     import Note from "../components/primitives/Note.svelte";
     import Panel from "../components/primitives/Panel.svelte";
+    import PanelRow from "../components/primitives/PanelRow.svelte";
+    import Toggle from "../components/primitives/Toggle.svelte";
     import RegistryRow from "../components/settings/RegistryRow.svelte";
     import { RegistriesSettingsScreenRules, type RegistriesSettingsScreenProps } from "./RegistriesSettingsScreen";
 
-    let { registries, text, onaddregistry, onremoveregistry }: RegistriesSettingsScreenProps = $props();
+    let {
+        registries,
+        earlyAmml,
+        text,
+        onaddregistry,
+        onremoveregistry,
+        onearlyammlchange,
+    }: RegistriesSettingsScreenProps = $props();
 </script>
 
 <Panel heading={text.heading}>
@@ -27,3 +36,13 @@
     {/each}
 </Panel>
 <Note>{text.note}</Note>
+
+<Panel heading={text.earlyTitle}>
+    <PanelRow>
+        {#snippet title()}{text.earlyTitle}{/snippet}
+        {#snippet detail()}{text.earlyNote}{/snippet}
+        {#snippet aside()}
+            <Toggle checked={earlyAmml} label={text.earlyToggleLabel} onchange={(on) => onearlyammlchange?.(on)} />
+        {/snippet}
+    </PanelRow>
+</Panel>

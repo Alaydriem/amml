@@ -13,6 +13,7 @@
     import { registriesSettingsEn } from "../../src/text/en/registriesSettings";
 
     let registries = $state(SettingsFixtures.registries);
+    let earlyAmml = $state(false);
 
 </script>
 
@@ -29,8 +30,10 @@
         {/snippet}
         <RegistriesSettingsScreen
             {registries}
+            {earlyAmml}
             text={registriesSettingsEn}
             onremoveregistry={(id) => (registries = registries.filter((registry) => registry.id !== id))}
+            onearlyammlchange={(on) => (earlyAmml = on)}
         />
     </SettingsLayout>
     {#snippet statusbar()}

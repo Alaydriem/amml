@@ -2,6 +2,7 @@ pub mod adoption_candidate;
 pub mod amml_level;
 pub mod amml_placement;
 pub mod amml_state;
+pub mod amml_update;
 pub mod asset;
 pub mod blocked_mod;
 pub mod cache_lock;
@@ -69,14 +70,14 @@ pub use adoption_candidate::AdoptionCandidate;
 pub use amml_level::AmmlLevel;
 pub use amml_placement::AmmlPlacement;
 pub use amml_state::AmmlState;
+pub use amml_update::AmmlUpdate;
 pub use asset::Asset;
 pub use blocked_mod::BlockedMod;
 pub use cache_lock::CacheLock;
 pub use cached::Cached;
 pub use cached_file::CachedFile;
 pub use cli::{
-    AmmlCommand, CliArgs, CliCommand, DataCommand, InstanceCommand, ModCommand, PreviewSwitch, RegistryCommand,
-    SettingsCommand,
+    AmmlCommand, CliArgs, CliCommand, DataCommand, InstanceCommand, ModCommand, OnOff, RegistryCommand, SettingsCommand,
 };
 pub use copy_mode::CopyMode;
 pub use copy_plan::CopyPlan;

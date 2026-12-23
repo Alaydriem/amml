@@ -12,6 +12,8 @@ use crate::structs::{
 pub struct TreeBuilder;
 
 impl TreeBuilder {
+    /// The registry name of a tree that has no registry.json yet.
+    pub const DEFAULT_NAME: &'static str = "Official";
     pub const PAGE_SIZE: usize = 100;
     pub const NAMES_PATH: &'static str = "names.json";
     pub const ROOT_PATH: &'static str = "registry.json";

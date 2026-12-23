@@ -301,7 +301,7 @@ impl ViewMapper {
     }
 
     fn icon_url(registry: &RegistryRef, document: &amml_registry::ModDocument) -> Option<String> {
-        document.listing.icon.as_ref().map(|icon| format!("{}{icon}", registry.base))
+        document.listing.icon.as_ref().map(|icon| registry.url(icon))
     }
 
     pub fn registry(

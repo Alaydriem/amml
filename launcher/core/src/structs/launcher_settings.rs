@@ -7,13 +7,15 @@ pub struct LauncherSettings {
     pub registries: Vec<RegistryRef>,
     pub preview: bool,
     pub data_dir: Option<PathBuf>,
+    // read the official registry's copy that also lists releases still in testing
+    pub early_amml: bool,
 }
 
 impl LauncherSettings {
     pub const OFFICIAL_REGISTRY: &'static str = "https://alaydriem.github.io/amml-registry/";
 
     pub fn new(registries: Vec<RegistryRef>, preview: bool, data_dir: Option<PathBuf>) -> LauncherSettings {
-        LauncherSettings { registries, preview, data_dir }
+        LauncherSettings { registries, preview, data_dir, early_amml: false }
     }
 
     pub fn official() -> RegistryRef {

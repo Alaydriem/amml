@@ -5,10 +5,10 @@ use amml::{MeshCalls, MeshDataLayout, MeshLayoutError, TessellatorLayout};
 use amml_data::{AdapterCatalog, BuildDataStore};
 
 // The data files of the two gate builds, the last two releases.
-const GATE_BUILDS: [&str; 2] = ["6afa31ec-6f4b2f38c1f772e3", "6aff85c6-40f68c25bd19613b"];
+pub(crate) const GATE_BUILDS: [&str; 2] = ["6afa31ec-6f4b2f38c1f772e3", "6aff85c6-40f68c25bd19613b"];
 
 // The values of every entry of the `render.world_canvas` row in the data file of `build`.
-fn gate_values(build: &str) -> BTreeMap<String, u64> {
+pub(crate) fn gate_values(build: &str) -> BTreeMap<String, u64> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data").join(format!("{build}.hcl"));
     let data = BuildDataStore::read(&path).unwrap();
     let row: Vec<&str> = AdapterCatalog::needs()
@@ -25,7 +25,7 @@ fn gate_values(build: &str) -> BTreeMap<String, u64> {
         .collect()
 }
 
-fn calls(values: &BTreeMap<String, u64>) -> Result<MeshCalls, MeshLayoutError> {
+pub(crate) fn calls(values: &BTreeMap<String, u64>) -> Result<MeshCalls, MeshLayoutError> {
     MeshCalls::from_lookup(&|name: &str| values.get(name).copied())
 }
 

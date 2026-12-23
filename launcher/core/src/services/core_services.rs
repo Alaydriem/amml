@@ -67,8 +67,9 @@ impl CoreServices {
             .registries
             .iter()
             .map(|registry| {
+                let early = settings.early_amml && registry.is_official();
                 RegistryClient::new(
-                    registry.clone(),
+                    if early { registry.early() } else { registry.clone() },
                     UreqHttpFetch::new(UreqHttpFetch::agent()),
                     RegistryCache::new(self.paths.registry_cache(), RegistryCache::BUDGET, self.cache_lock()),
                 )

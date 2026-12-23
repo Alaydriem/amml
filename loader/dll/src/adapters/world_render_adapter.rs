@@ -794,9 +794,17 @@ impl WorldRenderAdapter {
             unsafe { texture.release() };
             return Err(AmmlStatus::FAILED);
         };
-        // SAFETY: the screen context of the running call, a live mesh of this book, a live material and a copy of the
-        // white texture that holds its own uses.
-        unsafe { parts.drawer.draw(call.screen, handle, material, texture, matrix) }
+        let draw = || {
+            // SAFETY: the screen context of the running call, a live mesh of this book, a live material and a copy of
+            // the white texture that holds its own uses.
+            unsafe { parts.drawer.draw(call.screen, handle, material, texture, matrix) }
+        };
+        match choice {
+            MaterialChoice::Wireframe => draw(),
+            // SAFETY: the live `MaterialPtr` of the loader's renderer, which is never freed and keeps its material alive;
+            // render thread, inside the `renderLevel` call, and the draw loads no pack.
+            MaterialChoice::NameTag => unsafe { parts.material.draw_name_tag(material, draw) },
+        }
     }
 
     // A block mesh: a copy of the renderer's terrain atlas for each part, in every graphics mode. The first part draws

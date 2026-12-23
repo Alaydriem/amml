@@ -1,9 +1,9 @@
 use crate::{
-    AmmlArchive, AmmlInstaller, AmmlLevel, AmmlState, Compatibility, CoreProgress, DefaultMods, FileHash, HttpFetch,
-    InstanceApi, InstanceGuard, InstanceHclFile, InstanceReader, InstanceState, LauncherBlock, LauncherBlockStore,
-    LauncherError, LauncherPaths, ModCatalogue, ModChange, ModId, ModInstaller, ModSource, NewInstanceOutcome,
-    NewInstanceRequest, NotCopiedReason, Patcher, ResolvedMod, SettingsCopier, SettingsCopyPlan, UpdateChecker,
-    UpdateRow, UpdateStatus, UrlInspection, VerifiedFile, VersionJsonFile,
+    AmmlArchive, AmmlInstaller, AmmlLevel, AmmlState, AmmlUpdate, Compatibility, CoreProgress, DefaultMods, FileHash,
+    HttpFetch, InstanceApi, InstanceGuard, InstanceHclFile, InstanceReader, InstanceState, LauncherBlock,
+    LauncherBlockStore, LauncherError, LauncherPaths, ModCatalogue, ModChange, ModId, ModInstaller, ModSource,
+    NewInstanceOutcome, NewInstanceRequest, NotCopiedReason, Patcher, ResolvedMod, SettingsCopier, SettingsCopyPlan,
+    UpdateChecker, UpdateRow, UpdateStatus, UrlInspection, VerifiedFile, VersionJsonFile,
 };
 use amml_gdk::{
     Channel, GameVersion, InstallRequest, Installer, InstanceFolder, InstanceService, ProcessInspector, TreeOps,
@@ -103,17 +103,26 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
     }
 
     // Installs the newest AMML for the game (or `to`) over the one in the instance, and updates the core mods with it.
-    // A failure puts the old AMML back.
+    // Without `to`, a newer installed release is kept and nothing changes. A failure puts the old AMML back.
     pub fn update_amml(
         &mut self,
         name: &str,
         to: Option<String>,
         progress: &mut impl FnMut(CoreProgress),
-    ) -> Result<String, LauncherError> {
+    ) -> Result<AmmlUpdate, LauncherError> {
         let folder = self.instance_folder(name)?;
         self.guard.ensure_stopped(&folder, name)?;
         let state = InstanceReader::read(&folder)?;
         let (_, release) = self.pick_release(&state.game, to.as_deref())?;
+        // with no named version, a release older than the installed one is not installed over it
+        if to.is_none()
+            && !state.amml.local
+            && let Some(installed) = &state.amml.version
+            && UpdateChecker::compare(Some(&release.version), installed) == UpdateStatus::Available
+        {
+            progress(CoreProgress::Done);
+            return Ok(AmmlUpdate::KeptNewer { installed: installed.clone(), listed: release.version });
+        }
         let zip = self.download_amml(&release, progress)?;
         let outcome = self.amml.place(&folder, name, &zip, progress);
         self.catalogue.discard(&zip);
@@ -131,7 +140,7 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         }
         placement.commit();
         progress(CoreProgress::Done);
-        Ok(version)
+        Ok(AmmlUpdate::Installed(version))
     }
 
     // Updates each core mod the instance holds from the registry that now offers a newer release for the AMML in it.

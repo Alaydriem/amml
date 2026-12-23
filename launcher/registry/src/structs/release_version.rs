@@ -27,4 +27,9 @@ impl ReleaseVersion {
         }
         Ok(Self { major, minor, patch })
     }
+
+    /// A series is MAJOR.MINOR.
+    pub fn same_series(&self, other: &ReleaseVersion) -> bool {
+        self.major == other.major && self.minor == other.minor
+    }
 }

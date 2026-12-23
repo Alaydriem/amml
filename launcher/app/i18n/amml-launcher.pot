@@ -42,7 +42,7 @@ msgid_plural "{count} instances"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:348
+#: src/lib/stores/SettingsStore.svelte.ts:358
 #: src/lib/text/FirstRunAdoptTextSet.ts:17
 #: src/lib/text/FirstRunAdoptTextSet.ts:18
 msgid "{count} mod"
@@ -136,7 +136,7 @@ msgstr ""
 msgid "{id} · {registry}"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:335
+#: src/lib/stores/SettingsStore.svelte.ts:345
 msgid "{instance} (own folder)"
 msgstr ""
 
@@ -176,7 +176,7 @@ msgstr ""
 msgid "{n} min"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:553
+#: src/lib/stores/SettingsStore.svelte.ts:563
 #: src/lib/text/ActivityTextSet.ts:25
 msgid "{n} min ago"
 msgstr ""
@@ -930,6 +930,11 @@ msgstr ""
 msgid "Each mod's settings and server maps. Worlds follow the choice above."
 msgstr ""
 
+#: src/lib/text/RegistriesSettingsTextSet.ts:23
+#: src/lib/text/RegistriesSettingsTextSet.ts:25
+msgid "Early AMML releases"
+msgstr ""
+
 #: src/lib/text/ImportTextSet.ts:125
 msgid "Every instance on shared data gets it"
 msgstr ""
@@ -1231,7 +1236,7 @@ msgstr ""
 msgid "It was not installed:"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:553
+#: src/lib/stores/SettingsStore.svelte.ts:563
 msgid "just now"
 msgstr ""
 
@@ -1331,7 +1336,7 @@ msgstr ""
 msgid "Measure the worlds"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:335
+#: src/lib/stores/SettingsStore.svelte.ts:345
 msgid "Minecraft (without AMML)"
 msgstr ""
 
@@ -1403,7 +1408,7 @@ msgstr ""
 msgid "Needs your OK"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:287
+#: src/lib/stores/SettingsStore.svelte.ts:297
 msgid "never"
 msgstr ""
 
@@ -1655,7 +1660,7 @@ msgstr ""
 msgid "Packs tab"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:471
+#: src/lib/stores/SettingsStore.svelte.ts:481
 msgid "Pairing text copied"
 msgstr ""
 
@@ -1781,7 +1786,7 @@ msgstr ""
 msgid "Report a problem"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:535
+#: src/lib/stores/SettingsStore.svelte.ts:545
 msgid "Report copied"
 msgstr ""
 
@@ -1815,7 +1820,7 @@ msgstr ""
 msgid "Rotate the secret?"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:350
+#: src/lib/stores/SettingsStore.svelte.ts:360
 #: src/lib/text/InstancesTextSet.ts:38
 #: src/lib/text/InstancesTextSet.ts:72
 msgid "Running"
@@ -1965,6 +1970,10 @@ msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:58
 msgid "Show the packs of {name}"
+msgstr ""
+
+#: src/lib/text/RegistriesSettingsTextSet.ts:24
+msgid "Shows AMML and mod releases that are still in testing."
 msgstr ""
 
 #: src/lib/text/AddModBrowseTextSet.ts:33
@@ -2279,7 +2288,7 @@ msgstr ""
 msgid "Windows would not let the launcher copy **{file}** for {version}. With Developer Mode on, it can. Windows asks for admin rights once."
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:494
+#: src/lib/stores/SettingsStore.svelte.ts:504
 msgid "Windows x64"
 msgstr ""
 

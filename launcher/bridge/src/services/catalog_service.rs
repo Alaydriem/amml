@@ -4,7 +4,8 @@ use crate::{
     SearchGroupView,
 };
 use amml_launcher_core::{
-    AmmlLevel, Compatibility, HttpFetch, LauncherError, ModId, NameSearch, RegistryClient, RegistrySet,
+    AmmlLevel, Compatibility, HttpFetch, LauncherError, ModId, NameSearch, RegistryClient, RegistrySet, UpdateChecker,
+    UpdateStatus,
 };
 use amml_registry::{IndexCard, NameRow, RegistryRoot};
 use std::collections::{BTreeMap, BTreeSet};
@@ -119,7 +120,7 @@ impl CatalogService {
     ) -> Result<ModDetailView, BridgeError> {
         let official = set.official_root().cloned();
         let client = Self::client(set, registry_id)?;
-        let base = client.registry().base.clone();
+        let registry = client.registry().clone();
         let cached = client.document(&ModId::parse(id)?)?;
         let document = cached.value;
         // the newest release that fits; when none fits, the newest one, shown as needing a newer AMML
@@ -142,7 +143,7 @@ impl CatalogService {
             tags: listing.tags.clone(),
             version: release.version.clone(),
             size: release.size,
-            icon_url: listing.icon.as_ref().map(|icon| format!("{base}{icon}")),
+            icon_url: listing.icon.as_ref().map(|icon| registry.url(icon)),
             state,
             needs_amml,
             updated: release.published.clone(),
@@ -231,6 +232,16 @@ impl CatalogService {
         Ok(Some(SearchGroupView { registry_id, total, cards }))
     }
 
+    // `Update` when the listed release is newer. Versions that cannot be ordered give `Update` when their text differs.
+    fn held_state(installed: &str, listed: &str) -> CardStateView {
+        match UpdateChecker::compare(Some(installed), listed) {
+            UpdateStatus::Available => CardStateView::Update,
+            UpdateStatus::UpToDate => CardStateView::Installed,
+            _ if installed != listed => CardStateView::Update,
+            _ => CardStateView::Installed,
+        }
+    }
+
     // A card against the instance. A mod the instance holds keeps its installed state, and the card still says a later
     // release needs a newer AMML. For a mod it does not hold, whose newest release is blocked, the card's own release
     // list says if an older release fits: then the card shows that release, else the card is `NeedsAmml`.
@@ -242,7 +253,7 @@ impl CatalogService {
         installed: &[(String, Option<String>)],
     ) -> CardView {
         let registry_id = client.registry().cache_key();
-        let base = client.registry().base.clone();
+        let registry = client.registry().clone();
         let mut view = CardView {
             id: card.id.clone(),
             registry_id,
@@ -251,7 +262,7 @@ impl CatalogService {
             tags: Vec::new(),
             version: card.version.clone(),
             size: card.size,
-            icon_url: card.icon.as_ref().map(|icon| format!("{base}{icon}")),
+            icon_url: card.icon.as_ref().map(|icon| registry.url(icon)),
             state: CardStateView::Available,
             needs_amml: None,
             updated: card.updated.clone(),
@@ -265,8 +276,8 @@ impl CatalogService {
             _ if blocked.is_some() && held.is_some() => CardStateView::Installed,
             None if blocked.is_some() => CardStateView::NeedsAmml,
             None => CardStateView::Available,
-            Some((_, Some(version))) if version != &card.version => CardStateView::Update,
-            Some(_) => CardStateView::Installed,
+            Some((_, Some(version))) => Self::held_state(version, &card.version),
+            Some((_, None)) => CardStateView::Installed,
         };
         view.needs_amml = blocked.as_ref().map(NeedsAmmlView::from);
         if view.state == CardStateView::NeedsAmml

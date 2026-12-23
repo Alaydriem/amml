@@ -151,7 +151,7 @@ impl RegistryUpdater {
         Err(RegistryError::RepoMismatch { expected: expected.to_string(), got: got.to_string() })
     }
 
-    fn duplicate(known: &str, new: &str, version: &str) -> Result<UpdateResult, RegistryError> {
+    pub(crate) fn duplicate(known: &str, new: &str, version: &str) -> Result<UpdateResult, RegistryError> {
         if known.eq_ignore_ascii_case(new) {
             return Ok(UpdateResult::Unchanged);
         }

@@ -6,6 +6,10 @@ pub enum RegistryError {
     RepoMismatch { expected: String, got: String },
     #[error("version {version} is already listed with a different SHA-256")]
     Conflict { version: String },
+    #[error("{id}: held version {version} has a different SHA-256")]
+    HeldConflict { id: String, version: String },
+    #[error("{id} {version} is held: approve the AMML release, or publish it by hand with `public`")]
+    HeldRelease { id: String, version: String },
     #[error("bad version `{0}`")]
     BadVersion(String),
     #[error("bad allow list: {0}")]
@@ -30,6 +34,18 @@ pub enum RegistryError {
     MinAmml { got: String, reason: String },
     #[error("bad registry tree: {0}")]
     BadTree(String),
+    #[error(
+        "AMML `{got}`: {reason}. If the mod must be public, run the registry Publish workflow by hand and choose `public`"
+    )]
+    UnknownAmml { got: String, reason: String },
+    #[error("{version} is replaced by {by}, which is public")]
+    Superseded { version: String, by: String },
+    #[error("{0} is not held")]
+    NotHeld(String),
+    #[error(
+        "{id}: held version {held} is lower than public version {public}: release the held mod again with a higher version, or remove it"
+    )]
+    Overtaken { id: String, held: String, public: String },
     #[error("{0}")]
     Usage(String),
 }

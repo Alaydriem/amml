@@ -430,3 +430,28 @@ fn a_manager_below_the_floor_is_marked_with_the_registry_down() {
     assert_eq!(found.status, UpdateStatus::Offline);
     assert_eq!(found.below_floor.as_deref(), Some("26.71.2"));
 }
+
+#[test]
+fn an_unlisted_newer_amml_and_mod_are_up_to_date() {
+    let server = FakeServer::start(vec![]);
+    let root = tempfile::tempdir().unwrap();
+    let state = instance(&root.path().join("one"), &server.base(), "26.71.3", &[("m", Some("26.71.3"), "registry")]);
+    let check = || {
+        let cache = tempfile::tempdir().unwrap();
+        let downloads = tempfile::tempdir().unwrap();
+        let client = Catalogues::client(&server, true, cache.path());
+        UpdateChecker::check(&mut Catalogues::catalogue(vec![client], downloads.path()), &state)
+    };
+
+    // the registry lists neither installed version, and then both
+    for (listed, newest) in [(&[("26.71.1", 2)][..], "26.71.1"), (&[("26.71.3", 2), ("26.71.1", 2)][..], "26.71.3")] {
+        RegistryTree::publish(&server, "Reg", &amml(listed), &[doc("m", listed)]);
+        let rows = check();
+        for id in [UpdateChecker::AMML_ID, "@a/m"] {
+            let found = row(&rows, id);
+            assert_eq!(found.status, UpdateStatus::UpToDate, "{id} {newest}");
+            assert_eq!(found.available.as_deref(), Some(newest), "{id}");
+            assert!(!found.api_change, "{id}");
+        }
+    }
+}

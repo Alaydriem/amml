@@ -372,3 +372,36 @@ fn data_import_accepts_an_instance_name() {
     assert_eq!(code, 0, "{out}");
     assert!(shared_resource_packs(&harness).join("Tools").join("manifest.json").is_file());
 }
+
+#[test]
+fn settings_early_amml_is_switched_on_and_off_and_shown() {
+    let harness = Harness::new();
+    let (_, shown) = run(&harness, &["settings", "show"]);
+    assert!(shown.lines().any(|line| line == "early_amml off"), "{shown}");
+
+    let (code, out) = run(&harness, &["settings", "early-amml", "on"]);
+    assert_eq!((code, out.trim()), (0, "early_amml on"));
+    let (_, shown) = run(&harness, &["settings", "show"]);
+    assert!(shown.lines().any(|line| line == "early_amml on"), "{shown}");
+    assert!(shown.contains("registry https://alaydriem.github.io/amml-registry/"), "{shown}");
+
+    let (code, out) = run(&harness, &["settings", "early-amml", "off"]);
+    assert_eq!((code, out.trim()), (0, "early_amml off"));
+    let (_, shown) = run(&harness, &["settings", "show"]);
+    assert!(shown.lines().any(|line| line == "early_amml off"), "{shown}");
+}
+
+#[test]
+fn amml_update_says_that_a_newer_installed_amml_is_kept() {
+    let harness = Harness::new();
+    harness.publish(vec![harness.amml_release("26.60.1", 2, &["1.26.60.5"])], &[]);
+    let dir = instance(&harness, "one");
+    InstanceFolder::create(&dir, "1.26.60.05").with_amml(Some("26.60.3"));
+
+    let (code, out) = run(&harness, &["amml", "update", "one"]);
+
+    assert_eq!(code, 0, "{out}");
+    let kept = "AMML 26.60.3 is kept in one: it is newer than the listed AMML 26.60.1";
+    assert!(out.lines().any(|line| line == kept), "{out}");
+    assert!(!out.contains("is installed"), "{out}");
+}

@@ -91,3 +91,39 @@ fn a_retired_download_limit_of_any_type_does_not_fail_the_read() {
 
     assert!(SettingsStore::new(paths).load().is_ok());
 }
+
+#[test]
+fn the_early_key_is_written_only_when_on() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Roots::paths(root.path());
+    let store = SettingsStore::new(paths.clone());
+    let mut settings = LauncherSettings::new(LauncherSettings::normalised(Vec::new()), false, None);
+    assert!(!settings.early_amml);
+    let off = format!("registries = [\"{}\"]\npreview    = false\n", LauncherSettings::OFFICIAL_REGISTRY);
+
+    store.save(&settings).unwrap();
+    assert_eq!(std::fs::read_to_string(paths.settings()).unwrap(), off);
+    assert!(!store.load().unwrap().early_amml);
+
+    settings.early_amml = true;
+    store.save(&settings).unwrap();
+    assert_eq!(std::fs::read_to_string(paths.settings()).unwrap(), format!("{off}early_amml = true\n"));
+    assert_eq!(store.load().unwrap(), settings);
+
+    settings.early_amml = false;
+    store.save(&settings).unwrap();
+    assert_eq!(std::fs::read_to_string(paths.settings()).unwrap(), off);
+}
+
+#[test]
+fn early_amml_of_a_wrong_type_is_a_named_error() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Roots::paths(root.path());
+    std::fs::create_dir_all(paths.settings().parent().unwrap()).unwrap();
+    std::fs::write(paths.settings(), "early_amml = \"on\"\n").unwrap();
+
+    match SettingsStore::new(paths).load() {
+        Err(LauncherError::BadSettings(text)) => assert!(text.contains("early_amml"), "{text}"),
+        other => panic!("{other:?}"),
+    }
+}

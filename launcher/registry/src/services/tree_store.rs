@@ -19,6 +19,10 @@ impl TreeStore {
         Self { root }
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn load_root(&self) -> Result<Option<RegistryRoot>, RegistryError> {
         match fs::read(self.root.join(Self::ROOT_FILE)) {
             Ok(bytes) => serde_json::from_slice(&bytes)
@@ -59,23 +63,30 @@ impl TreeStore {
     }
 
     pub fn write_document(&self, document: &ModDocument, bytes: &[u8]) -> Result<(), RegistryError> {
-        self.write_if_changed(&self.document_path(&document.namespace, &document.name), bytes)
+        Self::write_if_changed(&self.document_path(&document.namespace, &document.name), bytes)
     }
 
     pub fn write_icon(&self, namespace: &str, name: &str, bytes: &[u8]) -> Result<(), RegistryError> {
-        self.write_if_changed(
-            &self.root.join(Self::ICONS).join(format!("@{namespace}")).join(format!("{name}.png")),
-            bytes,
-        )
+        Self::write_if_changed(&self.icon_path(namespace, name), bytes)
+    }
+
+    pub fn read_icon(&self, namespace: &str, name: &str) -> Result<Option<Vec<u8>>, RegistryError> {
+        Self::read_if_present(&self.icon_path(namespace, name))
     }
 
     pub fn remove_icon(&self, namespace: &str, name: &str) -> Result<(), RegistryError> {
-        let path = self.root.join(Self::ICONS).join(format!("@{namespace}")).join(format!("{name}.png"));
-        match fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.into()),
+        Self::remove_if_present(&self.icon_path(namespace, name))
+    }
+
+    /// Removes the documents, icons and index pages of a tree that is derived as a whole.
+    pub fn clear_derived(&self) -> Result<(), RegistryError> {
+        for folder in [Self::MODS, Self::ICONS, Self::INDEX] {
+            let path = self.root.join(folder);
+            if path.is_dir() {
+                fs::remove_dir_all(path)?;
+            }
         }
+        Ok(())
     }
 
     /// Replaces the derived files. Index pages that no longer exist are removed.
@@ -85,13 +96,17 @@ impl TreeStore {
             fs::remove_dir_all(&index)?;
         }
         for (path, bytes) in &tree.files {
-            self.write_if_changed(&self.root.join(path), bytes)?;
+            Self::write_if_changed(&self.root.join(path), bytes)?;
         }
         Ok(())
     }
 
     fn document_path(&self, namespace: &str, name: &str) -> PathBuf {
         self.root.join(Self::MODS).join(format!("@{namespace}")).join(format!("{name}.json"))
+    }
+
+    fn icon_path(&self, namespace: &str, name: &str) -> PathBuf {
+        self.root.join(Self::ICONS).join(format!("@{namespace}")).join(format!("{name}.png"))
     }
 
     fn parse_document(path: &Path, bytes: &[u8]) -> Result<ModDocument, RegistryError> {
@@ -107,7 +122,23 @@ impl TreeStore {
         Ok(entries)
     }
 
-    fn write_if_changed(&self, path: &Path, bytes: &[u8]) -> Result<(), RegistryError> {
+    pub(crate) fn read_if_present(path: &Path) -> Result<Option<Vec<u8>>, RegistryError> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub(crate) fn remove_if_present(path: &Path) -> Result<(), RegistryError> {
+        match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub(crate) fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<(), RegistryError> {
         if fs::read(path).is_ok_and(|current| current == bytes) {
             return Ok(());
         }

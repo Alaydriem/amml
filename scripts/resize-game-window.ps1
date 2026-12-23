@@ -1,5 +1,6 @@
 # Resizes, minimises or restores the game window of one PID, in the style of post-key.ps1: SetWindowPos with
-# SWP_NOACTIVATE for a size, ShowWindow for minimise and restore. Prints the client and outer sizes before and after.
+# SWP_NOACTIVATE for a size, ShowWindow for minimise and restore. No step activates a window, so the person keeps the
+# focus: SW_MINIMIZE and SW_RESTORE both move it. Prints the client and outer sizes before and after.
 #
 # Only call it for the PID the ingame-* task recorded and re-checked. Exit 1 when the PID has no visible window.
 param(
@@ -60,11 +61,11 @@ $hwnd = [GameWindowSize]::Find([uint32]$ProcessId)
 if ($hwnd -eq [IntPtr]::Zero) { "no visible window for pid $ProcessId"; exit 1 }
 $before = [GameWindowSize]::Client($hwnd)
 if ($Minimise) {
-  # SW_MINIMIZE
-  [GameWindowSize]::ShowWindow($hwnd, 6) | Out-Null
+  # SW_SHOWMINNOACTIVE
+  [GameWindowSize]::ShowWindow($hwnd, 7) | Out-Null
 } elseif ($Restore) {
-  # SW_RESTORE
-  [GameWindowSize]::ShowWindow($hwnd, 9) | Out-Null
+  # SW_SHOWNOACTIVATE
+  [GameWindowSize]::ShowWindow($hwnd, 4) | Out-Null
 } elseif ($Width -gt 0 -and $Height -gt 0) {
   # a maximised window keeps its size; restore it first without activating it (SW_SHOWNOACTIVATE)
   if ([GameWindowSize]::IsZoomed($hwnd)) { [GameWindowSize]::ShowWindow($hwnd, 4) | Out-Null }

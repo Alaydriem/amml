@@ -59,9 +59,11 @@
         {#if store.section === "registries"}
             <RegistriesSettingsScreen
                 registries={store.sources()}
+                earlyAmml={store.settings?.earlyAmml ?? false}
                 text={store.texts.registries}
                 onaddregistry={() => store.openAdd()}
                 onremoveregistry={(id) => store.removeRegistry(id)}
+                onearlyammlchange={(on) => store.setEarlyAmml(on)}
             />
         {:else if store.section === "versions"}
             <GameVersionsSettingsScreen

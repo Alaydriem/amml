@@ -7,7 +7,7 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
-    const KEYS: [&'static str; 4] = ["registries", "preview", "data_dir", Self::RETIRED_DOWNLOAD_LIMIT];
+    const KEYS: [&'static str; 5] = ["registries", "preview", "data_dir", "early_amml", Self::RETIRED_DOWNLOAD_LIMIT];
     // a key an older launcher wrote; it is read without error, ignored, and left out of the next save
     const RETIRED_DOWNLOAD_LIMIT: &'static str = "download_limit_bytes";
 
@@ -58,7 +58,14 @@ impl SettingsStore {
             Some(hcl::Value::String(raw)) => Some(PathBuf::from(raw)),
             Some(_) => return Err(LauncherError::BadSettings("data_dir must be a string".to_string())),
         };
-        Ok(LauncherSettings::new(LauncherSettings::normalised(registries), preview, data_dir))
+        let early_amml = match map.get("early_amml") {
+            None => false,
+            Some(hcl::Value::Bool(flag)) => *flag,
+            Some(_) => return Err(LauncherError::BadSettings("early_amml must be true or false".to_string())),
+        };
+        let mut settings = LauncherSettings::new(LauncherSettings::normalised(registries), preview, data_dir);
+        settings.early_amml = early_amml;
+        Ok(settings)
     }
 
     pub fn save(&self, settings: &LauncherSettings) -> Result<(), LauncherError> {
@@ -71,6 +78,10 @@ impl SettingsStore {
         let mut text = format!("registries = [{}]\npreview    = {}\n", list.join(", "), settings.preview);
         if let Some(data_dir) = &settings.data_dir {
             text.push_str(&format!("data_dir   = {}\n", HclText::quote(&data_dir.to_string_lossy())));
+        }
+        // written only when on: a launcher that does not know the key refuses the whole file
+        if settings.early_amml {
+            text.push_str("early_amml = true\n");
         }
         let temporary = path.with_extension("hcl.tmp");
         std::fs::write(&temporary, text)?;

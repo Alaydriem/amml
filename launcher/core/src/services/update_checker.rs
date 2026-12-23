@@ -162,7 +162,7 @@ impl UpdateChecker {
     }
 
     // `Available` when the offered version is newer by number; `Unknown` when the installed version is not a version
-    pub(crate) fn compare(installed: Option<&str>, offered: &str) -> UpdateStatus {
+    pub fn compare(installed: Option<&str>, offered: &str) -> UpdateStatus {
         let (Some(installed), Ok(offered)) = (installed, ReleaseVersion::parse(offered)) else {
             return UpdateStatus::Unknown;
         };

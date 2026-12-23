@@ -86,3 +86,18 @@ fn a_due_restore_is_written_before_a_new_patch() {
     patch.request_restore();
     assert_eq!(patch.take_restore(Some(MATERIAL)), Some(write(MATERIAL, GAME)));
 }
+
+#[test]
+fn a_changed_material_is_corrected_then_restored() {
+    let changed = MaterialBytes { enable_blend: 1, blend_source: 0, blend_destination: 1, depth_write: 0 };
+
+    assert_eq!(
+        MaterialPatch::around_draw(MATERIAL, changed),
+        Some([write(MATERIAL, MaterialPatch::PATCHED), write(MATERIAL, changed)])
+    );
+}
+
+#[test]
+fn a_correct_material_is_not_written() {
+    assert_eq!(MaterialPatch::around_draw(MATERIAL, MaterialPatch::PATCHED), None);
+}

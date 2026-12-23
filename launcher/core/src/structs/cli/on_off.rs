@@ -1,7 +1,7 @@
 use clap::ValueEnum;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum PreviewSwitch {
+pub enum OnOff {
     On,
     Off,
 }

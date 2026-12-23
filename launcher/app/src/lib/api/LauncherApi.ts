@@ -252,6 +252,10 @@ export class LauncherApi {
         return LauncherApi.call("settings_set_preview", { on });
     }
 
+    static settingsSetEarlyAmml(on: boolean): Promise<void> {
+        return LauncherApi.call("settings_set_early_amml", { on });
+    }
+
     static analyticsGet(): Promise<boolean> {
         return LauncherApi.call("analytics_get");
     }

@@ -1,8 +1,8 @@
 use crate::{
-    Adopter, AmmlCommand, AmmlState, CliArgs, CliCommand, CliProgress, CoreProgress, CoreServices, DataCommand,
-    DataMigrator, DataReader, DataTargets, DiskFreeSpace, ImportReview, ImportReviewer, Importer, InstanceCommand,
-    InstanceGuard, InstanceReader, InstanceState, LaunchService, LaunchState, LauncherError, LauncherPaths,
-    LauncherSettings, ModChange, ModCommand, ModId, NewInstanceRequest, PackKind, PackManifest, PreviewSwitch,
+    Adopter, AmmlCommand, AmmlState, AmmlUpdate, CliArgs, CliCommand, CliProgress, CoreProgress, CoreServices,
+    DataCommand, DataMigrator, DataReader, DataTargets, DiskFreeSpace, ImportReview, ImportReviewer, Importer,
+    InstanceCommand, InstanceGuard, InstanceReader, InstanceState, LaunchService, LaunchState, LauncherError,
+    LauncherPaths, LauncherSettings, ModChange, ModCommand, ModId, NewInstanceRequest, OnOff, PackKind, PackManifest,
     ProcessGameStarter, RegistryCommand, RegistryRef, RegistryStatus, ReviewItem, ReviewStatus, SettingsCommand,
     SettingsStore, UpdateChecker, UpdateRow, UpdateStatus, UrlInspector, WindowsWindowProbe,
 };
@@ -250,11 +250,17 @@ impl LauncherCli {
     fn amml(&self, command: &AmmlCommand, out: &mut impl Write) -> Result<i32, LauncherError> {
         let AmmlCommand::Update { instance, to } = command;
         let mut printer = CliProgress::new();
-        let version = self
+        let update = self
             .services
             .manager()?
             .update_amml(instance, to.clone(), &mut |event| Self::progress(&mut printer, &event, out))?;
-        Self::line(out, format!("AMML {version} is installed in {instance}"));
+        let line = match update {
+            AmmlUpdate::Installed(version) => format!("AMML {version} is installed in {instance}"),
+            AmmlUpdate::KeptNewer { installed, listed } => {
+                format!("AMML {installed} is kept in {instance}: it is newer than the listed AMML {listed}")
+            }
+        };
+        Self::line(out, line);
         Ok(0)
     }
 
@@ -467,6 +473,7 @@ impl LauncherCli {
                     Self::line(out, format!("registry {}", registry.base));
                 }
                 Self::line(out, format!("preview {}", if settings.preview { "on" } else { "off" }));
+                Self::line(out, format!("early_amml {}", if settings.early_amml { "on" } else { "off" }));
                 Self::line(out, format!("data_dir {}", settings.data_dir(&self.paths).display()));
             }
             SettingsCommand::AddRegistry { url } => {
@@ -484,9 +491,14 @@ impl LauncherCli {
                 Self::line(out, format!("Removed {url}"));
             }
             SettingsCommand::Preview { switch } => {
-                settings.preview = *switch == PreviewSwitch::On;
+                settings.preview = *switch == OnOff::On;
                 store.save(&settings)?;
                 Self::line(out, format!("preview {}", if settings.preview { "on" } else { "off" }));
+            }
+            SettingsCommand::EarlyAmml { switch } => {
+                settings.early_amml = *switch == OnOff::On;
+                store.save(&settings)?;
+                Self::line(out, format!("early_amml {}", if settings.early_amml { "on" } else { "off" }));
             }
         }
         Ok(0)

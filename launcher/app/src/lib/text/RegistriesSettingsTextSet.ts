@@ -20,6 +20,9 @@ export class RegistriesSettingsTextSet {
             statusOffline: I18n.t("Offline"),
             statusLoading: I18n.t("Checking"),
             note: I18n.t("A registry is a list of mods and AMML versions, with a checksum for each download. The launcher reads them at start and when you press refresh. Mods from other registries show where they came from."),
+            earlyTitle: I18n.t("Early AMML releases"),
+            earlyNote: I18n.t("Shows AMML and mod releases that are still in testing."),
+            earlyToggleLabel: I18n.t("Early AMML releases"),
         };
     }
 }

@@ -92,9 +92,14 @@ impl RegistryTree {
 
     // every file of the tree becomes a route with an etag of its own hash
     pub fn serve(server: &FakeServer, tree: &PublishedTree) {
+        Self::serve_below(server, "", tree);
+    }
+
+    // the same, below `folder` (empty, or a name with a trailing slash)
+    pub fn serve_below(server: &FakeServer, folder: &str, tree: &PublishedTree) {
         for (path, bytes) in &tree.files {
             let etag = format!("\"{}\"", &HashText::sha256(bytes)[..16]);
-            server.replace(&format!("/{path}"), Route::with_etag(bytes.clone(), &etag));
+            server.replace(&format!("/{folder}{path}"), Route::with_etag(bytes.clone(), &etag));
         }
     }
 

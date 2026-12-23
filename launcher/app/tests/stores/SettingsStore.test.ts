@@ -33,8 +33,10 @@ function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
             preview: false,
                         dataDir: "C:\\d",
             logsDir: "C:\\Users\\me\\AppData\\Local\\amml\\launcher\\logs",
+            earlyAmml: false,
         })),
         settingsSetPreview: vi.fn(async () => {}),
+        settingsSetEarlyAmml: vi.fn(async () => {}),
         analyticsGet: vi.fn(async () => true),
         analyticsSet: vi.fn(async () => {}),
         registriesGet: vi.fn(async () => [registry("official", true), registry("friends")]),
@@ -212,7 +214,12 @@ describe("SettingsStore", () => {
 
     it("turns the preview switch through the bridge and reads the settings again", async () => {
         const settingsSetPreview = vi.fn(async () => {});
-        const settingsGet = vi.fn(async () => ({ preview: true, dataDir: "d", logsDir: "C:\\l\\launcher\\logs" }));
+        const settingsGet = vi.fn(async () => ({
+            preview: true,
+            dataDir: "d",
+            logsDir: "C:\\l\\launcher\\logs",
+            earlyAmml: false,
+        }));
         const settings = store({ settingsSetPreview, settingsGet });
         await settings.open("versions");
 
@@ -220,6 +227,40 @@ describe("SettingsStore", () => {
 
         expect(settingsSetPreview).toHaveBeenCalledWith(true);
         expect(settings.settings?.preview).toBe(true);
+    });
+
+    it("turns early releases on, reads the settings again and refreshes the registries", async () => {
+        let stored = false;
+        const settingsSetEarlyAmml = vi.fn(async (on: boolean) => {
+            stored = on;
+        });
+        const settingsGet = vi.fn(async () => ({ preview: false, dataDir: "d", logsDir: "l", earlyAmml: stored }));
+        const registriesRefresh = vi.fn(async () => [registry("official", true)]);
+        const settings = store({ settingsSetEarlyAmml, settingsGet, registriesRefresh });
+        await settings.open("registries");
+
+        await settings.setEarlyAmml(true);
+
+        expect(settingsSetEarlyAmml).toHaveBeenCalledExactlyOnceWith(true);
+        expect(settings.settings?.earlyAmml).toBe(true);
+        expect(registriesRefresh).toHaveBeenCalledTimes(1);
+        expect(settings.registries).toHaveLength(1);
+        expect(settings.fault).toBeNull();
+    });
+
+    it("leaves early releases off and shows the fault when the launcher is busy", async () => {
+        const settingsSetEarlyAmml = vi.fn(async () => {
+            throw new ApiFault({ kind: "busy", code: null, values: {}, restored: false });
+        });
+        const registriesRefresh = vi.fn(async () => []);
+        const settings = store({ settingsSetEarlyAmml, registriesRefresh });
+        await settings.open("registries");
+
+        await settings.setEarlyAmml(true);
+
+        expect(settings.settings?.earlyAmml).toBe(false);
+        expect(settings.fault?.kind).toBe("busy");
+        expect(registriesRefresh).not.toHaveBeenCalled();
     });
 
     it("setAnalytics calls the api", async () => {

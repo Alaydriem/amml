@@ -42,6 +42,27 @@ fn a_page_marks_installed_and_updatable_cards() {
 }
 
 #[test]
+fn a_newer_installed_amml_mod_is_not_offered_as_an_update() {
+    let cache = tempfile::tempdir().unwrap();
+    let documents = vec![
+        RegistryFixture::document("ns", "alpha", "1.9.0", 10, "2026-10-01T00:00:00Z", 2),
+        RegistryFixture::document("ns", "beta", "2.0.0", 20, "2026-10-02T00:00:00Z", 2),
+        RegistryFixture::document("ns", "gamma", "3.0.0", 30, "2026-10-03T00:00:00Z", 2),
+    ];
+    let (client, _) = RegistryFixture::serve(BASE, &documents, cache.path());
+    let id = id_of(&client);
+    let mut set = set_of(vec![client]);
+    // newer, older, and not a version
+    let installed = [("alpha", "1.10.0"), ("beta", "1.5.0"), ("gamma", "dev")]
+        .map(|(name, version)| (format!("@ns/{name}"), Some(version.to_string())));
+
+    let cards = CatalogService::page(&mut set, &id, 2, &AmmlLevel::Local, 1, &installed).unwrap();
+
+    let states: Vec<CardStateView> = cards.iter().map(|card| card.state).collect();
+    assert_eq!(states, vec![CardStateView::Installed, CardStateView::Update, CardStateView::Update]);
+}
+
+#[test]
 fn an_icon_url_is_the_registry_base_plus_the_card_path() {
     let cache = tempfile::tempdir().unwrap();
     let documents = vec![RegistryFixture::document("ns", "alpha", "1.0.0", 10, "2026-10-01T00:00:00Z", 2)];
@@ -357,4 +378,28 @@ fn a_blocked_card_with_an_older_fitting_release_is_available() {
     assert_eq!(cards[0].state, CardStateView::Available);
     assert_eq!(cards[0].version, "1.0.0");
     assert_eq!(cards[0].needs_amml.clone().unwrap().version, "26.62.0");
+}
+
+#[test]
+fn an_early_registry_gives_icon_urls_below_preview() {
+    let cache = tempfile::tempdir().unwrap();
+    let documents = vec![RegistryFixture::document("ns", "alpha", "1.0.0", 10, "2026-10-01T00:00:00Z", 2)];
+    let (_unused, http) = RegistryFixture::serve(&format!("{BASE}preview/"), &documents, cache.path());
+    let client = RegistryClient::new(
+        amml_launcher_core::RegistryRef::official_at(BASE.to_string()).early(),
+        http,
+        amml_launcher_core::RegistryCache::new(
+            cache.path().to_path_buf(),
+            amml_launcher_core::RegistryCache::BUDGET,
+            amml_launcher_core::CacheLock::new(),
+        ),
+    );
+    let id = id_of(&client);
+    let mut set = set_of(vec![client]);
+    let expected = Some("https://one.test/preview/icons/alpha.png");
+
+    let cards = CatalogService::page(&mut set, &id, 2, &AmmlLevel::Local, 1, &[]).unwrap();
+    assert_eq!(cards[0].icon_url.as_deref(), expected);
+    let detail = CatalogService::detail(&mut set, &id, "@ns/alpha", 2, &AmmlLevel::Local).unwrap();
+    assert_eq!(detail.card.icon_url.as_deref(), expected);
 }

@@ -15,13 +15,19 @@ export interface RegistriesSettingsScreenText {
     statusOffline: string;
     statusLoading: string;
     note: string;
+    earlyTitle: string;
+    earlyNote: string;
+    earlyToggleLabel: string;
 }
 
 export interface RegistriesSettingsScreenProps {
     registries: RegistrySource[];
+    /** Whether releases that are still in testing are shown. */
+    earlyAmml: boolean;
     text: RegistriesSettingsScreenText;
     onaddregistry?: () => void;
     onremoveregistry?: (id: string) => void;
+    onearlyammlchange?: (on: boolean) => void;
 }
 
 export class RegistriesSettingsScreenRules {

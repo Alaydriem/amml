@@ -4,7 +4,7 @@ pub mod cli_command;
 pub mod data_command;
 pub mod instance_command;
 pub mod mod_command;
-pub mod preview_switch;
+pub mod on_off;
 pub mod registry_command;
 pub mod settings_command;
 
@@ -14,6 +14,6 @@ pub use cli_command::CliCommand;
 pub use data_command::DataCommand;
 pub use instance_command::InstanceCommand;
 pub use mod_command::ModCommand;
-pub use preview_switch::PreviewSwitch;
+pub use on_off::OnOff;
 pub use registry_command::RegistryCommand;
 pub use settings_command::SettingsCommand;

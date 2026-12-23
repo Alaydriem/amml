@@ -66,6 +66,34 @@ impl RealRegistry {
         paths.dedup();
         paths.into_iter().filter(|path| before.get(path) != after.get(path)).collect()
     }
+
+    // the files of the public tree, without the preview below it
+    fn public(files: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+        files
+            .iter()
+            .filter(|(path, _)| !path.starts_with("preview/"))
+            .map(|(path, bytes)| (path.clone(), bytes.clone()))
+            .collect()
+    }
+
+    // with nothing held, the preview is a copy of the derived public files
+    fn assert_preview_copies_public(files: &BTreeMap<String, Vec<u8>>, case: &str) {
+        let derived = |path: &str| {
+            ["registry.json", "names.json"].contains(&path)
+                || ["index/", "mods/", "icons/"].iter().any(|folder| path.starts_with(folder))
+        };
+        let public: BTreeMap<String, Vec<u8>> =
+            Self::public(files).into_iter().filter(|(path, _)| derived(path)).collect();
+        let mut preview: BTreeMap<String, Vec<u8>> = files
+            .iter()
+            .filter_map(|(path, bytes)| Some((path.strip_prefix("preview/")?.to_string(), bytes.clone())))
+            .collect();
+        let held = preview.remove("held.json").unwrap_or_else(|| panic!("{case}: preview/held.json is missing"));
+        let held: Value = serde_json::from_slice(&held).unwrap();
+        assert_eq!(held["amml"], Value::Array(Vec::new()), "{case}: held AMML");
+        assert_eq!(held["mods"], Value::Array(Vec::new()), "{case}: held mods");
+        assert_eq!(Self::changed(&public, &preview), Vec::<String>::new(), "{case}: preview differs from public");
+    }
 }
 
 #[test]
@@ -83,7 +111,12 @@ fn rebuild_is_byte_identical() {
     assert!(output.code == 0 || output.code == CliOutput::UNCHANGED, "build-tree: {}", output.stderr);
 
     let after = RealRegistry::files(&copy.tree);
-    assert_eq!(RealRegistry::changed(&before, &after), Vec::<String>::new(), "real registry / rebuild");
+    assert_eq!(
+        RealRegistry::changed(&before, &RealRegistry::public(&after)),
+        Vec::<String>::new(),
+        "real registry / rebuild"
+    );
+    RealRegistry::assert_preview_copies_public(&after, "real registry / rebuild");
 }
 
 #[test]
@@ -107,10 +140,11 @@ fn adding_a_gated_release_changes_only_its_files() {
 
     let after = RealRegistry::files(&copy.tree);
     assert_eq!(
-        RealRegistry::changed(&before, &after),
+        RealRegistry::changed(&before, &RealRegistry::public(&after)),
         ["index/api-2/0001.json", "mods.hcl", "mods/@proof/gated.json", "names.json", "registry.json"],
         "real registry / gated 2.0.0 / add-mod"
     );
+    RealRegistry::assert_preview_copies_public(&after, "real registry / gated 2.0.0 / add-mod");
 
     let parse =
         |files: &BTreeMap<String, Vec<u8>>, path: &str| -> Value { serde_json::from_slice(&files[path]).unwrap() };

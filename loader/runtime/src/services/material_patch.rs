@@ -116,6 +116,13 @@ impl MaterialPatch {
         self.lock().restore_due
     }
 
+    /// The writes around one draw with a material that a resource pack may have changed: `PATCHED` before the draw, then
+    /// `bytes`, the ones the material has now, after it. `None` when the material has the `PATCHED` bytes already.
+    pub fn around_draw(address: usize, bytes: MaterialBytes) -> Option<[MaterialWrite; 2]> {
+        (bytes != Self::PATCHED)
+            .then_some([MaterialWrite { address, bytes: Self::PATCHED }, MaterialWrite { address, bytes }])
+    }
+
     fn restore(state: &mut MaterialPatchState, current: Option<usize>) -> Option<MaterialWrite> {
         state.restore_due = false;
         state.drawers.clear();

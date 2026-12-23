@@ -38,6 +38,18 @@ dir = "{{config_root}}"
 shell = "bash -c"
 run = "bash scripts/registry-proof.sh"
 
+[tasks.registry-rehearsal]
+description = "Replays the AMML 26.65.2 release of ../amml-registry (git archive) through hold-amml, release-mod and promote in target/registry-rehearsal with public GitHub downloads; prints registry-rehearsal: identical or exits 1 with the differing paths; AMML_REGISTRY_DIR overrides the checkout"
+dir = "{{config_root}}"
+shell = "bash -c"
+run = "bash scripts/registry-rehearsal.sh"
+
+[tasks.release-scripts-test]
+description = "Checks the scripts of the release workflows (scripts/release) with stub gh and curl commands: the gate check, the registry wait, the Latest mark and the AMML state of a mod release. No network and no real gh; exits 1 and names each failed case"
+dir = "{{config_root}}"
+shell = "bash -c"
+run = "bash scripts/release/test.sh"
+
 [tasks.derive]
 description = "Derives the address data of one game build: --exe, --recipes, --out, --report, optional --compare and --jobs <dir>"
 dir = "{{config_root}}"

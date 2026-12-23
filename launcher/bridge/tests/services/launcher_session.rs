@@ -1,4 +1,4 @@
-use crate::support::{RecordingSink, Samples, StallingHost};
+use crate::support::{RecordingHost, RecordingSink, Samples, StallingHost};
 use amml_gdk::{CancelFlag, GdkError, InstallJournal, JournalStore};
 use amml_launcher_bridge::{
     BridgeError, CatalogSortView, FaultKindView, InstallSteps, JobError, JobKind, JobStateView, LauncherSession,
@@ -60,6 +60,7 @@ fn a_second_action_while_a_job_runs_is_refused_with_busy_and_changes_nothing_on_
         session.downloads_remove_unfinished().err(),
         session.remove_version("1.26.60.5").err(),
         session.set_preview(true).err(),
+        session.set_early_amml(true).err(),
         session.add_registry("https://example.org/").err(),
         session.remove_registry("https://example.org/").err(),
     ];
@@ -72,6 +73,34 @@ fn a_second_action_while_a_job_runs_is_refused_with_busy_and_changes_nothing_on_
     assert_eq!(std::fs::read_to_string(Samples::paths(dir.path()).settings()).ok(), settings_before);
     release.send(()).unwrap();
     session.runner().wait();
+}
+
+#[test]
+fn early_amml_is_read_from_the_next_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = RecordingHost::start();
+    let cancel = CancelFlag::new();
+    let services = CoreServices::new(Samples::paths(dir.path()), Some(host.url()), cancel.clone());
+    let session = LauncherSession::new(services, RecordingSink::new(), cancel);
+
+    // a value that does not change writes nothing
+    session.set_early_amml(false).unwrap();
+    assert!(!Samples::paths(dir.path()).settings().exists());
+
+    // the manager is built here, before the switch
+    let _ = session.new_instance_mods("1.26.60.5");
+    assert!(host.take_paths().contains(&"/registry.json".to_string()));
+
+    for (on, wanted) in [(true, "/preview/registry.json"), (false, "/registry.json")] {
+        session.set_early_amml(on).unwrap();
+        assert_eq!(session.settings().unwrap().early_amml, on);
+
+        session.refresh_registries().unwrap();
+        assert_eq!(host.take_paths(), vec![wanted.to_string()], "refresh, on: {on}");
+
+        let _ = session.new_instance_mods("1.26.60.5");
+        assert_eq!(host.take_paths(), vec![wanted.to_string()], "manager read, on: {on}");
+    }
 }
 
 #[test]

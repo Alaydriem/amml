@@ -280,6 +280,23 @@ fn new_instance_mods_puts_resolved_rows_first_and_marks_core_and_blocked() {
 }
 
 #[test]
+fn new_instance_mods_of_an_early_registry_have_icon_urls_below_preview() {
+    let document = RegistryFixture::document("alaydriem", "zoom", "1.2.0", 20, "2026-10-01T00:00:00Z", 2);
+    let registry = RegistryRef::official_at("https://r/".to_string()).early();
+    let release = document.versions[0].clone();
+    let found = DefaultMods {
+        mods: vec![ResolvedMod { registry, release, document, stale: false, core: false }],
+        skipped: Vec::new(),
+        blocked: Vec::new(),
+        optional: Vec::new(),
+    };
+
+    let views = ViewMapper::new_instance_mods(&found);
+
+    assert_eq!(views[0].icon_url.as_deref(), Some("https://r/preview/icons/zoom.png"));
+}
+
+#[test]
 fn new_instance_mods_puts_optional_rows_after_defaults() {
     let registry = RegistryRef::new("https://r/".to_string());
     let document = |name: &str| RegistryFixture::document("alaydriem", name, "1.2.0", 10, "2026-10-01T00:00:00Z", 2);

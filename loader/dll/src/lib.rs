@@ -2,6 +2,7 @@ pub mod actor_table;
 pub mod adapters;
 pub mod api_table;
 pub mod area_book;
+pub mod background_guard;
 pub mod block_handles;
 pub mod boundary;
 pub mod callback;
@@ -134,6 +135,7 @@ pub use adapters::{
 };
 pub use api_table::ApiTable;
 pub use area_book::AreaBook;
+pub use background_guard::BackgroundGuard;
 pub use block_handles::BlockHandles;
 pub use boundary::Boundary;
 pub use callback::Callback;

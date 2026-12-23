@@ -50,6 +50,7 @@ export type SettingsApi = Pick<
     typeof LauncherApi,
     | "settingsGet"
     | "settingsSetPreview"
+    | "settingsSetEarlyAmml"
     | "analyticsGet"
     | "analyticsSet"
     | "registriesGet"
@@ -265,6 +266,15 @@ export class SettingsStore {
         if (!view || view.official) return;
         await this.guard(async () => {
             await this.api.registryRemove(view.base);
+            this.registries = await this.api.registriesRefresh();
+        });
+    }
+
+    // The registries then show the status of the other copy of each one, so the list is asked again.
+    async setEarlyAmml(on: boolean): Promise<void> {
+        await this.guard(async () => {
+            await this.api.settingsSetEarlyAmml(on);
+            this.settings = await this.api.settingsGet();
             this.registries = await this.api.registriesRefresh();
         });
     }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-// The disk cache of registry files: `<dir>\<cache key>\<relative>` and `<relative>.etag`.
+// The disk cache of registry files: `<dir>\<store key>\<relative>` and `<relative>.etag`.
 // The total size of every registry's files stays within `budget`; the least recently read file goes first.
 pub struct RegistryCache {
     dir: PathBuf,
@@ -104,7 +104,7 @@ impl RegistryCache {
 
     fn path(&self, registry: &RegistryRef, relative: &str) -> Result<PathBuf, LauncherError> {
         let safe = Self::safe_relative(relative)?;
-        let mut path = self.dir.join(registry.cache_key());
+        let mut path = self.dir.join(registry.store_key());
         for segment in safe.split('/') {
             path.push(segment);
         }

@@ -8,4 +8,5 @@ pub struct SettingsView {
     pub preview: bool,
     pub data_dir: String,
     pub logs_dir: String,
+    pub early_amml: bool,
 }

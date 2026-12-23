@@ -102,6 +102,7 @@ impl<S: JobSink> LauncherSession<S> {
             preview: settings.preview,
             data_dir: settings.data_dir(services.paths()).display().to_string(),
             logs_dir: services.paths().gdk().root().join("launcher").join("logs").display().to_string(),
+            early_amml: settings.early_amml,
         })
     }
 
@@ -694,6 +695,20 @@ impl<S: JobSink> LauncherSession<S> {
             let mut settings = store.load()?;
             settings.preview = on;
             Ok(store.save(&settings)?)
+        })
+    }
+
+    pub fn set_early_amml(&self, on: bool) -> Result<(), BridgeError> {
+        self.state.unless_busy(|| {
+            let store = SettingsStore::new(self.state.services.paths().clone());
+            let mut settings = store.load()?;
+            if settings.early_amml != on {
+                settings.early_amml = on;
+                store.save(&settings)?;
+                self.state.reset_manager();
+                self.state.refresher.settings_changed();
+            }
+            Ok(())
         })
     }
 

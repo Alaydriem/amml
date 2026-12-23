@@ -1,17 +1,17 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use amml_data::{AdapterCatalog, EntryId};
 use amml_runtime::{CacheSource, DeriveSource, EntryTable, HostResolver, ModSpec};
 
 use crate::{
-    ActiveCameraAdapter, ActorAdapter, BlockEntityAdapter, BlockListener, BlockReadAdapter, BlockStateAdapter,
-    BodyHideAdapter, CameraAdapter, ChatAdapter, ClientAdapter, FocusAdapter, FolderRedirect, ForegroundHandback,
-    FreeCameraAdapter, GameModeAdapter, HeapCheck, HostError, HostInputs, HostPaths, HostProcess, HostStartup,
-    HudAdapter, InlineIconAdapter, InputAdapter, InstanceSettings, InventoryAdapter, ItemDrawAdapter, JoinEvents,
-    KindsAdapter, LevelRendererAdapter, LightingAdapter, LoaderLog, LocatorBarAdapter, NetworkAdapter, OptionsAdapter,
-    OverlayService, PlayerActionAdapter, PlayerMovedAdapter, RequestAdapter, RouterAdapter, ScreenAdapter,
-    SessionActions, SessionAdapter, ShapesAdapter, TempRedirect, TestWorld, TextAdapter, TextureAdapter,
+    ActiveCameraAdapter, ActorAdapter, BackgroundGuard, BlockEntityAdapter, BlockListener, BlockReadAdapter,
+    BlockStateAdapter, BodyHideAdapter, CameraAdapter, ChatAdapter, ClientAdapter, FocusAdapter, FolderRedirect,
+    ForegroundHandback, FreeCameraAdapter, GameModeAdapter, HeapCheck, HostError, HostInputs, HostPaths, HostProcess,
+    HostStartup, HudAdapter, InlineIconAdapter, InputAdapter, InstanceSettings, InventoryAdapter, ItemDrawAdapter,
+    JoinEvents, KindsAdapter, LevelRendererAdapter, LightingAdapter, LoaderLog, LocatorBarAdapter, NetworkAdapter,
+    OptionsAdapter, OverlayService, PlayerActionAdapter, PlayerMovedAdapter, RequestAdapter, RouterAdapter,
+    ScreenAdapter, SessionActions, SessionAdapter, ShapesAdapter, TempRedirect, TestWorld, TextAdapter, TextureAdapter,
     TextureReloadAdapter, TimeAdapter, UiDrawAdapter, UiInputAdapter, WireAdapter, WorldAdapter, WorldInfoAdapter,
     WorldRenderAdapter,
 };
@@ -120,6 +120,9 @@ impl StandaloneHost {
             curia::warn!("grade skipped: it compares with LeviLamina, which this host does not have");
         }
         let test_world = TestWorld::from_env();
+        let game_data = paths.loader_dirs().game_data;
+        let amml_root = paths.mod_data.as_deref().and_then(Path::parent);
+        BackgroundGuard::start(module_base as usize, game_data.as_deref(), amml_root);
         ForegroundHandback::from_env().start();
         let mut wanted = Self::wanted(&scan.mods);
         if let Some(level_id) = test_world.level_id() {

@@ -1,8 +1,8 @@
 use crate::support::{Catalogues, FakeServer, Harness, InstanceFolder, RegistryTree, Route};
 use amml_gdk::GameVersion;
 use amml_launcher_core::{
-    AmmlLevel, CoreProgress, DataChoice, HclText, InstanceReader, LauncherBlockStore, LauncherError, LauncherModEntry,
-    ModChange, ModId, ModSource, NewInstanceRequest, NotCopiedReason, UrlInspector,
+    AmmlLevel, AmmlUpdate, CoreProgress, DataChoice, HclText, InstanceReader, LauncherBlockStore, LauncherError,
+    LauncherModEntry, ModChange, ModId, ModSource, NewInstanceRequest, NotCopiedReason, UrlInspector,
 };
 use std::collections::BTreeSet;
 
@@ -295,15 +295,61 @@ fn update_amml_replaces_the_loader_and_records_the_version() {
     LauncherBlockStore::set_amml(&dir, "26.60.0").unwrap();
 
     let version = harness.manager().update_amml("one", None, &mut |_| {}).unwrap();
-    assert_eq!(version, "26.60.1");
+    assert_eq!(version, AmmlUpdate::Installed("26.60.1".to_string()));
     assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.60.1");
     assert_eq!(LauncherBlockStore::read(&dir).unwrap().amml.as_deref(), Some("26.60.1"));
     assert_eq!(InstanceReader::read(&dir).unwrap().amml.version.as_deref(), Some("26.60.1"));
     assert!(harness.downloads_empty());
 
     let back = harness.manager().update_amml("one", Some("26.60.0".to_string()), &mut |_| {}).unwrap();
-    assert_eq!(back, "26.60.0");
+    assert_eq!(back, AmmlUpdate::Installed("26.60.0".to_string()));
     assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.60.0");
+}
+
+// public AMML 26.71.1; the instance holds `installed`, which the registry does not list
+fn newer_than_public(harness: &Harness, installed: &str) -> std::path::PathBuf {
+    harness.publish(vec![harness.amml_release("26.71.1", 2, &["1.26.60.5"])], &[]);
+    let dir = existing_instance(harness, "one", installed);
+    LauncherBlockStore::set_amml(&dir, installed).unwrap();
+    dir
+}
+
+#[test]
+fn update_amml_without_a_version_keeps_a_newer_installed_amml() {
+    let harness = Harness::new();
+    let dir = newer_than_public(&harness, "26.71.3");
+    let before = InstanceFolder::hashes(&dir);
+    let names = InstanceFolder::names(&dir);
+
+    let version = harness.manager().update_amml("one", None, &mut |_| {}).unwrap();
+
+    assert_eq!(version, AmmlUpdate::KeptNewer { installed: "26.71.3".to_string(), listed: "26.71.1".to_string() });
+    assert_eq!(harness.server.count("/zips/amml-26.71.1.zip"), 0);
+    assert_eq!(InstanceFolder::hashes(&dir), before);
+    assert_eq!(InstanceFolder::names(&dir), names);
+}
+
+#[test]
+fn update_amml_to_a_named_version_replaces_a_newer_installed_amml() {
+    let harness = Harness::new();
+    let dir = newer_than_public(&harness, "26.71.3");
+
+    let version = harness.manager().update_amml("one", Some("26.71.1".to_string()), &mut |_| {}).unwrap();
+
+    assert_eq!(version, AmmlUpdate::Installed("26.71.1".to_string()));
+    assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.71.1");
+    assert_eq!(LauncherBlockStore::read(&dir).unwrap().amml.as_deref(), Some("26.71.1"));
+}
+
+#[test]
+fn update_amml_of_a_local_build_does_not_count_as_a_newer_installed_amml() {
+    let harness = Harness::new();
+    let dir = newer_than_public(&harness, "26.71.3+local");
+
+    let version = harness.manager().update_amml("one", None, &mut |_| {}).unwrap();
+
+    assert_eq!(version, AmmlUpdate::Installed("26.71.1".to_string()));
+    assert_eq!(std::fs::read(dir.join("amml.dll")).unwrap(), b"loader 26.71.1");
 }
 
 // AMML 26.60.0 with the old manager from the official registry, which now has 26.60.1 of both
@@ -1059,4 +1105,25 @@ fn new_instance_mods_from_leaves_out_a_mod_the_list_does_not_offer() {
     let mods = harness.manager().new_instance_mods_from("source", &game()).unwrap();
 
     assert_eq!(mods, vec!["@alaydriem/zoom", "@amml/modmanager"]);
+}
+
+#[test]
+fn a_mod_installed_early_records_the_official_base() {
+    let harness = Harness::new();
+    let amml = harness.amml_release("26.60.1", 2, &["1.26.60.5"]);
+    let docs = [harness.mod_document("alaydriem", "zoom", false, true, "26.60.1", 2)];
+    let tree = RegistryTree::build("Official", &RegistryTree::amml(vec![amml]), &docs);
+    RegistryTree::serve_below(&harness.server, "preview/", &tree);
+    let client = Catalogues::client_for(harness.official().early(), &harness.paths.registry_cache());
+    let catalogue = Catalogues::catalogue(vec![client], &harness.paths.gdk().downloads());
+
+    let outcome = harness.manager_with(catalogue).create(&request(&harness, "test-1"), &mut |_| {}).unwrap();
+
+    let official = ModSource::Registry(harness.server.base());
+    assert_eq!(outcome.state.mods.len(), 1);
+    assert_eq!(outcome.state.mods[0].source, official);
+    let block = LauncherBlockStore::read(&outcome.state.folder).unwrap();
+    assert_eq!(block.mods["@alaydriem/zoom"].source, official);
+    assert_eq!(harness.server.count("/preview/registry.json"), 1);
+    assert_eq!(harness.server.count("/registry.json"), 0);
 }

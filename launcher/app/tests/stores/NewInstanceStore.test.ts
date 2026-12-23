@@ -11,7 +11,7 @@ function api(overrides: Partial<NewInstanceApi> = {}): NewInstanceApi {
                 ? [Samples.version("1.21.0.03", "release", "unsupported"), Samples.version("1.26.60.05", "release")]
                 : [Samples.version("1.26.70.20", "preview")],
         ),
-        settingsGet: vi.fn(async () => ({ preview: false, dataDir: "d", logsDir: "l" })),
+        settingsGet: vi.fn(async () => ({ preview: false, dataDir: "d", logsDir: "l", earlyAmml: false })),
         instancesList: vi.fn(async () => [Samples.instance("taken")]),
         nameProblem: vi.fn(async () => null),
         instanceCreate: vi.fn(async () => 5),
@@ -35,7 +35,7 @@ describe("NewInstanceStore", () => {
         expect(off.channel).toBe("release");
 
         const on = new NewInstanceStore(
-            api({ settingsGet: vi.fn(async () => ({ preview: true, dataDir: "d", logsDir: "l" })) }),
+            api({ settingsGet: vi.fn(async () => ({ preview: true, dataDir: "d", logsDir: "l", earlyAmml: false })) }),
             vi.fn(),
         );
         await on.load();
@@ -73,7 +73,10 @@ describe("NewInstanceStore", () => {
         const answers: Array<(views: VersionView[]) => void> = [];
         const versionsList = vi.fn(() => new Promise<VersionView[]>((resolve) => answers.push(resolve)));
         const store = new NewInstanceStore(
-            api({ versionsList, settingsGet: vi.fn(async () => ({ preview: true, dataDir: "d", logsDir: "l" })) }),
+            api({
+                versionsList,
+                settingsGet: vi.fn(async () => ({ preview: true, dataDir: "d", logsDir: "l", earlyAmml: false })),
+            }),
             vi.fn(),
         );
         const first = store.load();

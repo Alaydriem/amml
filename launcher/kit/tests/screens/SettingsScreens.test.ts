@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DownloadsSettingsScreenRules } from "../../src/screens/DownloadsSettingsScreen";
 import DownloadsSettingsScreen from "../../src/screens/DownloadsSettingsScreen.svelte";
 import { RegistriesSettingsScreenRules } from "../../src/screens/RegistriesSettingsScreen";
+import RegistriesSettingsScreen from "../../src/screens/RegistriesSettingsScreen.svelte";
 import AboutSettingsScreen from "../../src/screens/AboutSettingsScreen.svelte";
 import SharedDataSettingsScreen from "../../src/screens/SharedDataSettingsScreen.svelte";
 import { SettingsFixtures } from "../../src/fixtures/settings";
@@ -108,6 +109,28 @@ describe("SharedDataSettingsScreen", () => {
             screen.getByText("Adds the worlds, resource packs and behavior packs of a folder below to the shared folder."),
         ).toBeInTheDocument();
         expect(screen.queryByText("Copy worlds in")).toBeNull();
+    });
+});
+
+describe("RegistriesSettingsScreen", () => {
+    const props = { registries: SettingsFixtures.registries, text: registriesSettingsEn };
+
+    it("names the early releases switch, says what it does and reports a click", async () => {
+        const onearlyammlchange = vi.fn();
+        render(RegistriesSettingsScreen, { ...props, earlyAmml: false, onearlyammlchange });
+
+        expect(screen.getByText("Shows AMML and mod releases that are still in testing.")).toBeInTheDocument();
+        const toggle = screen.getByRole("switch", { name: "Early AMML releases" });
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
+        await fireEvent.click(toggle);
+
+        expect(onearlyammlchange).toHaveBeenCalledExactlyOnceWith(true);
+    });
+
+    it("shows the switch on when early releases are on", () => {
+        render(RegistriesSettingsScreen, { ...props, earlyAmml: true });
+
+        expect(screen.getByRole("switch", { name: "Early AMML releases" }).getAttribute("aria-checked")).toBe("true");
     });
 });
 
