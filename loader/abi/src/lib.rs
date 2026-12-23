@@ -37,6 +37,7 @@ pub mod amml_container_entry;
 pub mod amml_core_table;
 pub mod amml_cursor_clip;
 pub mod amml_cursor_shape;
+pub mod amml_d3d12_surface;
 pub mod amml_dir_kind;
 pub mod amml_draw_surface;
 pub mod amml_event_context;
@@ -195,6 +196,7 @@ pub use amml_container_entry::AmmlContainerEntry;
 pub use amml_core_table::{AmmlCoreTable, AvailableFn, DirFn, GameAliveFn, LogFieldsFn};
 pub use amml_cursor_clip::AmmlCursorClip;
 pub use amml_cursor_shape::AmmlCursorShape;
+pub use amml_d3d12_surface::AmmlD3d12Surface;
 pub use amml_dir_kind::AmmlDirKind;
 pub use amml_draw_surface::AmmlDrawSurface;
 pub use amml_event_context::AmmlEventContext;
@@ -262,7 +264,8 @@ pub use amml_origin::AmmlOrigin;
 pub use amml_other_leases::AmmlOtherLeases;
 pub use amml_overlay_table::{
     AmmlOverlayTable, OverlayCaptureFreeSlotsFn, OverlayCaptureGiveBackFn, OverlayCaptureTakeFn, OverlayCloseCaptureFn,
-    OverlayCopyBackBufferFn, OverlayOpenCaptureFn, OverlayPrepareSurfaceFn, OverlayPresentCountFn, OverlayScreenshotFn,
+    OverlayCopyBackBufferFn, OverlayCopyD3d12Fn, OverlayOpenCaptureFn, OverlayPrepareD3d12Fn, OverlayPrepareSurfaceFn,
+    OverlayPresentCountFn, OverlayScreenshotFn,
 };
 pub use amml_permission_level::AmmlPermissionLevel;
 pub use amml_persistence::AmmlPersistence;

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import {
+        Button,
         Callout,
         ExportNotice,
         ConfirmDialog,
@@ -53,6 +54,7 @@
     const fault = $derived(importer.fault ?? exporter.fault ?? store.fault);
     const shownFault = $derived(fault ? FaultPresenter.present(fault) : null);
     const shown = $derived(store.header());
+    const managerWarning = $derived(store.managerWarning());
     const reviewText = $derived(ImportTextSet.review());
     const review = $derived(importer.review ? ImportPresenter.review(importer.review, ImportTextSet.sharedLabel()) : null);
     const drag = new DragState();
@@ -108,6 +110,15 @@
     });
 </script>
 
+{#snippet oldManager()}
+    <Callout tone="warn">
+        <span>{managerWarning?.text}</span>
+        <Button variant="secondary" onclick={() => store.updateManager()}>
+            {#snippet children()}{managerWarning?.action}{/snippet}
+        </Button>
+    </Callout>
+{/snippet}
+
 <AppShell
     {shell}
     fault={shownFault}
@@ -141,6 +152,7 @@
                 onpackmenu={(id, itemId) => void rowMenu(itemId, id)}
                 query={store.query}
                 onsearch={(query) => (store.query = query)}
+                notice={managerWarning ? oldManager : undefined}
             >
                 {#snippet overlay()}
                     <DropZone

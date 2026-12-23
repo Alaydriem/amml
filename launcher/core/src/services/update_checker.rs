@@ -1,6 +1,6 @@
 use crate::{
-    AmmlLevel, Compatibility, HttpFetch, InstalledMod, InstanceApi, InstanceState, LauncherError, ModCatalogue,
-    ModSource, NeedsAmml, UpdateRow, UpdateStatus,
+    AmmlLevel, Compatibility, CoreModFloor, CoreModFloors, HttpFetch, InstalledMod, InstanceApi, InstanceState,
+    LauncherError, ModCatalogue, ModSource, NeedsAmml, UpdateRow, UpdateStatus,
 };
 use amml_registry::{RegistryRoot, ReleaseVersion};
 
@@ -20,9 +20,12 @@ impl UpdateChecker {
         let instance_api = Self::instance_api(catalogue, state);
         let level = AmmlLevel::of(&state.amml);
         let root = catalogue.registries_mut().official_root().cloned();
+        let floors = CoreModFloors::read(&state.folder);
         let mut rows = vec![Self::amml_row(catalogue, state)];
         for installed in &state.mods {
-            rows.push(Self::mod_row(catalogue, installed, instance_api, &level, root.as_ref()));
+            let mut row = Self::mod_row(catalogue, installed, instance_api, &level, root.as_ref());
+            row.below_floor = Self::below_floor(installed, &floors);
+            rows.push(row);
         }
         rows
     }
@@ -42,6 +45,7 @@ impl UpdateChecker {
             status,
             api_change,
             needs_amml: None,
+            below_floor: None,
         };
         let root = catalogue.registries_mut().official_mut().and_then(|client| client.root().cloned());
         // a local build is never ordered against a release; the newest release for the game is only offered
@@ -80,6 +84,7 @@ impl UpdateChecker {
             status,
             api_change: false,
             needs_amml,
+            below_floor: None,
         };
         if matches!(installed.source, ModSource::Url(_)) {
             return row(None, UpdateStatus::Unofficial, None);
@@ -94,6 +99,13 @@ impl UpdateChecker {
             _ => Self::against_registry(catalogue, installed, api, level, root, None),
         };
         row(available, status, needs_amml)
+    }
+
+    // needs no registry, so it holds while one is down
+    fn below_floor(installed: &InstalledMod, floors: &[CoreModFloor]) -> Option<String> {
+        let floor = floors.iter().find(|floor| floor.id == installed.id)?;
+        let older = Self::compare(installed.version.as_deref(), &floor.version) == UpdateStatus::Available;
+        older.then(|| floor.version.clone())
     }
 
     // The registry named by `only`, or every registry in settings order when `only` is `None`.
@@ -150,7 +162,7 @@ impl UpdateChecker {
     }
 
     // `Available` when the offered version is newer by number; `Unknown` when the installed version is not a version
-    fn compare(installed: Option<&str>, offered: &str) -> UpdateStatus {
+    pub(crate) fn compare(installed: Option<&str>, offered: &str) -> UpdateStatus {
         let (Some(installed), Ok(offered)) = (installed, ReleaseVersion::parse(offered)) else {
             return UpdateStatus::Unknown;
         };

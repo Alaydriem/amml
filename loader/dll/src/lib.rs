@@ -186,11 +186,13 @@ pub use mod_report::ModReport;
 pub use network_table::NetworkTable;
 pub use options_table::OptionsTable;
 pub use overlay::{
-    BackBufferCopy, CaptureJob, CaptureRead, CaptureService, CaptureStream, CapturedImage, ChainTargets, CostLine,
-    CostWindow, DemandFrame, DeviceStart, DrawSurface, DrawWindow, DxgiProbe, FrameCapture, FrameFlow, MadeSurface,
-    OverlayDevice, OverlayError, OverlayService, OverlayShared, PixelConverter, PngWriter, PresentCost, PresentDepth,
-    PresentHooks, ProbeTargets, ProbeWindow, QueueSlot, ResizeDepth, StagingSlot, StateBackup, SurfaceCounts,
-    SurfaceDemand, SurfaceEnd, WrappedAcquire, WriterJob,
+    BackBufferCopy, CaptureImage, CaptureJob, CaptureRead, CaptureService, CaptureStream, CapturedImage, ChainTargets,
+    CostLine, CostWindow, D3d12Capture, D3d12Device, D3d12Frame, DemandFrame, DrawSurface, DrawWindow, DropCount,
+    DxgiProbe, FrameCapture, FrameFlow, FrameRing, GpuProgress, GpuWait, MadeSurface, OldListenerNote, OpenError,
+    OverlayDevice, OverlayError, OverlayPath, OverlayService, OverlayShared, PixelConverter, PixelRows, PngWriter,
+    PresentCost, PresentDepth, PresentHooks, PresentSample, ProbeTargets, ProbeWindow, QueueSlot, ReadbackBuffer,
+    ReadbackImage, ReadbackSlot, ResizeDepth, StagingSlot, StateBackup, SurfaceCounts, SurfaceDemand, SurfaceEnd,
+    WriterJob,
 };
 pub use overlay_table::OverlayTable;
 pub use owner_event::OwnerEvent;

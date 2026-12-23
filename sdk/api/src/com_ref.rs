@@ -5,13 +5,13 @@ use std::marker::PhantomData;
 /// `FramePresent` call that gave it. It holds no reference, and it is neither `Send` nor `Sync`, so it
 /// stays on the thread of that call.
 ///
-/// `as_raw` gives the pointer. With the `d3d` feature, `with` lends it as the `windows` type for one
+/// `as_raw` gives the pointer. With the `d3d` or `d3d12` feature, `with` lends it as the `windows` type for one
 /// closure; the closure cannot return the reference. Do not clone (`AddRef`) the `back_buffer` or
 /// `target` of a surface, and do not keep a view made from the back buffer: a reference kept past the
 /// frame makes the game's next `ResizeBuffers` fail.
 pub struct ComRef<'f, T> {
-    // Null only for the context or target of an on-demand surface the loader could not make; `with` and the loader
-    // refuse a null one.
+    // Null only for the context or target of an on-demand surface the loader could not make, and for the D3D11
+    // objects of a D3D12 frame; `with` and the loader refuse a null one.
     raw: *mut c_void,
     _borrow: PhantomData<(&'f (), *const T)>,
 }
@@ -32,13 +32,14 @@ impl<'f, T> ComRef<'f, T> {
     }
 
     /// The COM pointer, valid for `'f`. Null for the `context()` or `target()` of a `DrawSurface` the
-    /// loader could not make (`DrawSurface::ready()` is false): check it before passing it on.
+    /// loader could not make (`DrawSurface::ready()` is false), and for those and `device()` on the D3D12 path
+    /// (`DrawSurface::is_d3d12()`): check it before passing it on.
     pub fn as_raw(&self) -> *mut c_void {
         self.raw
     }
 }
 
-#[cfg(feature = "d3d")]
+#[cfg(any(feature = "d3d", feature = "d3d12"))]
 impl<'f, T: windows::core::Interface> ComRef<'f, T> {
     /// A `ComRef` that borrows an interface the mod holds, for example the destination texture of
     /// `DrawSurface::copy_back_buffer`.
@@ -49,7 +50,8 @@ impl<'f, T: windows::core::Interface> ComRef<'f, T> {
     /// Calls `f` with the pointer as the `windows` type. `f` cannot keep the reference past the call
     /// (a `clone()` made inside it is an owned reference of the mod: never keep one of a frame's
     /// target or back buffer, or the game's resize fails). Gives `None` only for a null pointer: the
-    /// context or target of a surface the loader could not make for this frame.
+    /// context or target of a surface the loader could not make for this frame, and the D3D11 objects of a D3D12
+    /// frame.
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         // SAFETY: `raw` is null or a live `T` for `'f` (the constructors' contract), and the borrow
         // lent to `f` ends before `with` returns, inside `'f`.

@@ -382,3 +382,51 @@ fn installed_blocked_only_release_is_up_to_date() {
     assert_eq!(found.status, UpdateStatus::UpToDate);
     assert_eq!(found.needs_amml, None);
 }
+
+fn manager_row(server: &FakeServer, installed: &str, floors: Option<&str>) -> UpdateRow {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("one");
+    let mut state = instance(&dir, &server.base(), "26.60.1", &[("modmanager", Some(installed), "registry")]);
+    if let Some(floors) = floors {
+        std::fs::create_dir_all(dir.join("amml")).unwrap();
+        std::fs::write(dir.join("amml").join("core-mods.txt"), floors).unwrap();
+        state = InstanceReader::read(&dir).unwrap();
+    }
+    let cache = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let mut catalogue = Catalogues::catalogue(vec![Catalogues::client(server, true, cache.path())], downloads.path());
+    row(&UpdateChecker::check(&mut catalogue, &state), "@a/modmanager").clone()
+}
+
+#[test]
+fn a_manager_below_the_floor_is_marked() {
+    let server = FakeServer::start(vec![]);
+    RegistryTree::publish(&server, "Reg", &amml(&[("26.60.1", 2)]), &[doc("modmanager", &[("26.71.2", 2)])]);
+    let floors = Some("@a/modmanager 26.71.2\n");
+
+    assert_eq!(manager_row(&server, "26.71.1", floors).below_floor.as_deref(), Some("26.71.2"));
+    assert_eq!(manager_row(&server, "26.71.2", floors).below_floor, None);
+    assert_eq!(manager_row(&server, "26.71.1", None).below_floor, None);
+}
+
+#[test]
+fn a_manager_below_the_floor_is_marked_with_the_registry_down() {
+    let server = FakeServer::start(vec![]);
+    let base = server.base();
+    drop(server);
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("one");
+    let state = instance(&dir, &base, "26.60.1", &[("modmanager", Some("26.71.1"), "registry")]);
+    std::fs::create_dir_all(dir.join("amml")).unwrap();
+    std::fs::write(dir.join("amml").join("core-mods.txt"), "@a/modmanager 26.71.2\n").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let downloads = tempfile::tempdir().unwrap();
+    let client = Catalogues::client_for(amml_launcher_core::RegistryRef::official_at(base), cache.path());
+    let mut catalogue = Catalogues::catalogue(vec![client], downloads.path());
+
+    let rows = UpdateChecker::check(&mut catalogue, &state);
+
+    let found = row(&rows, "@a/modmanager");
+    assert_eq!(found.status, UpdateStatus::Offline);
+    assert_eq!(found.below_floor.as_deref(), Some("26.71.2"));
+}

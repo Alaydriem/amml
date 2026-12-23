@@ -15,6 +15,8 @@ export interface ModNoteText {
     needsAmmlGame: string;
     // template with a `{version}` slot
     laterNeedsAmml: string;
+    managerTooOld: string;
+    updateManager: string;
 }
 
 export class ModNoteTextSet {
@@ -29,6 +31,10 @@ export class ModNoteTextSet {
             needsAmml: I18n.t("Needs AMML {version}"),
             needsAmmlGame: I18n.t("Needs AMML {version} (game {game})"),
             laterNeedsAmml: I18n.t("Later release needs AMML {version}"),
+            managerTooOld: I18n.t(
+                "The mod manager is too old for this AMML. Mods cannot show their windows and overlays until you update it.",
+            ),
+            updateManager: I18n.t("Update the mod manager"),
         };
     }
 }

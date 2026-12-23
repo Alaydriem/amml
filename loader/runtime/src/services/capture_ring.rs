@@ -59,6 +59,15 @@ impl CaptureRing {
         }
     }
 
+    /// Counts this present as skipped when it is an nth present, for a caller that cannot copy it. A closed ring
+    /// counts nothing.
+    pub fn skip(&self, present_index: u64) {
+        let mut state = self.lock();
+        if !state.closed && present_index.is_multiple_of(state.every_nth) {
+            state.skipped += 1;
+        }
+    }
+
     /// The slot `wants` reserved for this present, to copy into. No state change.
     pub fn writing(&self, present_index: u64) -> Option<usize> {
         let state = self.lock();
@@ -150,7 +159,7 @@ impl CaptureRing {
         u32::try_from(free).unwrap_or(u32::MAX)
     }
 
-    /// The nth presents skipped because no slot was free.
+    /// The nth presents skipped, by `wants` with no free slot and by `skip`.
     pub fn skipped(&self) -> u64 {
         self.lock().skipped
     }

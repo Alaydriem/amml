@@ -238,6 +238,7 @@ impl ViewMapper {
             api: 0,
             update: amml_row.map_or(UpdateStatusView::Unknown, |row| Self::update_status(row.status)),
             needs_amml: None,
+            below_floor: None,
         });
         for installed in &state.mods {
             let id = installed.id.as_str();
@@ -262,6 +263,7 @@ impl ViewMapper {
                 api: installed.api_version,
                 update,
                 needs_amml,
+                below_floor: row.and_then(|row| row.below_floor.clone()),
                 id,
             });
         }

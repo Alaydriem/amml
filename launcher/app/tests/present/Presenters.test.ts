@@ -47,6 +47,7 @@ function mod(overrides: Partial<ModView>): ModView {
         api: 2,
         update: "available",
         needsAmml: null,
+        belowFloor: null,
         ...overrides,
     };
 }

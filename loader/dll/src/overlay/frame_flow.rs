@@ -1,15 +1,18 @@
+use std::sync::Arc;
+
 use amml_abi::{AmmlDrawSurface, AmmlSize, AmmlSurfaceLoss};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Direct3D12::ID3D12Device;
 use windows::Win32::Graphics::Dxgi::{
     DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET, DXGI_SWAP_CHAIN_DESC, IDXGISwapChain,
 };
-use windows::Win32::UI::WindowsAndMessaging::{InternalGetWindowText, IsWindow};
+use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, InternalGetWindowText, IsWindow};
 use windows::core::{HRESULT, IUnknown, Interface};
 
 use super::{
-    CaptureJob, CaptureRead, ChainTargets, DeviceStart, DrawSurface, FrameCapture, OverlayDevice, QueueSlot, SurfaceEnd,
+    CaptureJob, CaptureRead, ChainTargets, D3d12Device, D3d12Frame, DrawSurface, DropCount, FrameCapture, GpuProgress,
+    OldListenerNote, OverlayDevice, OverlayPath, QueueSlot, SurfaceEnd,
 };
 use crate::{LoaderState, WindowService};
 
@@ -22,24 +25,37 @@ use crate::{LoaderState, WindowService};
 /// window ends the surface and binds again. A chain whose device is removed (`GetDeviceRemovedReason` is not `S_OK`)
 /// is not bound; liveness is asked of the device itself, so a new device at the freed address of a removed one binds.
 ///
-/// Device: made at the first frame that has a `FramePresent` listener, and kept until the surface ends. Each device
-/// has the next `device_epoch` (from 1); a device after the first is announced with `RenderDeviceReset`. While it
-/// lives, its address cannot be taken by a new device, so the identity compare by address stays sound. A frame with a
-/// capture to copy (or a copy in flight) also makes the device.
+/// Device: the path is that of the bound chain's device. A D3D11 chain is drawn with an `OverlayDevice`, a D3D12 chain
+/// with a `D3d12Device`. Made at the first frame that has a `FramePresent` listener, and kept until the surface ends.
+/// Each device has the next `device_epoch` (from 1); a device after the first is announced with
+/// `RenderDeviceReset`. While it lives, its address cannot be taken by a new device, so the identity compare by address
+/// stays sound. A frame with a capture to copy (or a copy in flight) also makes the device.
+///
+/// Dropped frames: a D3D12 list that is not submitted also loses what listeners recorded in it, so the next present of
+/// the bound chain ends the surface (`SurfaceEnd::FrameDropped`). The chain, the window and the queue stay. The drop
+/// that spends `DropCount::LIMIT` ends it as `SurfaceEnd::LastDrop` instead, which also lets go of the queue.
 ///
 /// Captures: the staging textures of the back-buffer copies (`FrameCapture`) are made on the device and go with it,
 /// so a surface loss, a lost device and the shutdown drop them; the jobs of the copies then in flight wait in
-/// `take_dropped` for the caller to fail them.
+/// `take_dropped` for the caller to fail them. The read-back buffers of a D3D12 chain are in its `D3d12Device`; the
+/// copies it had finished when it went wait in `take_reads`.
 #[derive(Default)]
 pub struct FrameFlow {
     targets: ChainTargets,
     device: Option<OverlayDevice>,
+    d3d12: Option<D3d12Device>,
+    old_listeners: OldListenerNote,
+    drops: DropCount,
+    // The copies found finished when a device went, for `take_reads`.
+    reads: Vec<CaptureRead>,
     // No device can be made on the bound chain; tried again after the next bind.
     device_failed: bool,
     // The epoch of `device`; 0 while there is none.
     epoch: u64,
     // The last epoch given.
     last_epoch: u64,
+    // The epoch a dropped frame ended, while mods still hold what they made on its device; 0 otherwise.
+    dropped_epoch: u64,
     // A device made after the first, to be announced with `RenderDeviceReset`.
     reset: Option<u64>,
     queue_wait_logged: bool,
@@ -66,9 +82,14 @@ impl FrameFlow {
         Self {
             targets: ChainTargets::new(),
             device: None,
+            d3d12: None,
+            old_listeners: OldListenerNote::new(),
+            drops: DropCount::new(),
+            reads: Vec::new(),
             device_failed: false,
             epoch: 0,
             last_epoch: 0,
+            dropped_epoch: 0,
             reset: None,
             queue_wait_logged: false,
             target_warned: false,
@@ -81,14 +102,25 @@ impl FrameFlow {
         }
     }
 
+    /// The path of the bound chain, by the kind of its device.
+    pub fn path(&self) -> OverlayPath {
+        if self.chain_d3d12 == 0 { OverlayPath::D3d11 } else { OverlayPath::D3d12 }
+    }
+
     /// What ends the surface at this outermost Present of `chain`, if anything. Nothing is dropped here: the caller
     /// raises `SurfaceLost` first, then calls `end_surface`.
     pub fn loss(&self, chain: &IDXGISwapChain) -> Option<SurfaceEnd> {
+        if self.drops.is_last() {
+            return Some(SurfaceEnd::LastDrop);
+        }
         if self.bound_window != 0 && !Self::is_window(self.bound_window) {
             return Some(SurfaceEnd::WindowGone);
         }
         if self.targets.is_chain(chain) {
-            return (Self::device_of(chain) != self.bound_device).then_some(SurfaceEnd::NewDevice);
+            if Self::device_of(chain) != self.bound_device {
+                return Some(SurfaceEnd::NewDevice);
+            }
+            return self.drops.is_pending().then_some(SurfaceEnd::FrameDropped);
         }
         if !self.targets.is_bound() {
             return None;
@@ -123,7 +155,44 @@ impl FrameFlow {
                 self.lose_surface(queue, end.reason());
                 self.targets.forget();
             }
+            SurfaceEnd::FrameDropped => {
+                curia::warn!("overlay dropped a frame, the surface is made again", { device_epoch: self.epoch });
+                self.dropped_epoch = self.epoch;
+                self.drop_device();
+            }
+            SurfaceEnd::LastDrop => {
+                curia::warn!("overlay dropped its last frame and lets go of the game's device", {
+                    device_epoch: self.epoch
+                });
+                self.lose_surface(queue, end.reason());
+                self.targets.forget();
+                self.bound_device = 0;
+            }
         }
+    }
+
+    /// The epoch `SurfaceLost` carries for `reason`; 0 when no mod holds anything to release. While there is no device,
+    /// a changed device still ends what mods kept over a dropped frame, and that epoch is given once.
+    pub fn lost_epoch(&mut self, reason: AmmlSurfaceLoss) -> u64 {
+        if self.epoch == 0 && reason == AmmlSurfaceLoss::DEVICE_CHANGED {
+            return std::mem::take(&mut self.dropped_epoch);
+        }
+        self.epoch
+    }
+
+    /// True when no device could be made after a dropped frame, so what mods kept over it will not be drawn with.
+    pub fn start_failed_after_drop(&self) -> bool {
+        self.device_failed && self.dropped_epoch != 0
+    }
+
+    /// True once the session had `DropCount::LIMIT` dropped frames and the last surface of them has ended.
+    pub fn drops_spent(&self) -> bool {
+        self.drops.is_spent()
+    }
+
+    /// The GPU progress of the D3D12 device; `None` without one.
+    pub fn progress(&self) -> Option<Arc<GpuProgress>> {
+        self.d3d12.as_ref().map(D3d12Device::progress)
     }
 
     /// The outermost Present of `chain`, not a test Present, after any loss was ended: binds the chain when it may.
@@ -178,85 +247,134 @@ impl FrameFlow {
     /// Makes the device listeners draw with when there is none (after a bind or a loss). True when a device exists.
     /// A device after the first is kept for `take_reset`, which the caller raises before the frame's targets exist.
     pub fn ensure_device(&mut self, queue: &QueueSlot, chain: &IDXGISwapChain) -> bool {
-        self.device.is_some() || self.start_device(queue, chain)
+        match self.path() {
+            OverlayPath::D3d11 => self.device.is_some() || self.start_device(chain),
+            OverlayPath::D3d12 => self.d3d12.is_some() || self.start_d3d12(queue, chain),
+        }
+    }
+
+    /// The surface a listener of a D3D12 frame gets in the event: the size, format and device epoch, `wrapped` 1 and
+    /// no pointer. `None` without a D3D12 device, while a side of the buffer is 0, and while the window's client area
+    /// is empty (a minimised window keeps small buffers that nothing shows).
+    pub fn d3d12_surface(&self) -> Option<AmmlDrawSurface> {
+        let (width, height) = self.targets.size();
+        if self.d3d12.is_none() || width == 0 || height == 0 || Self::is_empty_window(self.bound_window) {
+            return None;
+        }
+        Some(AmmlDrawSurface {
+            width,
+            height,
+            format: self.targets.format(),
+            wrapped: 1,
+            device_epoch: self.epoch,
+            ..DrawSurface::empty()
+        })
+    }
+
+    /// The open list of this present's back buffer, when the ring gives one.
+    pub fn open_frame(&mut self, chain: &IDXGISwapChain) -> Option<D3d12Frame> {
+        self.d3d12.as_mut()?.open_frame(chain)
+    }
+
+    /// Sends `frame` to the queue, or drops it when `drop` is set. A frame that is dropped, or cannot be sent, counts
+    /// as a dropped frame, and the jobs of its copies are kept for `take_dropped`.
+    pub fn end_frame(&mut self, frame: D3d12Frame, drop: bool) {
+        let Some(device) = &mut self.d3d12 else {
+            return;
+        };
+        let sent = if drop { Err(device.discard(frame)) } else { device.submit(frame) };
+        if let Err(failed) = sent {
+            self.drops.note();
+            self.dropped.extend(failed);
+        }
+    }
+
+    /// Drops `frame` because a mod is disabled on the thread that draws it. The surface ends as after any dropped
+    /// frame, but the frame does not count toward the limit.
+    pub fn drop_for_disable(&mut self, frame: D3d12Frame) {
+        let Some(device) = &mut self.d3d12 else {
+            return;
+        };
+        self.dropped.extend(device.discard(frame));
+        self.drops.note_uncounted();
+    }
+
+    /// The jobs of every D3D12 copy not handed out yet, for a GPU that does not finish: they will not be read. A buffer
+    /// the GPU may still write is kept.
+    pub fn take_unfinished_copies(&mut self) -> Vec<CaptureJob> {
+        let mut jobs = self.take_dropped();
+        if let Some(device) = &mut self.d3d12 {
+            jobs.extend(device.release_copies());
+        }
+        jobs
+    }
+
+    /// Records a copy of the back buffer of `frame` for `jobs`; gives back the jobs when no copy was recorded.
+    pub fn record_capture(&mut self, frame: &D3d12Frame, jobs: Vec<CaptureJob>) -> Vec<CaptureJob> {
+        match &mut self.d3d12 {
+            Some(device) => device.record(frame, jobs),
+            None => jobs,
+        }
+    }
+
+    /// True when a D3D12 read-back buffer can take a copy now.
+    pub fn has_free_capture(&self) -> bool {
+        self.d3d12.as_ref().is_some_and(D3d12Device::has_free_capture)
+    }
+
+    /// True the first time since the bind for the mod at `owner`.
+    pub fn note_old_listener(&mut self, owner: usize) -> bool {
+        self.old_listeners.note(owner)
     }
 
     /// The draw surface of this frame of the bound `chain`, with a reference of its own to each object, made after
-    /// `ensure_device`. `None` without a device, when no target can be made, and while a side of the buffer is 0. On
-    /// a D3D11 frame, a buffer size or format other than the kept one is given to the window service.
+    /// `ensure_device`. `None` without a device, when no target can be made, and while a side of the buffer is 0. A
+    /// buffer size or format other than the kept one is given to the window service.
     pub fn surface(&mut self, state: &LoaderState, chain: &IDXGISwapChain) -> Option<DrawSurface> {
         let device = self.device.as_ref()?;
-        let Some(on12) = &device.on12 else {
-            let made = ChainTargets::native(&device.device, chain);
-            let (back_buffer, desc, target) = match made {
-                Ok(made) => made,
-                Err(error) => {
-                    Self::warn_target(&mut self.target_warned, &error);
-                    return None;
-                }
-            };
-            let format = desc.Format.0 as u32;
-            if self.targets.note_buffer(desc.Width, desc.Height, format, desc.SampleDesc.Count) {
-                state.window().set_buffer(AmmlSize { width: desc.Width, height: desc.Height });
-            }
-            if desc.Width == 0 || desc.Height == 0 {
-                return None;
-            }
-            return Some(DrawSurface {
-                device: device.device.clone(),
-                context: device.context.clone(),
-                target,
-                back_buffer,
-                on12: None,
-                width: desc.Width,
-                height: desc.Height,
-                format,
-                samples: desc.SampleDesc.Count,
-                epoch: self.epoch,
-            });
-        };
-        let (width, height) = self.targets.size();
-        if width == 0 || height == 0 {
-            return None;
-        }
-        let (back_buffer, target) = match ChainTargets::wrapped(&device.device, on12, chain) {
+        let (back_buffer, desc, target) = match ChainTargets::native(&device.device, chain) {
             Ok(made) => made,
             Err(error) => {
                 Self::warn_target(&mut self.target_warned, &error);
                 return None;
             }
         };
+        let format = desc.Format.0 as u32;
+        if self.targets.note_buffer(desc.Width, desc.Height, format, desc.SampleDesc.Count) {
+            state.window().set_buffer(AmmlSize { width: desc.Width, height: desc.Height });
+        }
+        if desc.Width == 0 || desc.Height == 0 {
+            return None;
+        }
         Some(DrawSurface {
             device: device.device.clone(),
             context: device.context.clone(),
             target,
             back_buffer,
-            on12: Some(on12.clone()),
-            width,
-            height,
-            format: self.targets.format(),
-            samples: self.targets.samples(),
+            width: desc.Width,
+            height: desc.Height,
+            format,
+            samples: desc.SampleDesc.Count,
             epoch: self.epoch,
         })
     }
 
     /// The surface listeners that take it on demand get before one asks: the device, the kept size and format, and no
-    /// context, target or back buffer. `None` without a device and while a side of the buffer is 0. On a D3D11 frame
-    /// the buffer's description is read (no view is made), and a size or format other than the kept one is given to
+    /// context, target or back buffer. `None` without a device and while a side of the buffer is 0. The
+    /// buffer's description is read (no view is made), and a size or format other than the kept one is given to
     /// the window service, as `surface` does.
     pub fn waiting_surface(&mut self, state: &LoaderState, chain: &IDXGISwapChain) -> Option<AmmlDrawSurface> {
-        if !self.device.as_ref()?.is_on12() {
-            match ChainTargets::native_desc(chain) {
-                Ok(desc) => {
-                    let format = desc.Format.0 as u32;
-                    if self.targets.note_buffer(desc.Width, desc.Height, format, desc.SampleDesc.Count) {
-                        state.window().set_buffer(AmmlSize { width: desc.Width, height: desc.Height });
-                    }
+        self.device.as_ref()?;
+        match ChainTargets::native_desc(chain) {
+            Ok(desc) => {
+                let format = desc.Format.0 as u32;
+                if self.targets.note_buffer(desc.Width, desc.Height, format, desc.SampleDesc.Count) {
+                    state.window().set_buffer(AmmlSize { width: desc.Width, height: desc.Height });
                 }
-                Err(error) => {
-                    Self::warn_target(&mut self.target_warned, &error);
-                    return None;
-                }
+            }
+            Err(error) => {
+                Self::warn_target(&mut self.target_warned, &error);
+                return None;
             }
         }
         let device = self.device.as_ref()?;
@@ -265,7 +383,7 @@ impl FrameFlow {
             return None;
         }
         let format = self.targets.format();
-        Some(DrawSurface::waiting(&device.device, device.is_on12(), width, height, format, self.epoch))
+        Some(DrawSurface::waiting(&device.device, width, height, format, self.epoch))
     }
 
     /// The epoch of a device made after the first, once, for `RenderDeviceReset`.
@@ -276,14 +394,6 @@ impl FrameFlow {
     /// True when `chain` is the bound chain.
     pub fn is_bound_chain(&self, chain: &IDXGISwapChain) -> bool {
         self.targets.is_chain(chain)
-    }
-
-    /// Before `ResizeBuffers` of the bound chain: no back buffer is held between frames, and on the D3D12 path the
-    /// context is cleared and flushed, so nothing holds a buffer bound or queued.
-    pub fn before_resize(&mut self) {
-        if let Some(device) = &self.device {
-            device.clear();
-        }
     }
 
     /// After `ResizeBuffers` of the bound chain, whether it succeeded: the size the chain has now (its arguments may
@@ -311,7 +421,7 @@ impl FrameFlow {
     }
 
     /// Copies the back buffer of `surface` into a staging texture for `jobs`; gives back the jobs when no copy was
-    /// made. On the D3D12 path the caller holds the wrapped back buffer acquired.
+    /// made.
     pub fn copy(&mut self, surface: &DrawSurface, jobs: Vec<CaptureJob>) -> Vec<CaptureJob> {
         match self.capture.request(&surface.device, &surface.context, &surface.back_buffer, jobs) {
             Ok(()) => Vec::new(),
@@ -319,8 +429,12 @@ impl FrameFlow {
         }
     }
 
-    /// Reads the copies in flight that are ready, with no wait; each read or failed copy is given once.
+    /// Reads the copies in flight that are ready, with no wait; each read or failed copy is given once. Once per
+    /// present: on the D3D12 path a call counts as a present a copy has waited.
     pub fn poll_captures(&mut self) -> Vec<CaptureRead> {
+        if let Some(device) = &mut self.d3d12 {
+            return device.poll();
+        }
         match &self.device {
             Some(device) if self.capture.in_flight() => self.capture.poll(&device.context),
             _ => Vec::new(),
@@ -337,33 +451,63 @@ impl FrameFlow {
         std::mem::take(&mut self.dropped)
     }
 
-    fn start_device(&mut self, queue: &QueueSlot, chain: &IDXGISwapChain) -> bool {
+    /// The copies found finished when a device went, since the last call.
+    pub fn take_reads(&mut self) -> Vec<CaptureRead> {
+        std::mem::take(&mut self.reads)
+    }
+
+    fn start_d3d12(&mut self, queue: &QueueSlot, chain: &IDXGISwapChain) -> bool {
         if self.device_failed {
             return false;
         }
-        match OverlayDevice::start(chain, queue) {
-            DeviceStart::Ready(device) => {
-                self.last_epoch += 1;
-                self.epoch = self.last_epoch;
-                if self.epoch > 1 {
-                    self.reset = Some(self.epoch);
-                }
-                curia::info!("overlay device ready", { path: device.path(), device_epoch: self.epoch });
-                self.device = Some(device);
+        match D3d12Device::start(chain, queue) {
+            Ok(Some(device)) => {
+                self.next_epoch("D3D12");
+                self.d3d12 = Some(device);
                 true
             }
-            DeviceStart::Waiting => {
-                if !self.queue_wait_logged {
-                    self.queue_wait_logged = true;
-                    curia::info!("overlay is waiting for the command queue, frames have no surface until then");
-                }
+            Ok(None) => {
+                self.warn_queue_wait();
                 false
             }
-            DeviceStart::Failed => {
+            Err(error) => {
+                curia::error!("overlay could not make its D3D12 objects", {
+                    result: format!("{:#x}", error.code().0)
+                });
                 self.device_failed = true;
                 false
             }
         }
+    }
+
+    fn next_epoch(&mut self, path: &'static str) {
+        self.last_epoch += 1;
+        self.epoch = self.last_epoch;
+        self.dropped_epoch = 0;
+        if self.epoch > 1 {
+            self.reset = Some(self.epoch);
+        }
+        curia::info!("overlay device ready", { path: path, device_epoch: self.epoch });
+    }
+
+    fn warn_queue_wait(&mut self) {
+        if !self.queue_wait_logged {
+            self.queue_wait_logged = true;
+            curia::info!("overlay is waiting for the command queue, frames have no surface until then");
+        }
+    }
+
+    fn start_device(&mut self, chain: &IDXGISwapChain) -> bool {
+        if self.device_failed {
+            return false;
+        }
+        let Some(device) = OverlayDevice::start(chain) else {
+            self.device_failed = true;
+            return false;
+        };
+        self.next_epoch("D3D11");
+        self.device = Some(device);
+        true
     }
 
     fn warn_target(warned: &mut bool, error: &windows::core::Error) {
@@ -388,6 +532,7 @@ impl FrameFlow {
         self.bound_device = device;
         self.device_failed = false;
         self.target_warned = false;
+        self.old_listeners.clear();
         self.chain_d3d12 = Self::d3d12_of(chain);
         self.queue_logged = false;
         let (width, height) = self.targets.size();
@@ -414,13 +559,17 @@ impl FrameFlow {
         self.queue_logged = false;
     }
 
-    // The staging textures go, then the context is cleared and flushed, then the device goes.
+    // The staging textures go before the devices.
     fn drop_device(&mut self) {
+        self.drops.surface_ended();
         let dropped = self.capture.release();
         self.dropped.extend(dropped);
-        if let Some(device) = self.device.take() {
-            device.clear();
+        if let Some(device) = self.d3d12.take() {
+            let (reads, jobs) = device.close();
+            self.reads.extend(reads);
+            self.dropped.extend(jobs);
         }
+        self.device = None;
         self.epoch = 0;
         self.device_failed = false;
         self.queue_wait_logged = false;
@@ -487,6 +636,14 @@ impl FrameFlow {
     fn is_window(hwnd: usize) -> bool {
         // SAFETY: a handle that is not a window gives false.
         unsafe { IsWindow(Some(WindowService::handle(hwnd))) }.as_bool()
+    }
+
+    // False when the client area cannot be read.
+    fn is_empty_window(hwnd: usize) -> bool {
+        let mut area = RECT::default();
+        // SAFETY: `area` is a writable local; a handle that is not a window fails. The call sends no message.
+        let read = unsafe { GetClientRect(WindowService::handle(hwnd), &mut area) };
+        read.is_ok() && (area.right <= area.left || area.bottom <= area.top)
     }
 
     fn title(hwnd: usize) -> String {

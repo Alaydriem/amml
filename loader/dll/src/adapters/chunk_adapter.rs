@@ -365,7 +365,8 @@ impl ChunkAdapter {
         let height = unsafe { Self::read::<i16>(chunk, self.offsets.heightmap + index * 2) }?;
         // SAFETY: as above.
         let render = unsafe { Self::read::<i16>(chunk, self.offsets.render_heightmap + index * 2) }?;
-        let sub = (i32::from(height) >> 4).min(i32::try_from(count).ok()? - 1);
+        // The height is one past the top block; a column with no block takes the lowest sub-chunk.
+        let sub = ((i32::from(height) - 1).max(0) >> 4).min(i32::try_from(count).ok()? - 1);
         // SAFETY: `sub < count` when it is not negative, so the sub-chunk is inside the vector.
         if sub >= 0 && unsafe { self.placeholder(begin, usize::try_from(sub).ok()?) } == Some(true) {
             return None;

@@ -333,6 +333,8 @@ fn overlay_table() -> AmmlOverlayTable {
         present_count,
         copy_back_buffer,
         prepare_surface: Some(prepare_surface),
+        prepare_d3d12: None,
+        copy_back_buffer_d3d12: None,
     }
 }
 

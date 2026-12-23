@@ -4,6 +4,7 @@ mod amml_installer;
 mod asset_fetcher;
 mod cli_progress;
 mod compatibility;
+mod core_mod_floors;
 mod core_services;
 mod data_migrator;
 mod data_reader;

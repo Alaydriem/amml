@@ -3,7 +3,7 @@ use crate::{
     InstanceApi, InstanceGuard, InstanceHclFile, InstanceReader, InstanceState, LauncherBlock, LauncherBlockStore,
     LauncherError, LauncherPaths, ModCatalogue, ModChange, ModId, ModInstaller, ModSource, NewInstanceOutcome,
     NewInstanceRequest, NotCopiedReason, Patcher, ResolvedMod, SettingsCopier, SettingsCopyPlan, UpdateChecker,
-    UpdateRow, UrlInspection, VerifiedFile, VersionJsonFile,
+    UpdateRow, UpdateStatus, UrlInspection, VerifiedFile, VersionJsonFile,
 };
 use amml_gdk::{
     Channel, GameVersion, InstallRequest, Installer, InstanceFolder, InstanceService, ProcessInspector, TreeOps,
@@ -102,7 +102,8 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         }
     }
 
-    // installs the newest AMML for the game (or `to`) over the one in the instance
+    // Installs the newest AMML for the game (or `to`) over the one in the instance, and updates the core mods with it.
+    // A failure puts the old AMML back.
     pub fn update_amml(
         &mut self,
         name: &str,
@@ -114,14 +115,48 @@ impl<I: Installer, T: Patcher, P: ProcessInspector, H: HttpFetch> InstanceManage
         let state = InstanceReader::read(&folder)?;
         let (_, release) = self.pick_release(&state.game, to.as_deref())?;
         let zip = self.download_amml(&release, progress)?;
-        let outcome = self.amml.install(&folder, name, &zip, progress);
+        let outcome = self.amml.place(&folder, name, &zip, progress);
         self.catalogue.discard(&zip);
-        let version = outcome?;
-        if folder.join(InstanceReader::VERSION_JSON).is_file() {
-            LauncherBlockStore::set_amml(&folder, &version)?;
+        let placement = outcome?;
+        let version = placement.version().to_string();
+        let followed = self.update_core_mods(&folder, name, release.api_version, progress).and_then(|()| {
+            if folder.join(InstanceReader::VERSION_JSON).is_file() {
+                LauncherBlockStore::set_amml(&folder, &version)?;
+            }
+            Ok(())
+        });
+        if let Err(error) = followed {
+            placement.undo();
+            return Err(error);
         }
+        placement.commit();
         progress(CoreProgress::Done);
         Ok(version)
+    }
+
+    // Updates each core mod the instance holds from the registry that now offers a newer release for the AMML in it.
+    fn update_core_mods(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        api: u32,
+        progress: &mut impl FnMut(CoreProgress),
+    ) -> Result<(), LauncherError> {
+        let state = InstanceReader::read(folder)?;
+        let defaults = self.catalogue.defaults_for(api, &AmmlLevel::of(&state.amml))?;
+        for resolved in defaults.mods.into_iter().filter(|resolved| resolved.core) {
+            let source = ModSource::Registry(resolved.registry.base.clone());
+            let outdated = state.mods.iter().any(|held| {
+                held.id.as_str() == resolved.document.id
+                    && held.source == source
+                    && UpdateChecker::compare(held.version.as_deref(), &resolved.release.version)
+                        == UpdateStatus::Available
+            });
+            if outdated {
+                self.install_resolved(folder, name, &resolved, source, api, progress)?;
+            }
+        }
+        Ok(())
     }
 
     // Removes `instances\<name>` and nothing else; the shared data folder is never touched.

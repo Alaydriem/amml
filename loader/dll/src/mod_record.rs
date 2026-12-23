@@ -15,6 +15,8 @@ pub struct ModRecord {
     pub dirs: Box<[String; 4]>,
     /// The `uses` block of a v3 mod; empty for a v2 mod.
     pub uses: Vec<UseRow>,
+    /// `amml_mod_disable` was not called because the GPU may still use the mod's objects; it is not unloaded either.
+    pub gpu_busy: bool,
     /// Events of required listens that were not available during the running load or enable call.
     pub missing_required: Vec<String>,
 }

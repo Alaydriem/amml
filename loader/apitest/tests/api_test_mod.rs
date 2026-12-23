@@ -6,10 +6,10 @@ use amml_api::amml_abi::{
     WorldJoined, WorldLeft,
 };
 use amml_api::testing::{FakeClient, FakeGame, FakeWindow};
-use amml_api::{AmmlMod, HookOrder, Screen};
+use amml_api::{AmmlMod, Area, HookOrder, Screen};
 use amml_apitest::{ApiTestMod, OverlayChecks, amml_mod_disable, amml_mod_enable, amml_mod_load};
 
-use crate::support::WarpSurface;
+use crate::support::{WarpD3d12Surface, WarpSurface};
 
 fn load_and_enable(fake: &FakeGame) -> AmmlStatus {
     let mut info = std::mem::MaybeUninit::<AmmlModInfo>::zeroed();
@@ -324,7 +324,7 @@ fn a_full_session_logs_every_step_then_apitest_ok() {
     }
 
     let overlay_lines = [
-        "info overlay bound size=256x256 wrapped=0 format=28 device_epoch=1",
+        "info overlay bound size=256x256 wrapped=0 format=28 device_epoch=1 path=d3d11",
         "info square x=96 y=96 side=64",
         "info screenshot taken layers=GameOnly ok=true",
         "info screenshot written layers=GameOnly ok=true",
@@ -363,6 +363,104 @@ fn a_full_session_logs_every_step_then_apitest_ok() {
     let (x, y) = OverlayChecks::square_centre();
     assert_eq!(overlay.warp.pixel(x, y), [255, 0, 255, 255], "the square is drawn on the back buffer");
     assert_eq!(overlay.warp.pixel(8, 8), [0, 0, 0, 0], "only the square is drawn");
+}
+
+#[test]
+fn the_square_is_drawn_on_a_d3d12_surface() {
+    let fake = FakeGame::new();
+    offer_core(&fake);
+    offer_overlay(&fake);
+    fake.offer_area(Area::OVERLAY_SURFACE);
+    fake.offer_surface_on_demand();
+    fake.offer_surface_d3d12();
+    let warp = WarpD3d12Surface::new();
+    fake.set_prepared_d3d12(warp.surface());
+    assert_eq!(load_and_enable(&fake), AmmlStatus::OK);
+
+    // The last of these frames also asks for the one back buffer copy
+    for frame_id in 1..=OverlayChecks::COPY_AFTER {
+        fake.raise(&mut FramePresent {
+            header: FakeGame::header::<FramePresent>(),
+            frame_id,
+            sync_interval: 1,
+            flags: 0,
+            surface: WarpD3d12Surface::lent(),
+        });
+    }
+
+    let logs = fake.logs();
+    let bound = "info overlay bound size=256x256 wrapped=1 format=28 device_epoch=1 path=d3d12";
+    assert!(logs.iter().any(|line| line == bound), "{logs:#?}");
+    // The fake has no back buffer to copy, so it refuses the copy into the texture the mod made
+    assert!(logs.iter().any(|line| line.starts_with("info copy back buffer ok=false error=")), "{logs:#?}");
+    assert!(!logs.iter().any(|line| line.starts_with("warn square not drawn")), "{logs:#?}");
+    let (x, y) = OverlayChecks::square_centre();
+    assert_eq!(warp.pixel(x, y), [255, 0, 255, 255], "the square is drawn on the back buffer");
+    for x in [OverlayChecks::SQUARE_X - 1, OverlayChecks::SQUARE_X + OverlayChecks::SQUARE] {
+        assert_eq!(warp.pixel(x, y), [0, 0, 0, 0], "only the square is drawn: x = {x}");
+    }
+    amml_mod_disable();
+}
+
+// A loader that lends D3D12 surfaces, with the mod enabled and nothing prepared yet, and the presents it raises.
+fn d3d12_session() -> (FakeGame, WarpD3d12Surface) {
+    let fake = FakeGame::new();
+    offer_core(&fake);
+    offer_overlay(&fake);
+    fake.offer_area(Area::OVERLAY_SURFACE);
+    fake.offer_surface_on_demand();
+    fake.offer_surface_d3d12();
+    assert_eq!(load_and_enable(&fake), AmmlStatus::OK);
+    (fake, WarpD3d12Surface::new())
+}
+
+fn present_d3d12(fake: &FakeGame, count: u64) {
+    for frame_id in 1..=count {
+        fake.raise(&mut FramePresent {
+            header: FakeGame::header::<FramePresent>(),
+            frame_id,
+            sync_interval: 1,
+            flags: 0,
+            surface: WarpD3d12Surface::lent(),
+        });
+    }
+}
+
+fn starting(fake: &FakeGame, prefix: &str) -> usize {
+    fake.logs().iter().filter(|line| line.starts_with(prefix)).count()
+}
+
+#[test]
+fn a_skipped_frame_neither_warns_nor_uses_up_the_copy_check() {
+    let (fake, warp) = d3d12_session();
+    fake.set_prepared_d3d12(warp.surface());
+    present_d3d12(&fake, OverlayChecks::COPY_AFTER - 1);
+
+    fake.refuse_d3d12(AmmlStatus::NOT_READY);
+    present_d3d12(&fake, 1);
+    assert_eq!(starting(&fake, "info copy back buffer"), 0, "{:#?}", fake.logs());
+    fake.set_prepared_d3d12(warp.surface());
+    present_d3d12(&fake, 1);
+
+    assert_eq!(starting(&fake, "warn square not drawn"), 0, "{:#?}", fake.logs());
+    let copies: Vec<String> =
+        fake.logs().into_iter().filter(|line| line.starts_with("info copy back buffer")).collect();
+    assert_eq!(copies.len(), 1, "{copies:#?}");
+    assert!(!copies[0].contains("no d3d12 surface"), "{copies:#?}");
+    amml_mod_disable();
+}
+
+#[test]
+fn frames_that_are_never_drawn_warn_once() {
+    let (fake, _warp) = d3d12_session();
+
+    present_d3d12(&fake, u64::from(OverlayChecks::DRAW_MISSES) - 1);
+    assert_eq!(starting(&fake, "warn square not drawn"), 0, "{:#?}", fake.logs());
+    present_d3d12(&fake, u64::from(OverlayChecks::DRAW_MISSES) * 2);
+
+    assert_eq!(starting(&fake, "warn square not drawn"), 1, "{:#?}", fake.logs());
+    assert_eq!(starting(&fake, "info copy back buffer"), 0, "{:#?}", fake.logs());
+    amml_mod_disable();
 }
 
 #[test]

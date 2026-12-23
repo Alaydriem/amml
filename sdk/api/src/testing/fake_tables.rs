@@ -5,14 +5,14 @@ use std::ffi::c_void;
 use amml_abi::{
     AMML_API_VERSION, AmmlActorTable, AmmlAmount, AmmlApi, AmmlApplyStats, AmmlBand, AmmlBlockHandle, AmmlCameraTable,
     AmmlCaptureFrame, AmmlCaptureRequest, AmmlClientFlag, AmmlClientTable, AmmlColor, AmmlContainerAction,
-    AmmlContainerEntry, AmmlCoreTable, AmmlCursorClip, AmmlDirKind, AmmlDrawSurface, AmmlEventsTable, AmmlHand,
-    AmmlHitResult, AmmlInputBlocks, AmmlInputMode, AmmlInputTable, AmmlInventoryMove, AmmlInventoryTable, AmmlItemDraw,
-    AmmlItemDrawFlags, AmmlItemSnapshot, AmmlLeaseMode, AmmlLeaseRequest, AmmlLeaseState, AmmlLightSource,
-    AmmlLightingTable, AmmlLogLevel, AmmlMenu, AmmlMeshId, AmmlModifiers, AmmlMouseButton, AmmlMoveIntent,
-    AmmlNetworkTable, AmmlOptionKey, AmmlOptionsTable, AmmlOtherLeases, AmmlOverlayTable, AmmlPoint, AmmlPose,
-    AmmlProjection, AmmlRect, AmmlRegistryTable, AmmlRenderTable, AmmlRequestOptions, AmmlRotation, AmmlScreen,
-    AmmlScreenKind, AmmlServices, AmmlShapeOp, AmmlShotLayers, AmmlSize, AmmlSlotAt, AmmlStartWorldOutcome, AmmlStatus,
-    AmmlStr, AmmlTextAlign, AmmlTextureId, AmmlTextureSource, AmmlUiProfile, AmmlUiTable, AmmlUv, AmmlVec3,
+    AmmlContainerEntry, AmmlCoreTable, AmmlCursorClip, AmmlD3d12Surface, AmmlDirKind, AmmlDrawSurface, AmmlEventsTable,
+    AmmlHand, AmmlHitResult, AmmlInputBlocks, AmmlInputMode, AmmlInputTable, AmmlInventoryMove, AmmlInventoryTable,
+    AmmlItemDraw, AmmlItemDrawFlags, AmmlItemSnapshot, AmmlLeaseMode, AmmlLeaseRequest, AmmlLeaseState,
+    AmmlLightSource, AmmlLightingTable, AmmlLogLevel, AmmlMenu, AmmlMeshId, AmmlModifiers, AmmlMouseButton,
+    AmmlMoveIntent, AmmlNetworkTable, AmmlOptionKey, AmmlOptionsTable, AmmlOtherLeases, AmmlOverlayTable, AmmlPoint,
+    AmmlPose, AmmlProjection, AmmlRect, AmmlRegistryTable, AmmlRenderTable, AmmlRequestOptions, AmmlRotation,
+    AmmlScreen, AmmlScreenKind, AmmlServices, AmmlShapeOp, AmmlShotLayers, AmmlSize, AmmlSlotAt, AmmlStartWorldOutcome,
+    AmmlStatus, AmmlStr, AmmlTextAlign, AmmlTextureId, AmmlTextureSource, AmmlUiProfile, AmmlUiTable, AmmlUv, AmmlVec3,
     AmmlWindowTable, AmmlWorldInfo, AmmlWorldTable, AmmlWorldText, EventCallbackFn,
 };
 use amml_abi::{AmmlAabb, AmmlActorTarget, AmmlCameraKind, AmmlGameType, AmmlPermissionLevel};
@@ -162,8 +162,8 @@ impl FakeTables {
             clip_cursor: Some(Self::window_clip_cursor),
         });
         let overlay = Box::new(AmmlOverlayTable {
-            size: AmmlOverlayTable::SIZE_V2,
-            version: Self::TABLE_VERSION,
+            size: AmmlOverlayTable::SIZE_V3,
+            version: 3,
             screenshot: Self::overlay_screenshot,
             open_capture: Self::overlay_open_capture,
             capture_take: Self::overlay_capture_take,
@@ -173,6 +173,8 @@ impl FakeTables {
             present_count: Self::overlay_present_count,
             copy_back_buffer: Self::overlay_copy_back_buffer,
             prepare_surface: Some(Self::overlay_prepare_surface),
+            prepare_d3d12: Some(Self::overlay_prepare_d3d12),
+            copy_back_buffer_d3d12: Some(Self::overlay_copy_back_buffer_d3d12),
         });
         let actor = Box::new(AmmlActorTable {
             size: AmmlActorTable::SIZE_V6,
@@ -493,7 +495,7 @@ impl FakeTables {
         if handle.is_null() {
             return AmmlStatus::INVALID_ARGUMENT;
         }
-        let listener = FakeListener { callback, user: user.expose_provenance() };
+        let listener = FakeListener { callback, user: user.expose_provenance(), version };
         match state.listen(event, version, band.0, required != 0, listener) {
             Ok(id) => {
                 // SAFETY: `handle` is non-null and the caller promises it is writable.
@@ -4045,6 +4047,36 @@ impl FakeTables {
                 AmmlStatus::OK
             }
             Err(status) => status,
+        }
+    }
+
+    unsafe extern "C" fn overlay_prepare_d3d12(out: *mut AmmlD3d12Surface) -> AmmlStatus {
+        let Some(state) = FakeState::current() else {
+            return AmmlStatus::FAILED;
+        };
+        if !state.area_offered(Area::OVERLAY_SURFACE.id, Area::OVERLAY_SURFACE.version) {
+            return AmmlStatus::NOT_AVAILABLE;
+        }
+        if out.is_null() {
+            return AmmlStatus::INVALID_ARGUMENT;
+        }
+        match state.overlay().prepare_d3d12() {
+            Ok(surface) => {
+                // SAFETY: `out` is non-null and the caller promises it is writable.
+                unsafe { out.write(surface) };
+                AmmlStatus::OK
+            }
+            Err(status) => status,
+        }
+    }
+
+    unsafe extern "C" fn overlay_copy_back_buffer_d3d12(dest: *mut c_void) -> AmmlStatus {
+        // SAFETY: the function only reads whether `dest` is null.
+        let status = unsafe { Self::overlay_copy_back_buffer(dest) };
+        // The fake has no back buffer, so a copy that reaches it is refused, as on the D3D11 path.
+        match FakeState::current().map(|state| state.overlay().open_frame()) {
+            Some(Err(closed)) if status == AmmlStatus::REFUSED => closed,
+            _ => status,
         }
     }
 

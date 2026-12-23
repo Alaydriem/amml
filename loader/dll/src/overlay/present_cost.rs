@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{CostWindow, SurfaceCounts};
+use super::{CostWindow, OverlayPath, PresentSample, SurfaceCounts};
 
 /// What the overlay's presents cost. The surface counts are always kept (one relaxed add per surface). The times are
 /// taken only when `AMML_PERF=1` was set at the claim; they go to a `perf` line per `CostWindow`.
@@ -15,6 +15,8 @@ pub struct PresentCost {
     frame_unasked: AtomicU64,
     frame_asked: AtomicU64,
     frame_surface_ns: AtomicU64,
+    // The timed frame whose original Present has not returned yet.
+    pending: Mutex<Option<(PresentSample, OverlayPath)>>,
     window: Mutex<CostWindow>,
 }
 
@@ -31,6 +33,7 @@ impl PresentCost {
             frame_unasked: AtomicU64::new(0),
             frame_asked: AtomicU64::new(0),
             frame_surface_ns: AtomicU64::new(0),
+            pending: Mutex::new(None),
             window: Mutex::new(CostWindow::new()),
         }
     }
@@ -67,11 +70,6 @@ impl PresentCost {
         self.clock()
     }
 
-    /// A part of the frame's surface setup (the acquire of the wrapped back buffer) began at `since`.
-    pub fn note_surface_time(&self, since: Option<Instant>) {
-        self.add_surface_time(since);
-    }
-
     /// The pipeline state was saved for the listeners, with the copy window and draw flag; the save began at
     /// `since`.
     pub fn note_state_save(&self, since: Option<Instant>) {
@@ -79,8 +77,9 @@ impl PresentCost {
         self.add_surface_time(since);
     }
 
-    /// The frame whose `before_present` began at `since` ends; logs the `perf` line of a window that closes.
-    pub fn end_frame(&self, since: Option<Instant>) {
+    /// The frame whose `before_present` began at `since` ends. A timed frame is kept for `note_present`, with the
+    /// path `path` gives, which is not asked while the times are off.
+    pub fn end_frame(&self, since: Option<Instant>, path: impl FnOnce() -> OverlayPath) {
         let unasked = self.frame_unasked.swap(0, Ordering::Relaxed);
         let asked = self.frame_asked.swap(0, Ordering::Relaxed);
         let surface = Duration::from_nanos(self.frame_surface_ns.swap(0, Ordering::Relaxed));
@@ -89,9 +88,25 @@ impl PresentCost {
         };
         let now = Instant::now();
         let before = now.saturating_duration_since(since);
-        let line =
-            self.window.lock().unwrap_or_else(PoisonError::into_inner).note(now, before, surface, unasked, asked);
-        if let Some(line) = line {
+        let sample = PresentSample { now, before, surface, inside: Duration::ZERO, unasked, asked };
+        let path = path();
+        *self.pending.lock().unwrap_or_else(PoisonError::into_inner) = Some((sample, path));
+    }
+
+    /// The original Present of the kept frame took `inside`: notes it and logs the `perf` line of a window that
+    /// closes.
+    pub fn note_present(&self, inside: Duration) {
+        if !self.timed.load(Ordering::Relaxed) {
+            return;
+        }
+        let Some((sample, path)) = self.pending.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+            return;
+        };
+        let (ended, closed) = {
+            let mut window = self.window.lock().unwrap_or_else(PoisonError::into_inner);
+            (window.set_path(path), window.note(PresentSample { inside, ..sample }))
+        };
+        for line in ended.into_iter().chain(closed) {
             line.log();
         }
     }

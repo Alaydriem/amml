@@ -78,10 +78,16 @@ impl Events {
         Ok(Listener::new(self.unlisten, handle, user, ListenerCell::<F>::free))
     }
 
-    // The version to listen to `E` at: `FramePresent::ON_DEMAND_VERSION` for a `FramePresent` when the loader serves
-    // it (`DrawSurface` then asks for the surface on first use), else the version of `E`.
+    // The version to listen to `E` at. For a `FramePresent`: `FramePresent::D3D12_VERSION` when the loader serves it
+    // (`DrawSurface` can then draw on the D3D12 path), else `ON_DEMAND_VERSION` when it serves that (`DrawSurface` asks
+    // for the surface on first use). Else the version of `E`.
     fn version_of<E: Event>(&self) -> u32 {
-        if TypeId::of::<E>() == TypeId::of::<FramePresent>() && self.lent.prepare_surface.is_some() {
+        if TypeId::of::<E>() != TypeId::of::<FramePresent>() {
+            return E::VERSION;
+        }
+        if self.lent.prepare_d3d12.is_some() {
+            FramePresent::D3D12_VERSION
+        } else if self.lent.prepare_surface.is_some() {
             FramePresent::ON_DEMAND_VERSION
         } else {
             E::VERSION

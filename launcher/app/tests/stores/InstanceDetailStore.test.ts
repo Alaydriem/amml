@@ -15,6 +15,7 @@ function mod(id: string, overrides: Partial<ModView> = {}): ModView {
         api: 2,
         update: "upToDate",
         needsAmml: null,
+        belowFloor: null,
         ...overrides,
     };
 }
@@ -76,6 +77,29 @@ describe("InstanceDetailStore", () => {
 
         expect(ammlUpdate).toHaveBeenCalledExactlyOnceWith("play");
         expect(modsUpdate).toHaveBeenCalledExactlyOnceWith("play", ["@alaydriem/peek"]);
+    });
+
+    it("shows_the_old_manager_warning_and_updates_it", async () => {
+        const modsUpdate = vi.fn(async () => 4);
+        const navigate = vi.fn();
+        const detail = store([mod("@amml/modmanager", { origin: "core", belowFloor: "26.71.2" })], { modsUpdate }, navigate);
+        await detail.load();
+
+        expect(detail.managerWarning()).toEqual({
+            text: "The mod manager is too old for this AMML. Mods cannot show their windows and overlays until you update it.",
+            action: "Update the mod manager",
+        });
+        await detail.updateManager();
+
+        expect(modsUpdate).toHaveBeenCalledExactlyOnceWith("play", ["@amml/modmanager"]);
+        expect(navigate).toHaveBeenCalledWith("/instances/install");
+    });
+
+    it("has no manager warning when the manager is new enough", async () => {
+        const detail = store([mod("@amml/modmanager", { origin: "core" })]);
+        await detail.load();
+
+        expect(detail.managerWarning()).toBeNull();
     });
 
     it("does nothing for update all when no update waits", async () => {

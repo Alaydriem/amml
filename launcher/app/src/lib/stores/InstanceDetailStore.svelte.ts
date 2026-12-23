@@ -37,6 +37,8 @@ export type InstanceDetailApi = Pick<
 
 // The page of one instance: its mods and the actions on them.
 export class InstanceDetailStore {
+    private static readonly MANAGER_ID = "@amml/modmanager";
+
     instance = $state<InstanceView | null>(null);
     mods = $state<ModView[]>([]);
     loaded = $state(false);
@@ -197,6 +199,18 @@ export class InstanceDetailStore {
             else await this.api.modsUpdate(this.name, [id]);
             this.navigate("/instances/install");
         });
+    }
+
+    // set while the mod manager is older than the installed AMML works with
+    managerWarning(): { text: string; action: string } | null {
+        const old = this.mods.some((mod) => mod.id === InstanceDetailStore.MANAGER_ID && mod.belowFloor !== null);
+        if (!old) return null;
+        const notes = ModNoteTextSet.build();
+        return { text: notes.managerTooOld, action: notes.updateManager };
+    }
+
+    async updateManager(): Promise<void> {
+        await this.update(InstanceDetailStore.MANAGER_ID);
     }
 
     // every mod with an update, then AMML last

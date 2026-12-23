@@ -414,6 +414,35 @@ fn a_column_whose_surface_sub_chunk_is_a_placeholder_is_skipped_and_the_others_a
 }
 
 #[test]
+fn the_placeholder_check_looks_at_the_sub_chunk_of_the_block_under_the_height() {
+    let harness = start_in_world();
+    let table = table(&harness);
+    let handle = chunk_handle(&harness);
+    // Height 0 is raw 64, the first block of sub-chunk 4: the top block is in sub-chunk 3. A height of the lowest
+    // block y is raw 0, with no block under it, and takes sub-chunk 0.
+    ChunkGame::fill(1, 0, -64, -1, ChunkKind::Stone);
+    ChunkGame::set_height(1, 0, 0);
+    ChunkGame::set_height(2, 0, -64);
+    ChunkGame::set_placeholder(3, true);
+
+    let mut samples = untouched();
+    let (_, stats) = read_columns(&table, handle, &request(30, 0, &[(1, 0), (2, 0)]), &mut samples);
+
+    assert_eq!(samples[1].flags, AmmlColumnSample::SKIPPED);
+    assert_ne!(samples[2].flags, AmmlColumnSample::SKIPPED);
+    assert_eq!((stats.read, stats.skipped), (1, 1));
+
+    ChunkGame::set_placeholder(3, false);
+    ChunkGame::set_placeholder(4, true);
+    ChunkGame::set_placeholder(0, true);
+    let (_, stats) = read_columns(&table, handle, &request(30, 0, &[(1, 0), (2, 0)]), &mut samples);
+
+    assert_ne!(samples[1].flags, AmmlColumnSample::SKIPPED);
+    assert_eq!(samples[2].flags, AmmlColumnSample::SKIPPED);
+    assert_eq!((stats.read, stats.skipped), (1, 1));
+}
+
+#[test]
 fn only_the_asked_columns_are_written_and_the_walk_finds_the_surface() {
     let harness = start_in_world();
     let table = table(&harness);

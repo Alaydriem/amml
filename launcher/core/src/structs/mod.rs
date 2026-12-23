@@ -1,5 +1,6 @@
 pub mod adoption_candidate;
 pub mod amml_level;
+pub mod amml_placement;
 pub mod amml_state;
 pub mod asset;
 pub mod blocked_mod;
@@ -9,6 +10,7 @@ pub mod cached_file;
 pub mod cli;
 pub mod copy_mode;
 pub mod copy_plan;
+pub mod core_mod_floor;
 pub mod core_progress;
 pub mod data_choice;
 pub mod data_target;
@@ -65,6 +67,7 @@ pub mod zip_limits;
 
 pub use adoption_candidate::AdoptionCandidate;
 pub use amml_level::AmmlLevel;
+pub use amml_placement::AmmlPlacement;
 pub use amml_state::AmmlState;
 pub use asset::Asset;
 pub use blocked_mod::BlockedMod;
@@ -77,6 +80,7 @@ pub use cli::{
 };
 pub use copy_mode::CopyMode;
 pub use copy_plan::CopyPlan;
+pub use core_mod_floor::CoreModFloor;
 pub use core_progress::CoreProgress;
 pub use data_choice::DataChoice;
 pub use data_target::DataTarget;

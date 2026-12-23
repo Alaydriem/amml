@@ -60,8 +60,7 @@ impl OverlayService {
         OverlayShared::global().cost().counts()
     }
 
-    // The needs with shape `overlay` in the catalog, and `FramePresent` up to the version that takes the surface on
-    // demand.
+    // The needs with shape `overlay` in the catalog, and `FramePresent` up to the version that draws on D3D12.
     fn offer(state: &LoaderState) {
         for need in AdapterCatalog::needs() {
             if !need.shapes.iter().any(|shape| shape.name == AdapterCatalog::OVERLAY_SHAPE) {
@@ -72,6 +71,6 @@ impl OverlayService {
                 NeedKind::Area => state.areas().offer(need.id, need.version),
             }
         }
-        state.events().offer(FramePresent::ID, FramePresent::ON_DEMAND_VERSION);
+        state.events().offer(FramePresent::ID, FramePresent::D3D12_VERSION);
     }
 }

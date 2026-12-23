@@ -4,7 +4,7 @@
 # Usage: scripts/package-local-zip.sh <out.zip>
 #
 # Run `mise run build-lib` first. The zip has the layout of a release zip (amml.dll, amml-patch.exe, amml/recipes/,
-# amml/data/, amml/amml-version.txt) plus amml/amml-api.txt, which a local zip must carry.
+# amml/data/, amml/amml-version.txt, amml/core-mods.txt) plus amml/amml-api.txt, which a local zip must carry.
 set -eu
 
 out="${1:-}"
@@ -30,6 +30,7 @@ cp -r recipes "$stage/amml/recipes"
 cp data/*.hcl "$stage/amml/data/"
 printf '%s' "$version" > "$stage/amml/amml-version.txt"
 printf '%s' "$api" > "$stage/amml/amml-api.txt"
+cp loader/core-mods.txt "$stage/amml/core-mods.txt"
 
 rm -f "$out"
 (cd "$stage" && "${SYSTEMROOT:-/c/Windows}/System32/tar.exe" -a -c -f "$out" amml.dll amml-patch.exe amml)

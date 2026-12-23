@@ -36,6 +36,18 @@ impl SwapWindow {
         Self { chain, window }
     }
 
+    /// A chain of `SIZE` x `SIZE` buffers on `window`, which no other flip chain may hold.
+    pub fn attach(window: TestWindow) -> Self {
+        let chain = Self::chain_on(window.hwnd);
+        Self { chain, window }
+    }
+
+    /// Drops the chain and gives the window back.
+    pub fn into_window(self) -> TestWindow {
+        drop(self.chain);
+        self.window
+    }
+
     /// Drops the chain, then makes a new device and chain on the same window, as a game that rebuilds its device.
     /// The old chain must be gone first: a window takes one flip chain at a time.
     pub fn replace_chain(self) -> Self {

@@ -191,7 +191,7 @@ impl<L: Clone + Send + Sync> EventBus<L> {
     ) -> DispatchReport {
         let snapshot: Vec<Arc<ListenerEntry<L>>> = self.read().listeners.get(event).cloned().unwrap_or_default();
         let mut report = DispatchReport::default();
-        Self::call_all(&snapshot, value, &mut call, &mut report);
+        Self::call_all(&snapshot, value, &mut |listener, _, value| call(listener, value), &mut report);
         report
     }
 
@@ -204,6 +204,18 @@ impl<L: Clone + Send + Sync> EventBus<L> {
         value: &mut E,
         after_band: u8,
         mut call: impl FnMut(&L, &mut E) -> CallOutcome,
+        between: impl FnMut(&mut E),
+    ) -> DispatchReport {
+        self.dispatch_split_versioned(event, value, after_band, |listener, _, value| call(listener, value), between)
+    }
+
+    /// `dispatch_split`, and `call` also gets the version the listener asked for.
+    pub fn dispatch_split_versioned<E: Clone>(
+        &self,
+        event: &str,
+        value: &mut E,
+        after_band: u8,
+        mut call: impl FnMut(&L, u32, &mut E) -> CallOutcome,
         mut between: impl FnMut(&mut E),
     ) -> DispatchReport {
         let snapshot: Vec<Arc<ListenerEntry<L>>> = self.read().listeners.get(event).cloned().unwrap_or_default();
@@ -218,7 +230,7 @@ impl<L: Clone + Send + Sync> EventBus<L> {
     fn call_all<E: Clone>(
         entries: &[Arc<ListenerEntry<L>>],
         value: &mut E,
-        call: &mut impl FnMut(&L, &mut E) -> CallOutcome,
+        call: &mut impl FnMut(&L, u32, &mut E) -> CallOutcome,
         report: &mut DispatchReport,
     ) {
         for entry in entries {
@@ -226,7 +238,7 @@ impl<L: Clone + Send + Sync> EventBus<L> {
                 continue;
             }
             let before = value.clone();
-            let outcome = catch_unwind(AssertUnwindSafe(|| call(&entry.listener, value)));
+            let outcome = catch_unwind(AssertUnwindSafe(|| call(&entry.listener, entry.version, value)));
             entry.end_call();
             match outcome {
                 Ok(CallOutcome::Done) => {}

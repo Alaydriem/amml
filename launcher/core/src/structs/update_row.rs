@@ -11,4 +11,6 @@ pub struct UpdateRow {
     pub api_change: bool,
     // set when the newest release needs a newer AMML than the instance has
     pub needs_amml: Option<NeedsAmml>,
+    // the least version the instance's AMML works with, set when the installed one is older
+    pub below_floor: Option<String>,
 }

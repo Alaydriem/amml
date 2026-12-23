@@ -1,4 +1,4 @@
-use super::CapturedImage;
+use super::PixelRows;
 
 /// Turns the pixels of a captured image into the formats the loader hands out: tightly packed 8-bit RGB rows for a
 /// PNG file, and BGRA8 rows for a capture stream frame, scaled down by a whole factor. The picture is opaque: alpha is
@@ -31,12 +31,16 @@ impl PixelConverter {
 
     /// The RGB bytes of `image`, `width * 3` per row. `None` for a format that is not read, an empty image or too few
     /// pixel bytes.
-    pub fn to_rgb(image: &CapturedImage) -> Option<Vec<u8>> {
-        let pixels = Self::checked(image)?;
-        let mut out = Vec::with_capacity(pixels.len() / Self::BYTES_PER_PIXEL * 3);
-        let (rows, _) = pixels.as_chunks::<{ Self::BYTES_PER_PIXEL }>();
-        for pixel in rows {
-            out.extend_from_slice(&Self::rgb(image.format, *pixel));
+    pub fn to_rgb(image: &impl PixelRows) -> Option<Vec<u8>> {
+        let (pixels, pitch) = Self::checked(image)?;
+        let (width, height, format) = (image.width() as usize, image.height() as usize, image.format());
+        let mut out = Vec::with_capacity(width * height * 3);
+        for y in 0..height {
+            let row = &pixels[y * pitch..y * pitch + width * Self::BYTES_PER_PIXEL];
+            let (row, _) = row.as_chunks::<{ Self::BYTES_PER_PIXEL }>();
+            for pixel in row {
+                out.extend_from_slice(&Self::rgb(format, *pixel));
+            }
         }
         Some(out)
     }
@@ -54,14 +58,14 @@ impl PixelConverter {
     /// Writes `image` into `out` as BGRA8 rows of `width / factor` pixels (no padding), each pixel the average of a
     /// `factor` x `factor` block, and gives the size written. `None` for a format that is not read, too few pixel
     /// bytes, or a side that `factor` brings to 0.
-    pub fn to_bgra(image: &CapturedImage, factor: u32, out: &mut Vec<u8>) -> Option<(u32, u32)> {
-        let pixels = Self::checked(image)?;
+    pub fn to_bgra(image: &impl PixelRows, factor: u32, out: &mut Vec<u8>) -> Option<(u32, u32)> {
+        let (pixels, pitch) = Self::checked(image)?;
+        let format = image.format();
         let factor = factor.max(1);
-        let (width, height) = (image.width / factor, image.height / factor);
+        let (width, height) = (image.width() / factor, image.height() / factor);
         if width == 0 || height == 0 {
             return None;
         }
-        let source_row = image.width as usize * Self::BYTES_PER_PIXEL;
         let block = factor as usize;
         let count = u32::try_from(block * block).ok()?;
         out.clear();
@@ -70,11 +74,11 @@ impl PixelConverter {
             for x in 0..width as usize {
                 let mut sum = [0u32; 3];
                 for dy in 0..block {
-                    let row = (y * block + dy) * source_row;
+                    let row = (y * block + dy) * pitch;
                     for dx in 0..block {
                         let at = row + (x * block + dx) * Self::BYTES_PER_PIXEL;
                         let pixel = [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]];
-                        let [r, g, b] = Self::rgb(image.format, pixel);
+                        let [r, g, b] = Self::rgb(format, pixel);
                         sum[0] += u32::from(r);
                         sum[1] += u32::from(g);
                         sum[2] += u32::from(b);
@@ -87,13 +91,18 @@ impl PixelConverter {
         Some((width, height))
     }
 
-    // The pixel bytes of a readable image, exactly `width * height * 4` of them.
-    fn checked(image: &CapturedImage) -> Option<&[u8]> {
-        if !Self::supports(image.format) || image.width == 0 || image.height == 0 {
+    // The rows of a readable image and their pitch, long enough for every pixel.
+    fn checked(image: &impl PixelRows) -> Option<(&[u8], usize)> {
+        if !Self::supports(image.format()) || image.width() == 0 || image.height() == 0 {
             return None;
         }
-        let len = (image.width as usize).checked_mul(image.height as usize)?.checked_mul(Self::BYTES_PER_PIXEL)?;
-        image.pixels.get(..len)
+        let row = (image.width() as usize).checked_mul(Self::BYTES_PER_PIXEL)?;
+        let pitch = image.pitch();
+        let len = pitch.checked_mul(image.height() as usize - 1)?.checked_add(row)?;
+        if pitch < row {
+            return None;
+        }
+        Some((image.bytes().get(..len)?, pitch))
     }
 
     fn rgb(format: u32, [a, b, c, d]: [u8; 4]) -> [u8; 3] {

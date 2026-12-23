@@ -6,23 +6,20 @@ use amml_api::amml_abi::{
     FramePresent, FramePresented, RenderDeviceReset, ScreenshotTaken, ScreenshotWritten, SurfaceLost,
 };
 use amml_api::{
-    CaptureRequest, CaptureStream, ComRef, DrawSurface, FramePresentExt, Listener, Logger, Point, ShotLayers, Size,
-    SurfaceLostExt, Window,
+    CaptureRequest, CaptureStream, FramePresentExt, Listener, Logger, Point, ShotLayers, Size, SurfaceLostExt, Window,
 };
-use windows::Win32::Foundation::RECT;
-use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, ID3D11DeviceContext1};
-use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
-use windows::core::Interface;
 
-use crate::{FrameCost, OverlayPhase, OverlayRun, OverlayTools, Progress, Step, WindowChecks};
+use crate::{
+    CopyCheck, FrameCost, OverlayPhase, OverlayRun, OverlayTools, Progress, SquarePainter, Step, WindowChecks,
+};
 
 /// The overlay checks of the API test mod. From the enable, a `FramePresent` listener draws one 64 x 64
-/// magenta square with `ClearView` in the `NORMAL` band. In the joined world the client ticks then take
+/// magenta square (`SquarePainter`) in the `NORMAL` band. In the joined world the client ticks then take
 /// a `GameOnly` and a `WithOverlays` screenshot, read a capture stream (taken, then left untaken), request
 /// a client size and give it back. After the in-game task's window steps they measure the frame times
 /// with the drawing listener and without any `FramePresent` listener.
 ///
-/// The render-thread listeners use atomics only, so a client tick that removes the drawing listener
+/// The render-thread listeners take no lock that a client tick takes, so a tick that removes the drawing listener
 /// never waits on them.
 pub struct OverlayChecks {
     progress: &'static Progress,
@@ -38,8 +35,9 @@ pub struct OverlayChecks {
     bound_height: AtomicU32,
     epoch: AtomicU64,
     drawn: AtomicU64,
-    draw_failed: AtomicBool,
-    copied: AtomicBool,
+    // The frames in a row with no square.
+    misses: AtomicU32,
+    copy: CopyCheck,
     shot_ids: [AtomicU64; 2],
     // One bit per screenshot (bit 0 `GameOnly`, bit 1 `WithOverlays`) whose `ScreenshotWritten` came.
     shots_written: AtomicU8,
@@ -59,6 +57,8 @@ impl OverlayChecks {
     pub const PRESENTED: u64 = 600;
     /// The drawn frames before the one `copy_back_buffer` check.
     pub const COPY_AFTER: u64 = 30;
+    /// The frames in a row with no square before the one warning.
+    pub const DRAW_MISSES: u32 = 30;
     /// Capture frames the stream check takes.
     pub const CAPTURE_FRAMES: u32 = 30;
     pub const CAPTURE_RING: u8 = 4;
@@ -92,8 +92,8 @@ impl OverlayChecks {
             bound_height: AtomicU32::new(0),
             epoch: AtomicU64::new(0),
             drawn: AtomicU64::new(0),
-            draw_failed: AtomicBool::new(false),
-            copied: AtomicBool::new(false),
+            misses: AtomicU32::new(0),
+            copy: CopyCheck::new(),
             shot_ids: [AtomicU64::new(0), AtomicU64::new(0)],
             shots_written: AtomicU8::new(0),
         }
@@ -111,15 +111,16 @@ impl OverlayChecks {
         for count in [&self.presented, &self.epoch, &self.drawn, &self.shot_ids[0], &self.shot_ids[1]] {
             count.store(0, Ordering::Release);
         }
-        for flag in [&self.bound, &self.draw_failed, &self.copied] {
-            flag.store(false, Ordering::Release);
-        }
+        self.bound.store(false, Ordering::Release);
+        self.misses.store(0, Ordering::Release);
         self.window.store(0, Ordering::Release);
         self.shots_written.store(0, Ordering::Release);
         for cost in &self.costs {
             cost.reset();
         }
         *self.last_present.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        // The mod is being disabled, so the GPU has finished with what it recorded
+        self.copy.reset();
         run
     }
 
@@ -131,8 +132,9 @@ impl OverlayChecks {
         }
     }
 
-    /// `FramePresent`, on the render thread: logs the first surface, draws the square and, once, copies
-    /// the back buffer into a texture of its own.
+    /// `FramePresent`, on the render thread: logs the first surface, draws the square and, once, runs the
+    /// `CopyCheck`. A frame with no square (skipped or dropped by the loader) counts for neither; `DRAW_MISSES` of them
+    /// in a row are warned about once.
     pub fn frame_present(&self, log: Logger, event: &FramePresent) {
         let Some(surface) = event.surface() else {
             return;
@@ -150,6 +152,7 @@ impl OverlayChecks {
                     ("wrapped", if surface.wrapped() { "1" } else { "0" }),
                     ("format", &surface.format().to_string()),
                     ("device_epoch", &epoch.to_string()),
+                    ("path", if surface.is_d3d12() { "d3d12" } else { "d3d11" }),
                 ],
             );
             let (x, y) = Self::square_centre();
@@ -161,73 +164,21 @@ impl OverlayChecks {
         if size.width < Self::SQUARE_X + Self::SQUARE || size.height < Self::SQUARE_Y + Self::SQUARE {
             return;
         }
-        self.draw_square(log, &surface);
-        let drawn = self.drawn.fetch_add(1, Ordering::AcqRel).saturating_add(1);
-        if drawn >= Self::COPY_AFTER && !self.copied.swap(true, Ordering::AcqRel) {
-            Self::copy_check(log, &surface);
-        }
-    }
-
-    // Clears the square on the back buffer through `ID3D11DeviceContext1::ClearView`, which sets no
-    // pipeline state.
-    fn draw_square(&self, log: Logger, surface: &DrawSurface<'_>) {
-        let rect = RECT {
-            left: Self::pixel(Self::SQUARE_X),
-            top: Self::pixel(Self::SQUARE_Y),
-            right: Self::pixel(Self::SQUARE_X + Self::SQUARE),
-            bottom: Self::pixel(Self::SQUARE_Y + Self::SQUARE),
-        };
-        let drawn = surface
-            .context()
-            .with(|context| {
-                let context = context.cast::<ID3D11DeviceContext1>().ok()?;
-                surface.target().with(|target| {
-                    // SAFETY: the view and the context belong to the surface's device and are live for this
-                    // `FramePresent` call, on its thread.
-                    #[allow(unsafe_code)]
-                    unsafe {
-                        context.ClearView(target, &Self::MAGENTA, Some(&[rect]));
-                    }
-                })
-            })
-            .flatten();
-        if drawn.is_none() && !self.draw_failed.swap(true, Ordering::AcqRel) {
-            log.warn("square not drawn", &[("reason", "no ID3D11DeviceContext1")]);
-        }
-    }
-
-    // Makes a texture like the back buffer on the surface's device and copies the back buffer into it.
-    fn copy_check(log: Logger, surface: &DrawSurface<'_>) {
-        let size = surface.size();
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: size.width,
-            Height: size.height,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: DXGI_FORMAT(i32::try_from(surface.format()).unwrap_or(0)),
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-            Usage: D3D11_USAGE_DEFAULT,
-            BindFlags: 0,
-            CPUAccessFlags: 0,
-            MiscFlags: 0,
-        };
-        let texture = surface
-            .device()
-            .with(|device| {
-                let mut texture = None;
-                // SAFETY: `desc` and the out pointer are live locals; the device is live for this call.
-                #[allow(unsafe_code)]
-                let made = unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) };
-                made.ok().and(texture)
-            })
-            .flatten();
-        let Some(texture) = texture else {
-            log.info("copy back buffer", &[("ok", "false"), ("error", "no texture")]);
+        // Once the warning is out the count stays at `DRAW_MISSES`, so it is not repeated.
+        let drew = SquarePainter::new().draw(&surface);
+        let misses = self.misses.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            (count < Self::DRAW_MISSES).then_some(if drew { 0 } else { count + 1 })
+        });
+        if !drew {
+            if misses == Ok(Self::DRAW_MISSES - 1) {
+                log.warn("square not drawn", &[("reason", "no object to draw with")]);
+            }
             return;
-        };
-        match surface.copy_back_buffer(ComRef::from_interface(&texture)) {
-            Ok(()) => log.info("copy back buffer", &[("ok", "true"), ("size", &Self::size_text(size))]),
-            Err(error) => log.info("copy back buffer", &[("ok", "false"), ("error", &error.to_string())]),
+        }
+        self.copy.release_finished(&surface);
+        let drawn = self.drawn.fetch_add(1, Ordering::AcqRel).saturating_add(1);
+        if drawn >= Self::COPY_AFTER {
+            self.copy.run_once(log, &surface);
         }
     }
 
@@ -249,8 +200,9 @@ impl OverlayChecks {
         }
     }
 
-    /// `SurfaceLost`, on the render thread. The mod keeps no object of the device, so it only logs.
+    /// `SurfaceLost`, on the render thread: the GPU has finished, so the copy check's texture is released.
     pub fn surface_lost(&self, log: Logger, event: &SurfaceLost) {
+        self.copy.release();
         log.info(
             "surface lost",
             &[("reason", &format!("{:?}", event.reason())), ("device_epoch", &event.device_epoch.to_string())],
@@ -618,10 +570,6 @@ impl OverlayChecks {
     /// The centre of the square, in back buffer pixels.
     pub fn square_centre() -> (u32, u32) {
         (Self::SQUARE_X + Self::SQUARE / 2, Self::SQUARE_Y + Self::SQUARE / 2)
-    }
-
-    fn pixel(value: u32) -> i32 {
-        i32::try_from(value).unwrap_or(i32::MAX)
     }
 
     fn lock_run(&self) -> std::sync::MutexGuard<'_, OverlayRun> {

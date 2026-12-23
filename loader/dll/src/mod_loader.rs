@@ -11,9 +11,9 @@ use amml_runtime::{AmmlVersion, ModRegistry, ModSpec};
 
 use crate::{
     BlockEntityAdapter, BodyHideAdapter, Boundary, Callback, CameraAdapter, ClientAdapter, CurrentMod, EventHub,
-    FreeCameraAdapter, InlineIconAdapter, ItemDrawAdapter, Library, LightingAdapter, LoaderLog, LoaderState,
-    ModExports, ModLoadError, ModPhase, ModRecord, ModReport, NetworkAdapter, OptionsAdapter, RequestAdapter,
-    SessionAdapter, ShapesAdapter, TextureAdapter, TimeAdapter, UseRow, WorldRenderAdapter,
+    FreeCameraAdapter, GpuWait, InlineIconAdapter, ItemDrawAdapter, Library, LightingAdapter, LoaderLog, LoaderState,
+    ModExports, ModLoadError, ModPhase, ModRecord, ModReport, NetworkAdapter, OptionsAdapter, OverlayShared,
+    RequestAdapter, SessionAdapter, ShapesAdapter, TextureAdapter, TimeAdapter, UseRow, WorldRenderAdapter,
 };
 
 // A workspace version that does not parse panics on first use; the package-version test catches this in CI.
@@ -93,14 +93,18 @@ impl ModLoader {
     ///    is still live;
     /// 2. its listeners are removed and their calls on other threads are waited for, so no listener
     ///    of the mod runs from here on;
-    /// 3. `amml_mod_disable` runs;
-    /// 4. its input leases end (held keys and buttons get their ups at the next frame), the client flags
+    /// 3. on the D3D12 path the GPU finishes the frames it was given (`OverlayShared::settle_gpu`);
+    /// 4. `amml_mod_disable` runs;
+    /// 5. its input leases end (held keys and buttons get their ups at the next frame), the client flags
     ///    it was the last to set are queued for restore, its resources are forgotten and its hooks are
     ///    removed, whatever the call returned.
     ///
+    /// When the GPU does not finish in time, `amml_mod_disable` is not called, since it would release objects in use,
+    /// and the mod is `Failed`.
+    ///
     /// The mod is `Disabling` meanwhile, so a second disable of it (from another thread, or from a
     /// listener the first one raised) does nothing. Not for use from inside a listener of that mod:
-    /// step 2 would wait for the caller's own call.
+    /// step 2 would wait for the caller's own call. No lock is held during step 3.
     pub fn disable_one(&self, index: usize) {
         let Some(id) = self.begin_disable(index) else {
             return;
@@ -109,6 +113,13 @@ impl ModLoader {
         curia::debug!("mod disable", { mod_name: id.as_str(), game_alive: game_alive });
         self.state.drop_providers_of(index);
         self.state.events().remove_owner(index);
+        if OverlayShared::global().settle_gpu() == GpuWait::TimedOut {
+            if let Some(record) = self.state.lock_mods().get_mut(index) {
+                record.gpu_busy = true;
+            }
+            self.fail(index, id, ModPhase::Failed, ModLoadError::GpuBusy);
+            return;
+        }
         let outcome = self.call(index, Callback::Disable, |exports| exports.disable);
         self.release(index);
         match outcome {
@@ -217,7 +228,8 @@ impl ModLoader {
         self.disable_all();
     }
 
-    /// Calls `amml_mod_unload` on every mod that was loaded, in reverse load order. The libraries stay mapped.
+    /// Calls `amml_mod_unload` on every mod that was loaded, in reverse load order. The libraries stay mapped. A mod
+    /// whose `disable` was not called because the GPU did not finish is not unloaded: its objects may still be in use.
     pub fn unload_all(&self) {
         let phases = [
             ModPhase::Loaded,
@@ -234,6 +246,10 @@ impl ModLoader {
         targets.sort();
         for (index, id) in targets.into_iter().rev() {
             self.release(index);
+            if self.state.lock_mods().get(index).is_some_and(|record| record.gpu_busy) {
+                curia::warn!("a mod is not unloaded, the GPU may still use its objects", { mod_name: id });
+                continue;
+            }
             if let Err(error) = self.call(index, Callback::Unload, |exports| exports.unload) {
                 curia::warn!("a mod failed to unload", { mod_name: id, error: error.to_string() });
             }
@@ -301,6 +317,7 @@ impl ModLoader {
                 hooks: Vec::new(),
                 dirs: Box::new(dirs),
                 uses: Vec::new(),
+                gpu_busy: false,
                 missing_required: Vec::new(),
             });
             mods.len() - 1

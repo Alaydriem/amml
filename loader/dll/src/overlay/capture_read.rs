@@ -1,11 +1,9 @@
-use std::sync::Arc;
+use super::{CaptureImage, CaptureJob};
 
-use super::{CaptureJob, CapturedImage};
-
-/// One staging texture read by `FrameCapture::poll`: the jobs of its copy, and the image, or `None` when the copy
-/// could not be read (not ready within `FrameCapture::MAP_WAIT_FRAMES` presents, or the map failed).
+/// One copy handed out by `FrameCapture::poll` or `D3d12Capture::poll`: the jobs of the copy, and the image, or `None`
+/// when the copy could not be read (not ready within 30 presents, a failed map or a removed device).
 #[derive(Debug)]
 pub struct CaptureRead {
     pub jobs: Vec<CaptureJob>,
-    pub image: Option<Arc<CapturedImage>>,
+    pub image: Option<CaptureImage>,
 }

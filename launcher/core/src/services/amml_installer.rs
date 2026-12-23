@@ -1,5 +1,5 @@
 use super::{AmmlArchive, InstanceGuard, Patcher};
-use crate::{CoreProgress, LauncherError, PlacedItem, VerifiedFile};
+use crate::{AmmlPlacement, CoreProgress, LauncherError, PlacedItem, VerifiedFile};
 use amml_gdk::{ProcessInspector, TreeOps};
 use std::path::{Path, PathBuf};
 
@@ -26,6 +26,20 @@ impl<T: Patcher, P: ProcessInspector> AmmlInstaller<T, P> {
         zip: &VerifiedFile,
         progress: &mut impl FnMut(CoreProgress),
     ) -> Result<String, LauncherError> {
+        let placement = self.place(instance, name, zip, progress)?;
+        let version = placement.version().to_string();
+        placement.commit();
+        Ok(version)
+    }
+
+    // like `install`, but the old files stay aside until the caller commits or undoes the placement
+    pub fn place(
+        &self,
+        instance: &Path,
+        name: &str,
+        zip: &VerifiedFile,
+        progress: &mut impl FnMut(CoreProgress),
+    ) -> Result<AmmlPlacement, LauncherError> {
         self.guard.ensure_stopped(instance, name)?;
         let archive = AmmlArchive::open(&zip.path)?;
         let version = archive.version();
@@ -35,9 +49,16 @@ impl<T: Patcher, P: ProcessInspector> AmmlInstaller<T, P> {
         }
         progress(CoreProgress::InstallingAmml { version: version.clone() });
         let staging = instance.join(format!(".amml-staging-{}", uuid::Uuid::new_v4().simple()));
-        let outcome = self.stage_and_place(&archive, instance, &staging, &backup, progress);
+        let mut placement = AmmlPlacement::new(version);
+        let outcome = self.stage_and_place(&archive, instance, &staging, &backup, &mut placement, progress);
         let _ = TreeOps::remove(&staging);
-        outcome.map(|()| version)
+        match outcome {
+            Ok(()) => Ok(placement),
+            Err(error) => {
+                placement.undo();
+                Err(error)
+            }
+        }
     }
 
     fn stage_and_place(
@@ -46,6 +67,7 @@ impl<T: Patcher, P: ProcessInspector> AmmlInstaller<T, P> {
         instance: &Path,
         staging: &Path,
         backup: &Path,
+        placement: &mut AmmlPlacement,
         progress: &mut impl FnMut(CoreProgress),
     ) -> Result<(), LauncherError> {
         archive.extract_to(staging)?;
@@ -61,41 +83,33 @@ impl<T: Patcher, P: ProcessInspector> AmmlInstaller<T, P> {
             (staging.join("amml").join("amml-version.txt"), instance.join("amml").join("amml-version.txt")),
             (patched, instance.join(Self::EXE_NAME)),
         ];
+        let staged_floors = staging.join("amml").join("core-mods.txt");
+        let instance_floors = instance.join("amml").join("core-mods.txt");
+        // a release without core mod floors must not leave the old release's floors behind
+        let drop_old_floors = !staged_floors.exists() && instance_floors.exists();
+        if staged_floors.exists() {
+            moves.push((staged_floors, instance_floors.clone()));
+        }
         let staged_data = staging.join("amml").join("data");
         let instance_data = instance.join("amml").join("data");
-        let mut placed: Vec<PlacedItem> = Vec::new();
-        let mut created: Vec<PathBuf> = Vec::new();
         // a release without solved data must not leave the old release's data behind
         let drop_old_data = !staged_data.exists() && instance_data.exists();
         if staged_data.exists() {
             moves.push((staged_data, instance_data.clone()));
         }
-        let result = Self::drop_data(drop_old_data, &instance_data, &mut placed)
-            .and_then(|()| Self::place_all(instance, &moves, &mut placed, &mut created, progress));
-        match result {
-            Ok(()) => {
-                for item in &placed {
-                    if let Some(old) = &item.replaced {
-                        Self::delete(old);
-                    }
-                }
-                Ok(())
-            }
-            Err(error) => {
-                Self::undo(&placed, &created);
-                Err(error)
-            }
-        }
+        Self::drop_old(drop_old_data, &instance_data, &mut placement.placed)?;
+        Self::drop_old(drop_old_floors, &instance_floors, &mut placement.placed)?;
+        Self::place_all(instance, &moves, &mut placement.placed, &mut placement.created, progress)
     }
 
-    // moves the old solved data aside so a failed install can put it back
-    fn drop_data(wanted: bool, data: &Path, placed: &mut Vec<PlacedItem>) -> Result<(), LauncherError> {
+    // moves what the new release does not have aside, so a failed install can put it back
+    fn drop_old(wanted: bool, path: &Path, placed: &mut Vec<PlacedItem>) -> Result<(), LauncherError> {
         if !wanted {
             return Ok(());
         }
-        let aside = Self::aside(data);
-        std::fs::rename(data, &aside)?;
-        placed.push(PlacedItem { target: data.to_path_buf(), replaced: Some(aside) });
+        let aside = Self::aside(path);
+        std::fs::rename(path, &aside)?;
+        placed.push(PlacedItem { target: path.to_path_buf(), replaced: Some(aside) });
         Ok(())
     }
 
@@ -146,41 +160,9 @@ impl<T: Patcher, P: ProcessInspector> AmmlInstaller<T, P> {
         Ok(())
     }
 
-    // removes what was placed, puts what it replaced back, and removes the folders it made when they are empty
-    fn undo(placed: &[PlacedItem], created: &[PathBuf]) {
-        for item in placed.iter().rev() {
-            Self::delete(&item.target);
-            if let Some(old) = &item.replaced
-                && let Err(error) = std::fs::rename(old, &item.target)
-            {
-                curia::error!("a replaced file was not restored", {
-                    file: item.target.display().to_string(),
-                    error: error.to_string(),
-                });
-            }
-        }
-        for dir in created.iter().rev() {
-            let _ = std::fs::remove_dir(dir);
-        }
-    }
-
     fn aside(path: &Path) -> PathBuf {
         let mut name = path.file_name().map(|name| name.to_os_string()).unwrap_or_default();
         name.push(format!(".old-{}", uuid::Uuid::new_v4().simple()));
         path.with_file_name(name)
-    }
-
-    fn delete(path: &Path) {
-        if !path.exists() {
-            return;
-        }
-        let outcome = if path.is_dir() {
-            TreeOps::remove(path).map_err(|error| error.to_string())
-        } else {
-            std::fs::remove_file(path).map_err(|error| error.to_string())
-        };
-        if let Err(error) = outcome {
-            curia::warn!("a file was not deleted", { file: path.display().to_string(), error: error });
-        }
     }
 }
