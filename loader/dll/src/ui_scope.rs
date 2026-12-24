@@ -44,9 +44,14 @@ impl UiScope {
         STACK.try_with(|stack| stack.borrow().current()).ok().flatten()
     }
 
-    /// Whether the innermost running scope of this thread is the `ScreenRender` dispatch of `view`.
+    /// Whether the innermost running scope of this thread is a dispatch of a draw event of `view`.
     pub fn runs_view(view: u64) -> bool {
         STACK.try_with(|stack| stack.borrow().runs_view(view)).unwrap_or(false)
+    }
+
+    /// Whether a running scope of this thread refuses the calls that move items.
+    pub fn refuses_moves() -> bool {
+        STACK.try_with(|stack| stack.borrow().refuses_moves()).unwrap_or(false)
     }
 
     /// The serial of the innermost running scope of this thread, unique for each opened scope; 0 when none runs.

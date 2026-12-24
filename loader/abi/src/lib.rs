@@ -347,10 +347,10 @@ pub use events::{
     InputLeaseSuspended, InventoryRequestDone, ItemHovertext, ItemUse, ItemUseOnBlock, JoinServerResult, JoinStarted,
     KeyInput, LatencyBarrier, LocatorBarIconDraw, LookDelta, ModsLoaded, MouseGrab, MouseInput, PacketWire,
     PlayerAttack, PlayerListUpdate, PlayerMoveInput, PlayerMoved, PlayerSkinChanged, ProviderGone, ProviderReady,
-    RenderDeviceReset, ScreenChanged, ScreenClosing, ScreenRender, ScreenshotTaken, ScreenshotWritten,
-    ServerJoinStarting, Shutdown, SurfaceLost, SwapChainResize, SwapChainResized, TexturesReloaded, TimeStepApplied,
-    UiPointer, UiScroll, UsePressed, WindowChanged, WindowChar, WindowCursor, WindowFocus, WindowPointer, WindowSize,
-    WorldJoined, WorldLeft, WorldRendered, WorldStorageClosed, WorldStorageOpened,
+    RenderDeviceReset, ScreenChanged, ScreenClosing, ScreenRender, ScreenRenderUnderCursor, ScreenshotTaken,
+    ScreenshotWritten, ServerJoinStarting, Shutdown, SurfaceLost, SwapChainResize, SwapChainResized, TexturesReloaded,
+    TimeStepApplied, UiPointer, UiScroll, UsePressed, WindowChanged, WindowChar, WindowCursor, WindowFocus,
+    WindowPointer, WindowSize, WorldJoined, WorldLeft, WorldRendered, WorldStorageClosed, WorldStorageOpened,
 };
 pub use known_log_level::KnownLogLevel;
 pub use mod_id::ModId;

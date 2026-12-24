@@ -9,7 +9,7 @@ static WORD: AtomicU32 = AtomicU32::new(0);
 pub struct UiFlags;
 
 impl UiFlags {
-    /// A listener of `ScreenRender` or `ScreenChanged` exists (written by `EventHub`).
+    /// A listener of `ScreenRender`, `ScreenRenderUnderCursor` or `ScreenChanged` exists (written by `EventHub`).
     pub const VIEWS: u32 = 1;
     /// The texture book has work that is due now (a request, an unload).
     pub const DUE: u32 = 2;
@@ -39,6 +39,8 @@ impl UiFlags {
     /// An inline chat icon is registered, so the width hook of the font has something to answer (written by
     /// `InlineIconAdapter`).
     pub const ICONS: u32 = 8192;
+    /// A listener of `ScreenRenderUnderCursor` exists (written by `EventHub`).
+    pub const UNDER_CURSOR: u32 = 16384;
 
     /// The word: one relaxed load.
     pub fn load() -> u32 {

@@ -281,3 +281,25 @@ entry "MinecraftUIRenderContext.mQueuedImages" {
     max = 256
   }
 }
+
+entry "MinecraftUIRenderContext.beginSharedMeshBatch" {
+  kind     = "vslot"
+  hooked   = true
+  notes    = "Slot of void MinecraftUIRenderContext::beginSharedMeshBatch(ComponentRenderBatch& batch) in the MinecraftUIRenderContext vtable: 11 on 1.26.70.03 and 1.26.71.01. rcx the context, rdx the batch the view draws now. It looks the batch up in the mesh cache of the context, marks it dirty when its component count changed, and for a dirty batch starts the ScreenContext tessellator and sets its shared mesh flag (+255h). From then on every quad joins the one mesh of the batch until endSharedMeshBatch (slot 12), so a draw of the loader has to come before this call. Recipe 0 is the sum of the three component counts (three vectors of the batch, each `end - begin >> 3`) that is compared with the count of the cache entry. Recipe 1 is the start of the body: the cache index is reset and the length of the cache vector is read."
+  recipe {
+    step "pattern" { bytes = "48 8B 87 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 2B 87 ?? ?? ?? ?? 48 C1 E8 ?? 48 2B 8F ?? ?? ?? ?? 48 C1 E9 ?? 01 C1 48 8B 87 ?? ?? ?? ?? 48 2B 87 ?? ?? ?? ?? 48 C1 E8 ?? 01 C8 39 83" }
+    step "function_start_of" {}
+    step "slot_of" { vtable = "MinecraftUIRenderContext.vtable" }
+  }
+
+  recipe {
+    step "pattern" { bytes = "48 89 D7 48 89 CE C7 81 ?? ?? ?? ?? ?? ?? ?? ?? 48 8B 81 ?? ?? ?? ?? 48 8B 89 ?? ?? ?? ?? 48 29 C1 48 C1 E9 ?? 85 C9 7E ?? 45 31 F6" }
+    step "function_start_of" {}
+    step "slot_of" { vtable = "MinecraftUIRenderContext.vtable" }
+  }
+
+  check "range" {
+    min = 1
+    max = 40
+  }
+}

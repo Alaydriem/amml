@@ -8,7 +8,7 @@ use amml_runtime::CollectionNames;
 
 use crate::{
     ClientAdapter, ContainerCalls, ContainerSlotData, ContainerTransferAmount, InventoryAdapter, LoaderState,
-    ObjectRead,
+    ObjectRead, UiScope,
 };
 
 static ADAPTER: OnceLock<ContainerAdapter> = OnceLock::new();
@@ -58,9 +58,13 @@ impl ContainerAdapter {
         ADAPTER.set(Self { calls }).is_ok()
     }
 
-    /// Whether a move may run on this thread: only the game thread, whatever thread draws the view. `REFUSED`
-    /// elsewhere, with one log line. Needs no installed adapter.
-    pub(crate) fn require_game_thread() -> Result<(), AmmlStatus> {
+    /// Whether a move may run now: only on the game thread, whatever thread draws the view (`REFUSED` elsewhere, with
+    /// one log line), and not in a `ScreenRenderUnderCursor` dispatch (`REFUSED`), where the game is in the middle of
+    /// the draw of the slots. Needs no installed adapter.
+    pub(crate) fn require_move() -> Result<(), AmmlStatus> {
+        if UiScope::refuses_moves() {
+            return Err(AmmlStatus::REFUSED);
+        }
         let on_game = LoaderState::get().is_some_and(|state| state.events().gate().on_game_thread());
         if on_game {
             return Ok(());

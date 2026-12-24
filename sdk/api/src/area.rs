@@ -171,9 +171,10 @@ impl Area {
     pub const LIGHTING_ENTITY: Self = Self::v1("lighting.entity");
     /// The Vibrant Visuals emitter of a `LightSource` with a block.
     pub const LIGHTING_VIBRANT: Self = Self::v1("lighting.vibrant");
-    /// The `ScreenView` reads of a `ScreenRender` event: kind, size, content rectangle, pointer, input mode and UI profile.
+    /// The `ScreenView` reads of a `ScreenRender` or `ScreenRenderUnderCursor` event: kind, size, content
+    /// rectangle, pointer, input mode and UI profile.
     pub const UI_SCREEN: Self = Self::v1("ui.screen");
-    /// The `UiDraw` calls of a `ScreenRender` listener: fills, outlines, images, the GUI scale. Version 2
+    /// The `UiDraw` calls of a listener of the same two events: fills, outlines, images, the GUI scale. Version 2
     /// (`Area::UI_DRAW.at(2)`) adds `UiDraw::item`, which draws an `ItemDrawHandle` (`Area::INVENTORY_READ.at(4)`).
     pub const UI_DRAW: Self = Self::v1("ui.draw");
     /// `Textures`: files of the mod or the game, uploaded pixels.

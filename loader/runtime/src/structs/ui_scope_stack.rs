@@ -27,8 +27,19 @@ impl UiScopeStack {
         self.scopes.last().copied()
     }
 
-    /// Whether the innermost scope is the `ScreenRender` dispatch of `view`.
+    /// Whether the innermost scope is a dispatch of a draw event of `view`.
     pub fn runs_view(&self, view: u64) -> bool {
-        matches!(self.current(), Some(UiScopeKind::ScreenRender { view: running }) if running == view)
+        match self.current() {
+            Some(
+                UiScopeKind::ScreenRender { view: running } | UiScopeKind::ScreenRenderUnderCursor { view: running },
+            ) => running == view,
+            None => false,
+        }
+    }
+
+    /// Whether a running scope refuses the calls that move items: a `ScreenRenderUnderCursor` dispatch, also when
+    /// another scope runs inside it.
+    pub fn refuses_moves(&self) -> bool {
+        self.scopes.iter().any(|scope| matches!(scope, UiScopeKind::ScreenRenderUnderCursor { .. }))
     }
 }

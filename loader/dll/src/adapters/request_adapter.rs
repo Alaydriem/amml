@@ -11,7 +11,7 @@ use amml_runtime::{RequestBook, RequestDone, RequestMove, RequestRefusal, Reques
 
 use crate::{
     BlockHandles, ClientAdapter, EventHub, GameRequestPort, InventoryAdapter, LoaderState, PacketDetours, PacketIo,
-    RequestCalls, RequestPort, ScreenAdapter, SessionAdapter, ThreadNote, UiFlags,
+    RequestCalls, RequestPort, ScreenAdapter, SessionAdapter, ThreadNote, UiFlags, UiScope,
 };
 
 static ADAPTER: OnceLock<RequestAdapter> = OnceLock::new();
@@ -225,6 +225,10 @@ impl RequestAdapter {
             if !THREAD_REFUSAL_LOGGED.swap(true, Ordering::AcqRel) {
                 curia::info!("inventory request refused", { thread: "not game" });
             }
+            return Err(AmmlStatus::REFUSED);
+        }
+        // The game is in the middle of the draw of the slots.
+        if UiScope::refuses_moves() {
             return Err(AmmlStatus::REFUSED);
         }
         let current = ClientAdapter::get().and_then(ClientAdapter::primary_local_player);

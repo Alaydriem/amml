@@ -1,7 +1,7 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, Ordering};
 
-use crate::{Boundary, ScreenAdapter, SessionHook, TexturePump, UiFlags};
+use crate::{Boundary, ScreenAdapter, SessionHook, TexturePump, UiFlags, UnderCursorDetours};
 
 /// `void ScreenView::render(UIRenderContext&)`: rcx the view, rdx the render context; no result.
 type RenderFn = unsafe extern "C" fn(*mut c_void, *mut c_void);
@@ -15,7 +15,7 @@ static HOVER_ORIGINAL: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 static UNHOVER_ORIGINAL: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
 /// The loader's detours on the draw of a screen view and on the hover and unhover handlers of a container screen.
-/// The draw detour loads `UiFlags` once. With the word 0 (no listener of `ScreenRender` or `ScreenChanged`, no
+/// The draw detour loads `UiFlags` once. With the word 0 (no listener of a draw event or `ScreenChanged`, no
 /// texture work) it calls the original and returns. Otherwise it runs the texture pump when the texture bits say so,
 /// calls the original with the registers it received, and tells the screen adapter, with the render context, while a
 /// listener exists. A hover detour calls the original, then does one relaxed load of `UiFlags` and returns unless
@@ -36,12 +36,12 @@ impl ScreenDetours {
         }
     }
 
-    /// Sets whether a listener of `ScreenRender` or `ScreenChanged` exists.
+    /// Sets whether a listener of `ScreenRender`, `ScreenRenderUnderCursor` or `ScreenChanged` exists.
     pub(crate) fn set_views_wanted(wanted: bool) {
         UiFlags::put(UiFlags::VIEWS, wanted);
     }
 
-    /// Whether a listener of `ScreenRender` or `ScreenChanged` exists.
+    /// Whether a listener of `ScreenRender`, `ScreenRenderUnderCursor` or `ScreenChanged` exists.
     pub fn views_wanted() -> bool {
         UiFlags::load() & UiFlags::VIEWS != 0
     }
@@ -118,10 +118,16 @@ impl ScreenDetours {
         // SAFETY: the hook on `ScreenView.render` is installed, so its slot holds a `RenderFn`.
         let original = unsafe { Self::original::<RenderFn>(&RENDER) };
         // SAFETY: the game's own arguments, passed on unchanged.
-        unsafe { original(this, context) };
+        let draw = || unsafe { original(this, context) };
+        let raised = if flags & UiFlags::UNDER_CURSOR != 0 {
+            UnderCursorDetours::during(this.expose_provenance(), context.expose_provenance(), draw)
+        } else {
+            draw();
+            false
+        };
         if flags & (UiFlags::VIEWS | UiFlags::HOVER) == 0 {
             return;
         }
-        Boundary::run((), || ScreenAdapter::with((), |adapter| adapter.rendered(this, context)));
+        Boundary::run((), || ScreenAdapter::with((), |adapter| adapter.rendered(this, context, raised)));
     }
 }

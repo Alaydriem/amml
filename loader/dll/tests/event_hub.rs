@@ -178,6 +178,7 @@ fn every_catalog_event_is_an_abi_event_and_the_other_way_round() {
         abi_event::<amml_abi::UsePressed>(),
         abi_event::<amml_abi::BuildBlock>(),
         abi_event::<amml_abi::ScreenRender>(),
+        abi_event::<amml_abi::ScreenRenderUnderCursor>(),
         abi_event::<amml_abi::ScreenClosing>(),
         abi_event::<amml_abi::ScreenChanged>(),
         abi_event::<amml_abi::ContainerSlotHover>(),

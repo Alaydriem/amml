@@ -417,6 +417,22 @@ fn the_ui_rows_name_the_hooks_and_reads_of_the_screen_lifecycle() {
 }
 
 #[test]
+fn the_under_cursor_row_needs_the_batch_hook_and_the_reads_that_find_the_held_item() {
+    let all = entries_of("ui.screen_render_under_cursor");
+    assert!(availability_of(&all, "ui.screen_render_under_cursor").shape.is_some());
+    for entry in [
+        "ScreenView.render",
+        "MinecraftUIRenderContext.beginSharedMeshBatch",
+        "ComponentRenderBatch.mComponents",
+        "UIComponent.mOwner",
+    ] {
+        assert!(all.contains(&entry), "{entry}");
+        let without: Vec<&str> = all.iter().copied().filter(|name| *name != entry).collect();
+        assert_eq!(availability_of(&without, "ui.screen_render_under_cursor").missing, vec![entry]);
+    }
+}
+
+#[test]
 fn the_draw_and_texture_rows_need_their_entries_and_ask_for_the_queue_optionally() {
     for id in ["ui.draw", "ui.textures"] {
         let all = entries_of(id);

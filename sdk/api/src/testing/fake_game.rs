@@ -638,6 +638,26 @@ impl FakeGame {
         dispatch
     }
 
+    /// Raises `ScreenRenderUnderCursor` for `view` of `screen`, as the loader does before the game draws the item on the
+    /// cursor: as `raise_screen_render`, but the container moves are refused.
+    pub fn raise_screen_render_under_cursor(
+        &self,
+        screen: crate::ScreenId,
+        view: crate::ViewId,
+        fake: &FakeScreen,
+    ) -> FakeDispatch {
+        let mut event = amml_abi::ScreenRenderUnderCursor {
+            header: Self::header::<amml_abi::ScreenRenderUnderCursor>(),
+            screen: screen.0,
+            view: view.0,
+            tick: 0,
+        };
+        self.state.ui().enter_under_cursor(view.0, screen.0, fake.clone());
+        let dispatch = self.raise_with_client(&mut event);
+        self.state.ui().leave();
+        dispatch
+    }
+
     /// `raise_screen_render`, then the moves the listeners made in the dispatch (`screen_actions`) are kept in `fake`: its
     /// slots and cursor are the screen's after the dispatch, so the next render starts from them.
     /// `raise_screen_render` works on a copy and leaves `fake` as it was.

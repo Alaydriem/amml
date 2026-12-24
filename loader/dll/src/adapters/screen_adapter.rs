@@ -7,15 +7,16 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use amml_abi::{
     AmmlEvent, AmmlEventContext, AmmlInputMode, AmmlPhase, AmmlPoint, AmmlRect, AmmlScreen, AmmlScreenKind, AmmlSize,
     AmmlSlotAt, AmmlStatus, AmmlThread, AmmlUiProfile, ContainerSlotHover, ContainerSlotUnhover, ScreenChanged,
-    ScreenClosing, ScreenRender,
+    ScreenClosing, ScreenRender, ScreenRenderUnderCursor,
 };
 use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
 use amml_msvc::MsvcString;
 use amml_runtime::{CollectionNames, PanelNames, ScreenBook, TopScreenWatch, UiScopeKind};
 
 use crate::{
-    ClientAdapter, ContainerAdapter, DispatchFinish, EventHub, InventoryAdapter, LoaderState, ObjectRead,
-    ScreenControllerDetours, ScreenDetours, ScreenLayout, SessionAdapter, ThreadNote, UiScope, UiTreeWalk,
+    ClientAdapter, ContainerAdapter, DispatchFinish, EventHub, HeldItemBatch, InventoryAdapter, LoaderState,
+    ObjectRead, ScreenControllerDetours, ScreenDetours, ScreenLayout, SessionAdapter, ThreadNote, UiScope, UiTreeWalk,
+    UnderCursorDetours,
 };
 
 static ADAPTER: OnceLock<ScreenAdapter> = OnceLock::new();
@@ -24,20 +25,24 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// `UIProfile IOptionRegistry::getUIProfile() const`: rcx the registry, the enum in eax.
 type ProfileFn = unsafe extern "C" fn(usize) -> i32;
 
-/// The screen lifecycle: `ui.screen_render`, `ui.screen_closing`, `ui.screen_changed`, the container hover events
-/// (`ui.container_slot_hover` and `ui.container_slot_unhover`, raised after the game's hover handlers) and the reads of
+/// The screen lifecycle: `ui.screen_render`, `ui.screen_render_under_cursor`, `ui.screen_closing`, `ui.screen_changed`, the
+/// container hover events (`ui.container_slot_hover` and `ui.container_slot_unhover`, raised after the game's hover handlers) and the reads of
 /// `ui.screen`.
 ///
 /// The detour on `ScreenView.render` gives the view and its controller ids (`ScreenBook`), notes the last view drawn
 /// for the top screen (`TopScreenWatch`) and, while a `ScreenRender` listener exists, raises the event inside a
 /// `UiScope`. The `ui` table answers only for the view of that running scope. With no listener of `ScreenRender`
 /// or `ScreenChanged` the detour does one relaxed load (`UiFlags`) and returns.
+///
+/// `ScreenRenderUnderCursor` comes from `UnderCursorDetours`, before the game draws the item on the cursor, or from
+/// `rendered` when the view drew no such item. It is always raised before the `ScreenRender` of the same draw.
 pub struct ScreenAdapter {
     state: &'static LoaderState,
     book: ScreenBook,
     watch: TopScreenWatch,
     layout: Option<ScreenLayout>,
     walk: Option<UiTreeWalk>,
+    held: Option<HeldItemBatch>,
     // The client ticks counted so far.
     tick: AtomicU64,
     // The UI profile read on the game thread at the last client tick; `PROFILE_UNKNOWN` before the first.
@@ -56,6 +61,7 @@ pub struct ScreenAdapter {
 impl ScreenAdapter {
     pub const SCREEN: &'static str = "ui.screen";
     pub const SCREEN_RENDER: &'static str = ScreenRender::ID;
+    pub const SCREEN_RENDER_UNDER_CURSOR: &'static str = ScreenRenderUnderCursor::ID;
     pub const SCREEN_CLOSING: &'static str = ScreenClosing::ID;
     pub const SCREEN_CHANGED: &'static str = ScreenChanged::ID;
     pub const CONTAINER_SLOT_HOVER: &'static str = ContainerSlotHover::ID;
@@ -95,6 +101,11 @@ impl ScreenAdapter {
         let hover_on = shaped(Self::CONTAINER_SLOT_HOVER) && ScreenDetours::hover_hook().install(state, Self::PRIORITY);
         let unhover_on =
             shaped(Self::CONTAINER_SLOT_UNHOVER) && ScreenDetours::unhover_hook().install(state, Self::PRIORITY);
+        let held = HeldItemBatch::new(state);
+        let under_cursor_on = render_on
+            && held.is_some()
+            && shaped(Self::SCREEN_RENDER_UNDER_CURSOR)
+            && UnderCursorDetours::begin_hook().install(state, Self::PRIORITY);
         let layout = ScreenLayout::new(state);
         let walk = UiTreeWalk::new(state);
         let ids_on = render_on && layout.is_some();
@@ -110,6 +121,7 @@ impl ScreenAdapter {
             watch: TopScreenWatch::new(),
             layout,
             walk,
+            held,
             tick: AtomicU64::new(0),
             profile: AtomicU8::new(Self::PROFILE_UNKNOWN),
             render_thread: ThreadNote::new(),
@@ -126,6 +138,7 @@ impl ScreenAdapter {
         for row in &mut rows {
             let on = match row.id {
                 Self::SCREEN_RENDER => render_on,
+                Self::SCREEN_RENDER_UNDER_CURSOR => under_cursor_on && ids_on,
                 // The top screen is matched by the root control name of the drawn views, a read of the view.
                 Self::SCREEN_CHANGED => reads_on,
                 Self::SCREEN_CLOSING => closing_on,
@@ -173,6 +186,7 @@ impl ScreenAdapter {
     fn is_own_row(row: &Availability) -> bool {
         [
             Self::SCREEN_RENDER,
+            Self::SCREEN_RENDER_UNDER_CURSOR,
             Self::SCREEN,
             Self::SCREEN_CLOSING,
             Self::SCREEN_CHANGED,
@@ -202,9 +216,51 @@ impl ScreenAdapter {
         AmmlEventContext { client: std::ptr::with_exposed_provenance::<c_void>(client), ..hub.context_on(thread) }
     }
 
-    /// After the game drew `view`: gives the ids, notes the view for the top screen and raises `ScreenRender`
-    /// inside a `UiScope` while a mod listens to it.
-    pub(crate) fn rendered(&self, view: *mut c_void, context: *mut c_void) {
+    // Whether the live `batch` draws the item on the cursor.
+    //
+    // Safety: as `HeldItemBatch::holds_held_item`.
+    pub(crate) unsafe fn holds_held_item(&self, batch: usize) -> bool {
+        // SAFETY: the caller's guarantee is passed on.
+        self.held.as_ref().is_some_and(|held| unsafe { held.holds_held_item(batch) })
+    }
+
+    /// Before the game draws the item on the cursor of the view at `view_address`, or after its draw when the view had
+    /// no such item: raises `ScreenRenderUnderCursor` while a mod listens to it.
+    pub(crate) fn under_cursor(&self, view_address: usize, context: usize) {
+        let Some(layout) = &self.layout else { return };
+        // SAFETY: `view_address` is the live `ScreenView` inside its own `render` call on this thread, whose
+        // `mController` member holds the controller pointer.
+        let Some(controller) = (unsafe { ObjectRead::pointer(view_address, layout.controller) }) else { return };
+        self.dispatch_under_cursor(controller, view_address, context);
+    }
+
+    // Raises `ScreenRenderUnderCursor` for the view at `view_address` of `controller`, inside a `UiScope` that refuses
+    // the container moves and whose draw calls go to the render context at `context`. After the last listener the
+    // images and the text the listeners queued are drawn.
+    fn dispatch_under_cursor(&self, controller: usize, view_address: usize, context: usize) {
+        let hub = self.state.events();
+        if !hub.has_listeners(ScreenRenderUnderCursor::ID) {
+            return;
+        }
+        let (screen, view) = self.book.note(controller, view_address);
+        let mut event = ScreenRenderUnderCursor {
+            header: EventHub::header::<ScreenRenderUnderCursor>(AmmlPhase::BEFORE),
+            screen,
+            view,
+            tick: self.tick.load(Ordering::Relaxed),
+        };
+        let _scope = UiScope::enter_with_context(UiScopeKind::ScreenRenderUnderCursor { view }, context);
+        let _finish = DispatchFinish::new(context);
+        hub.raise(&mut event, &self.context(None));
+    }
+
+    /// After the game drew `view`: raises `ScreenRenderUnderCursor` unless the draw did (`under_cursor_raised`), then
+    /// gives the ids, notes the view for the top screen and raises `ScreenRender` inside a `UiScope` while a mod
+    /// listens to it.
+    pub fn rendered(&self, view: *mut c_void, context: *mut c_void, under_cursor_raised: bool) {
+        if !under_cursor_raised {
+            self.under_cursor(view.expose_provenance(), context.expose_provenance());
+        }
         let Some(layout) = &self.layout else { return };
         let view_address = view.expose_provenance();
         // SAFETY: `view` is the live `ScreenView` the game passed to its own `render`, whose `mController`

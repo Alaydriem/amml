@@ -189,6 +189,7 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "ClientWaypoint.mVisible",
             "CommandRequestPacket.mCommand",
             "CommandRequestPacket.size",
+            "ComponentRenderBatch.mComponents",
             "CompoundTag.dtor",
             "CompoundTag.nodeVariantIndex",
             "CompoundTag.vtable",
@@ -366,6 +367,7 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "MinecraftGame.vtable",
             "MinecraftInputHandler.mInputHandler",
             "MinecraftPackets.createPacket",
+            "MinecraftUIRenderContext.beginSharedMeshBatch",
             "MinecraftUIRenderContext.drawImage",
             "MinecraftUIRenderContext.drawRectangle",
             "MinecraftUIRenderContext.drawText",
@@ -487,6 +489,7 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "TextureGroup.unloadTexture",
             "TextureGroup.uploadTexture",
             "Timer.advanceTime",
+            "UIComponent.mOwner",
             "UIControl._setCachedPosition",
             "UIControl.mCachedPosition",
             "UIControl.mCachedPositionDirty",
@@ -608,7 +611,7 @@ fn start_logs_coverage_defers_the_heap_check_and_works_once() {
     assert!(LoaderState::get().is_some());
     assert!(paths.mods.is_dir());
     let log = LogFile::wait_for(&paths.logs.join("loader.log"), "deferred");
-    assert!(log.contains("resolved 0/501"), "{log}");
+    assert!(log.contains("resolved 0/504"), "{log}");
     assert!(log.contains("game heap round trip deferred"), "{log}");
     assert!(!log.contains("game heap ok"), "{log}");
     assert!(StandaloneHost::start(&paths, 0x1000).is_err());

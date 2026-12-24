@@ -6,10 +6,11 @@ use amml_abi::{
     InputLeaseResumed, InputLeaseSuspended, InventoryRequestDone, ItemHovertext, ItemUse, ItemUseOnBlock,
     JoinServerResult, JoinStarted, KeyInput, LatencyBarrier, LocatorBarIconDraw, LookDelta, ModsLoaded, MouseGrab,
     MouseInput, PacketWire, PlayerAttack, PlayerListUpdate, PlayerMoveInput, PlayerMoved, PlayerSkinChanged,
-    ProviderGone, ProviderReady, RenderDeviceReset, ScreenChanged, ScreenClosing, ScreenRender, ScreenshotTaken,
-    ScreenshotWritten, ServerJoinStarting, Shutdown, SurfaceLost, SwapChainResize, SwapChainResized, TexturesReloaded,
-    TimeStepApplied, UiPointer, UiScroll, UsePressed, WindowChanged, WindowChar, WindowCursor, WindowFocus,
-    WindowPointer, WindowSize, WorldJoined, WorldLeft, WorldRendered, WorldStorageClosed, WorldStorageOpened,
+    ProviderGone, ProviderReady, RenderDeviceReset, ScreenChanged, ScreenClosing, ScreenRender,
+    ScreenRenderUnderCursor, ScreenshotTaken, ScreenshotWritten, ServerJoinStarting, Shutdown, SurfaceLost,
+    SwapChainResize, SwapChainResized, TexturesReloaded, TimeStepApplied, UiPointer, UiScroll, UsePressed,
+    WindowChanged, WindowChar, WindowCursor, WindowFocus, WindowPointer, WindowSize, WorldJoined, WorldLeft,
+    WorldRendered, WorldStorageClosed, WorldStorageOpened,
 };
 
 /// An event a mod can listen to.
@@ -113,6 +114,7 @@ abi_events!(
     UsePressed,
     BuildBlock,
     ScreenRender,
+    ScreenRenderUnderCursor,
     ScreenClosing,
     ScreenChanged,
     ContainerSlotHover,

@@ -1068,6 +1068,20 @@ static PLAYER_PICK_RANGE: [AdapterShape; 2] = [
 // The screen views: the detour on the view draw, and the render context the draw writes to.
 static UI_SCREEN_RENDER: [AdapterShape; 1] =
     AdapterShape::single("default", &["ScreenView.render", "MinecraftUIRenderContext.mScreenContext"]);
+// The same draw, raised before the batch that holds the item on the cursor: the detour on the start of a batch, and
+// the reads that find the control of that item by its name.
+static UI_SCREEN_RENDER_UNDER_CURSOR: [AdapterShape; 1] = AdapterShape::single(
+    "default",
+    &[
+        "ScreenView.render",
+        "MinecraftUIRenderContext.mScreenContext",
+        "MinecraftUIRenderContext.vtable",
+        "MinecraftUIRenderContext.beginSharedMeshBatch",
+        "ComponentRenderBatch.mComponents",
+        "UIComponent.mOwner",
+        "UIControl.mName",
+    ],
+);
 // The reads of one screen view: its controller and size, the pointer and input mode, the visual tree walk to the
 // content panel (names, children, cached position and size, visibility), the UI profile option of the client, and
 // the container test of the controller.
@@ -1475,7 +1489,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 158] = [
+static NEEDS: [AdapterNeed; 159] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1604,6 +1618,7 @@ static NEEDS: [AdapterNeed; 158] = [
     AdapterNeed::event("client.idle_screen_open", &IDLE_SCREEN_OPEN),
     AdapterNeed::area("client.title_screen", &IDLE_SCREEN_OPEN),
     AdapterNeed::event("ui.screen_render", &UI_SCREEN_RENDER),
+    AdapterNeed::event("ui.screen_render_under_cursor", &UI_SCREEN_RENDER_UNDER_CURSOR),
     AdapterNeed::area_at("ui.screen", 2, &UI_SCREEN),
     AdapterNeed::event("ui.screen_closing", &UI_SCREEN_CLOSING),
     AdapterNeed::event("ui.screen_changed", &UI_SCREEN_CHANGED),

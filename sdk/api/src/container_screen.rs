@@ -5,7 +5,8 @@ use amml_abi::{AmmlContainerAction, AmmlInventoryTable, AmmlScreenKind, AmmlSlot
 
 use crate::{Amount, ApiError, Collection, ItemSnapshot, ItemView, ScreenId, ScreenKind, SlotAt, ViewId};
 
-/// The container screen of a `ScreenRender` view (a chest, a barrel, the player inventory and the like), as
+/// The container screen of a `ScreenRender` or `ScreenRenderUnderCursor` view (a chest, a barrel, the player
+/// inventory and the like), as
 /// `ScreenRenderExt::container_screen` gives it, for the call of the listener that got the event.
 ///
 /// It reads the slots and the cursor, and makes the moves of the game's own buttons: the game predicts the move, sends
