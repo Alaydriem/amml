@@ -6,7 +6,7 @@ use amml_abi::{
     AppFocusGained, AppFocusLost, BlockChanged, BlockEntityPass, BuildBlock, CameraInstructionReceived, CameraSetup,
     ChatMessageAdded, ConnectionStarted, ContainerSlotHover, ContainerSlotUnhover, FrameEnd, FrameUpdate,
     ItemHovertext, LatencyBarrier, LocatorBarIconDraw, PacketWire, PlayerListUpdate, PlayerMoved, PlayerSkinChanged,
-    ScreenChanged, ScreenRender, UiPointer, UiScroll, UsePressed, WorldRendered,
+    ScreenChanged, ScreenRender, ScreenRenderUnderCursor, UiPointer, UiScroll, UsePressed, WorldRendered,
 };
 use amml_data::{AdapterCatalog, NeedKind};
 use amml_runtime::{CallOutcome, DispatchReport, EventBus, HeaderStamp, ListenError, ListenerId};
@@ -14,7 +14,8 @@ use amml_runtime::{CallOutcome, DispatchReport, EventBus, HeaderStamp, ListenErr
 use crate::{
     BlockEntityDetours, BlockListener, Boundary, CameraDetours, ChatDetours, CurrentMod, DeferredDisable, FocusAdapter,
     FocusGainedDetours, GameGate, HandlerDetours, HovertextDetours, LocatorBarDetours, ModListener, PacketDetours,
-    PlayerMovedDetours, RenderLevelDetours, ScreenDetours, TimeDetours, UiInputDetours, UseBuildDetours, WireDetours,
+    PlayerMovedDetours, RenderLevelDetours, ScreenDetours, TimeDetours, UiInputDetours, UnderCursorDetours,
+    UseBuildDetours, WireDetours,
 };
 
 // What runs after each listener call; true when that listener panicked.
@@ -236,12 +237,14 @@ impl EventHub {
         self.bus.lowest_version(event)
     }
 
-    // Tells the screen detours whether a listener of `ScreenRender`, `ScreenChanged` or a container hover event exists,
+    // Tells the screen detours whether a listener of a draw event, `ScreenChanged` or a container hover event exists,
     // after every change of the listener set. A detour reads that one flag and nothing else on its hot path.
     fn refresh_flags(&self) {
         let _guard = self.refresh.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let under_cursor = self.bus.has_listeners(ScreenRenderUnderCursor::ID);
         let wanted = self.bus.has_listeners(ScreenRender::ID) || self.bus.has_listeners(ScreenChanged::ID);
-        ScreenDetours::set_views_wanted(wanted);
+        ScreenDetours::set_views_wanted(wanted || under_cursor);
+        UnderCursorDetours::set_wanted(under_cursor);
         let hover = self.bus.has_listeners(ContainerSlotHover::ID) || self.bus.has_listeners(ContainerSlotUnhover::ID);
         ScreenDetours::set_hover_wanted(hover);
         UiInputDetours::set_pointer_wanted(self.bus.has_listeners(UiPointer::ID));

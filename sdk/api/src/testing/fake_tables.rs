@@ -893,6 +893,15 @@ impl FakeTables {
         Ok((state, screen))
     }
 
+    // `ui_container_check` for a call that moves items: a `ScreenRenderUnderCursor` dispatch refuses it.
+    fn ui_container_move_check(view: u64) -> Result<(std::rc::Rc<FakeState>, FakeScreen), AmmlStatus> {
+        let (state, screen) = Self::ui_container_check(view)?;
+        if state.ui().refuses_moves() {
+            return Err(AmmlStatus::REFUSED);
+        }
+        Ok((state, screen))
+    }
+
     // Whether `slot` names a collection of the API and an index in the range every call takes.
     fn slot_is_valid(slot: AmmlSlotAt) -> bool {
         slot.collection < AmmlSlotAt::OTHER && (0..=AmmlSlotAt::MAX_INDEX).contains(&slot.index)
@@ -985,7 +994,7 @@ impl FakeTables {
             AmmlAmount::KIND_COUNT => crate::Amount::Count(amount.count),
             _ => crate::Amount::Whole,
         };
-        let result = Self::ui_container_check(view).and_then(|(state, screen)| {
+        let result = Self::ui_container_move_check(view).and_then(|(state, screen)| {
             if slot_used && screen.slot(slot.collection, slot.index).is_none() {
                 return Err(AmmlStatus::INVALID_ARGUMENT);
             }
@@ -1018,7 +1027,7 @@ impl FakeTables {
         if out_swapped.is_null() || !Self::slot_is_valid(a) || !Self::slot_is_valid(b) {
             return AmmlStatus::INVALID_ARGUMENT;
         }
-        let result = Self::ui_container_check(view).and_then(|(state, screen)| {
+        let result = Self::ui_container_move_check(view).and_then(|(state, screen)| {
             for slot in [a, b] {
                 if screen.slot(slot.collection, slot.index).is_none() {
                     return Err(AmmlStatus::INVALID_ARGUMENT);
@@ -1574,6 +1583,9 @@ impl FakeTables {
             Ok(fake) => fake,
             Err(status) => return status,
         };
+        if state.ui().refuses_moves() {
+            return AmmlStatus::REFUSED;
+        }
         if !fake.local_player || player.addr() != state.player_handle() {
             return AmmlStatus::REFUSED;
         }
@@ -1621,6 +1633,9 @@ impl FakeTables {
             Ok(fake) => fake,
             Err(status) => return status,
         };
+        if state.ui().refuses_moves() {
+            return AmmlStatus::REFUSED;
+        }
         if !fake.local_player || player.addr() != state.player_handle() {
             return AmmlStatus::REFUSED;
         }

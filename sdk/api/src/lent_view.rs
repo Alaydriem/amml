@@ -1,6 +1,7 @@
 use amml_abi::{AmmlInventoryTable, AmmlUiTable};
 
-/// One `ScreenRender` call in progress: the address of the event the listener got, the loader ui table, the loader
+/// One `ScreenRender` or `ScreenRenderUnderCursor` call in progress: the address of the event the listener
+/// got, the loader ui table, the loader
 /// inventory table (the stacks of a container screen are read through it) and the module of the listener.
 #[derive(Clone, Copy)]
 pub(crate) struct LentView {

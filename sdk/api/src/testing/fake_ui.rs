@@ -8,6 +8,9 @@ use crate::testing::fake_screen::FakeScreen;
 #[derive(Default)]
 pub(crate) struct FakeUi {
     running: RefCell<Vec<(u64, u64, FakeScreen)>>,
+    // For each running dispatch, whether it takes the calls that move items: `ScreenRender` does,
+    // `ScreenRenderUnderCursor` not.
+    takes_moves: RefCell<Vec<bool>>,
     draws: RefCell<Vec<String>>,
     actions: RefCell<Vec<String>>,
     // The stack handles lent in the running dispatch; a move forgets them, as the loader does.
@@ -29,7 +32,21 @@ impl FakeUi {
     /// A `ScreenRender` dispatch of `view` of the screen with id `screen` starts.
     pub(crate) fn enter(&self, view: u64, screen_id: u64, screen: FakeScreen) {
         self.running.borrow_mut().push((view, screen_id, screen));
+        self.takes_moves.borrow_mut().push(true);
         self.lent.borrow_mut().clear();
+    }
+
+    /// `enter` for a `ScreenRenderUnderCursor` dispatch, which refuses the container moves.
+    pub(crate) fn enter_under_cursor(&self, view: u64, screen_id: u64, screen: FakeScreen) {
+        self.enter(view, screen_id, screen);
+        if let Some(takes) = self.takes_moves.borrow_mut().last_mut() {
+            *takes = false;
+        }
+    }
+
+    /// Whether a running dispatch refuses the calls that move items, as the loader does.
+    pub(crate) fn refuses_moves(&self) -> bool {
+        self.takes_moves.borrow().contains(&false)
     }
 
     /// Records one draw call.
@@ -81,6 +98,7 @@ impl FakeUi {
 
     /// The innermost dispatch ends; gives its screen with the moves the dispatch made.
     pub(crate) fn leave(&self) -> Option<FakeScreen> {
+        self.takes_moves.borrow_mut().pop();
         self.running.borrow_mut().pop().map(|(_, _, screen)| screen)
     }
 

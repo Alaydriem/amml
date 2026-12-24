@@ -1307,6 +1307,13 @@ resolved "CommandRequestPacket.size" {
   fingerprint = "3892c925e3caa6b3"
 }
 
+resolved "ComponentRenderBatch.mComponents" {
+  kind        = "field"
+  value       = "0xb8"
+  recipes     = 2
+  fingerprint = "04a6481468883261"
+}
+
 resolved "CompoundTag.dtor" {
   kind        = "function"
   value       = "0x3c9ce60"
@@ -2735,6 +2742,13 @@ resolved "MinecraftPackets.createPacket" {
   fingerprint = "bdd937d0107876e1"
 }
 
+resolved "MinecraftUIRenderContext.beginSharedMeshBatch" {
+  kind        = "vslot"
+  value       = "0xb"
+  recipes     = 2
+  fingerprint = "bbdefe33032cb24b"
+}
+
 resolved "MinecraftUIRenderContext.drawImage" {
   kind        = "vslot"
   value       = "0x8"
@@ -3629,6 +3643,13 @@ resolved "Timer.advanceTime" {
   value       = "0x30380b0"
   recipes     = 2
   fingerprint = "35897c671965a1b2"
+}
+
+resolved "UIComponent.mOwner" {
+  kind        = "field"
+  value       = "0x8"
+  recipes     = 2
+  fingerprint = "4ebea4e1b721881f"
 }
 
 resolved "UIControl._setCachedPosition" {

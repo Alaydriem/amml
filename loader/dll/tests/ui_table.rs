@@ -617,15 +617,15 @@ fn a_bad_action_amount_or_output_is_invalid_argument() {
 }
 
 #[test]
-fn moves_are_refused_off_the_game_thread() {
+fn moves_are_refused_off_the_game_thread_and_under_the_cursor() {
     let harness = start();
     ScreenAdapter::install(harness.state);
     harness.state.areas().offer(ScreenAdapter::SCREEN, 2);
     SessionGame::frame();
     let (_, view) = ScreenAdapter::get().unwrap().book().note(CONTROLLER, VIEW);
     let table = table(&harness);
-    let on_thread = |view: u64| {
-        let _scope = UiScope::enter(UiScopeKind::ScreenRender { view });
+    let in_scope = |kind: UiScopeKind| {
+        let _scope = UiScope::enter(kind);
         // SAFETY: the table is live and every output is a live local.
         unsafe {
             let mut swapped = 0u8;
@@ -636,6 +636,10 @@ fn moves_are_refused_off_the_game_thread() {
         }
     };
 
+    let on_thread = |view: u64| in_scope(UiScopeKind::ScreenRender { view });
+
+    // The game is in the middle of its draw in a `ScreenRenderUnderCursor` dispatch.
+    assert_eq!(in_scope(UiScopeKind::ScreenRenderUnderCursor { view }), [AmmlStatus::REFUSED; 2]);
     // On the game thread the call passes the thread check and stops at the missing game layout.
     assert_eq!(on_thread(view), [AmmlStatus::NOT_AVAILABLE; 2]);
     // The same call, with a running scope, from another thread is refused for the thread.

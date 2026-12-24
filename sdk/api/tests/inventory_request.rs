@@ -1,10 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use amml_abi::{AmmlStatus, ClientTick, InventoryRequestDone};
+use amml_abi::{AmmlStatus, ClientTick, InventoryRequestDone, ScreenRenderUnderCursor};
+use amml_api::testing::fake_screen::FakeScreen;
 use amml_api::testing::{FakeClient, FakeGame};
 use amml_api::{
     ApiError, Area, BlockHandle, HookOrder, InventoryMove, InventoryRequestDoneExt, RequestId, RequestOptions,
-    RequestOutcome, Screen,
+    RequestOutcome, Screen, ScreenId, ViewId,
 };
 
 type Asked = Arc<Mutex<Vec<Result<RequestId, ApiError>>>>;
@@ -216,4 +217,28 @@ fn request_pick_above_the_hotbar_is_refused() {
     let block = BlockHandle::for_test(7);
 
     assert_eq!(ask(&fake, move |inventory| inventory.request_pick(block, 9)), Err(ApiError::Refused));
+}
+
+#[test]
+fn a_request_under_the_cursor_is_refused_and_records_nothing() {
+    let fake = FakeGame::new();
+    serving(&fake, Screen::Hud);
+    fake.offer::<ScreenRenderUnderCursor>();
+    let asked: Asked = Arc::new(Mutex::new(Vec::new()));
+    let record = asked.clone();
+    let _listener = fake
+        .ctx()
+        .events()
+        .listen::<ScreenRenderUnderCursor>(HookOrder::NORMAL, move |_, at| {
+            let inventory = at.client().and_then(|client| client.local_player()).and_then(|player| player.inventory());
+            let moves = [InventoryMove::Swap { a: 0, b: 9 }];
+            let options = RequestOptions { hidden_open: false, predict: true };
+            record.lock().unwrap().push(inventory.unwrap().request_moves(&moves, options));
+        })
+        .unwrap();
+
+    fake.raise_screen_render_under_cursor(ScreenId(1), ViewId(2), &FakeScreen::default());
+
+    assert_eq!(*asked.lock().unwrap(), [Err(ApiError::Refused)]);
+    assert!(fake.requests().is_empty());
 }

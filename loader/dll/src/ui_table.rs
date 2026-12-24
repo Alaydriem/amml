@@ -158,7 +158,7 @@ impl UiTable {
             if !known || (slot_used && !Self::slot_is_valid(slot)) || ContainerTransferAmount::new(amount).is_none() {
                 return AmmlStatus::INVALID_ARGUMENT;
             }
-            if let Err(status) = ContainerAdapter::require_game_thread() {
+            if let Err(status) = ContainerAdapter::require_move() {
                 return status;
             }
             match Self::container(view, |adapter, controller, kind| {
@@ -175,7 +175,7 @@ impl UiTable {
             if out_swapped.is_null() || !Self::slot_is_valid(a) || !Self::slot_is_valid(b) {
                 return AmmlStatus::INVALID_ARGUMENT;
             }
-            if let Err(status) = ContainerAdapter::require_game_thread() {
+            if let Err(status) = ContainerAdapter::require_move() {
                 return status;
             }
             match Self::container(view, |adapter, controller, kind| adapter.swap(controller, kind, a, b)) {

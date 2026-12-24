@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use amml_abi::{ContainerSlotHover, ContainerSlotUnhover, ScreenRender};
+use amml_abi::{ContainerSlotHover, ContainerSlotUnhover, ScreenRender, ScreenRenderUnderCursor};
 use amml_api::testing::fake_screen::FakeScreen;
 use amml_api::testing::{FakeClient, FakeGame, FakeInventory, FakeItem, FakeSlots};
 use amml_api::{
@@ -22,6 +22,7 @@ const DIAMOND: FakeItem = FakeItem { type_name: "minecraft:diamond", count: 3, m
 fn serving() -> FakeGame {
     let fake = FakeGame::new();
     fake.offer::<ScreenRender>();
+    fake.offer::<ScreenRenderUnderCursor>();
     fake.offer::<ContainerSlotHover>();
     fake.offer::<ContainerSlotUnhover>();
     fake.offer_area(Area::UI_SCREEN.at(2));
@@ -379,4 +380,29 @@ fn the_moves_of_a_render_apply_to_the_screen_the_test_holds() {
     let copy = chest();
     fake.raise_screen_render(ScreenId(7), ViewId(9), &copy);
     assert_eq!(copy.slots.hotbar[3].map(|item| item.type_name), Some("minecraft:diamond"));
+}
+
+#[test]
+fn a_move_under_the_cursor_is_refused_and_the_reads_answer() {
+    let fake = serving();
+    let seen = Arc::new(Mutex::new(None));
+    let record = seen.clone();
+    let _listener = fake
+        .ctx()
+        .events()
+        .listen::<ScreenRenderUnderCursor>(HookOrder::NORMAL, move |event, _| {
+            let container = event.container_screen().unwrap();
+            let at = SlotAt { collection: Collection::Container, index: 0 };
+            *record.lock().unwrap() = Some((
+                container.slots(Collection::Container).map(|slots| slots.len()),
+                container.take_all(at),
+                container.swap(at, at),
+            ));
+        })
+        .unwrap();
+
+    fake.raise_screen_render_under_cursor(ScreenId(1), ViewId(2), &chest());
+
+    assert_eq!(seen.lock().unwrap().take(), Some((Some(27), Err(ApiError::Refused), Err(ApiError::Refused))));
+    assert!(fake.screen_actions().is_empty());
 }

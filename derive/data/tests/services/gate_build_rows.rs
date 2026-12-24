@@ -78,3 +78,19 @@ fn every_contract_row_has_a_shape_on_1_26_65_1() {
 fn every_contract_row_has_a_shape_on_1_26_70_3() {
     check_build("6aff85c6-40f68c25bd19613b.hcl");
 }
+
+// Rows that came after 1.26.65.1: the gate builds have them, the older data files do not.
+fn check_newer_rows(file: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data").join(file);
+    let data = BuildDataStore::read(&path).unwrap();
+    let rows = AdapterCatalog::availability(&|name| data.entries.contains_key(&EntryId(name.to_string())));
+    let row = rows.iter().find(|row| row.id == "ui.screen_render_under_cursor").unwrap();
+    assert_eq!(row.kind, NeedKind::Event);
+    assert!(row.shape.is_some(), "{file}: {row:?}");
+}
+
+#[test]
+fn the_under_cursor_row_has_a_shape_on_both_gate_builds() {
+    check_newer_rows("6aff85c6-40f68c25bd19613b.hcl");
+    check_newer_rows("6b1c57c1-68a616ef3d913448.hcl");
+}

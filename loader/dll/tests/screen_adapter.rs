@@ -1,15 +1,19 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
-use amml::{LoaderState, ModListener, ScreenAdapter, ScreenDetours, SessionAdapter, TexturePump, UiFlags, UiScope};
+use amml::{
+    LoaderState, ModListener, ScreenAdapter, ScreenDetours, SessionAdapter, TexturePump, UiFlags, UiScope,
+    UnderCursorDetours,
+};
 use amml_abi::{
     AmmlApi, AmmlBand, AmmlEventContext, AmmlEventHeader, AmmlServices, AmmlSize, AmmlSlotAt, AmmlStatus,
-    ContainerSlotHover, ContainerSlotUnhover, ScreenRender,
+    ContainerSlotHover, ContainerSlotUnhover, ScreenRender, ScreenRenderUnderCursor,
 };
+use amml_data::{EntryKind, Resolved};
 use amml_msvc::{MsvcHeap, MsvcString};
 use amml_runtime::UiScopeKind;
 
-use crate::support::{Harness, SessionGame};
+use crate::support::{Harness, SessionGame, TestHeap};
 
 const CONTROLLER: usize = 0x5000;
 const VIEW: usize = 0x6000;
@@ -254,4 +258,229 @@ fn a_hover_with_no_listener_raises_nothing() {
     );
 
     assert!(HOVERED.lock().unwrap().is_empty());
+}
+
+// The two draw events in the order they came, each with its view id, and `item` where the stand-in game draws the item
+// on the cursor.
+static DRAWN: Mutex<Vec<(&str, u64)>> = Mutex::new(Vec::new());
+
+unsafe extern "C" fn on_under(event: *mut AmmlEventHeader, _: *const AmmlEventContext, _: *mut c_void) -> AmmlStatus {
+    // SAFETY: the loader raises `ui.screen_render_under_cursor` with a `ScreenRenderUnderCursor`.
+    let view = unsafe { (*event.cast::<ScreenRenderUnderCursor>()).view };
+    assert_eq!(UiScope::current(), Some(UiScopeKind::ScreenRenderUnderCursor { view }));
+    DRAWN.lock().unwrap().push(("under", view));
+    AmmlStatus::OK
+}
+
+unsafe extern "C" fn on_after(event: *mut AmmlEventHeader, _: *const AmmlEventContext, _: *mut c_void) -> AmmlStatus {
+    // SAFETY: the loader raises `ui.screen_render` with a `ScreenRender`.
+    DRAWN.lock().unwrap().push(("after", unsafe { (*event.cast::<ScreenRender>()).view }));
+    AmmlStatus::OK
+}
+
+const RENDER_CONTEXT: usize = 0x9000;
+// Where the stand-in objects hold their members, in pointers.
+const CONTROLLER_AT: usize = 3;
+const COMPONENTS_AT: usize = 2;
+const OWNER_AT: usize = 1;
+const NAME_AT: usize = 4;
+
+// A stand-in batch: one component for each control name, each with its control. `None` is a component with no control.
+struct Batch {
+    head: [usize; COMPONENTS_AT + 2],
+    _components: Vec<[usize; OWNER_AT + 1]>,
+    _controls: Vec<([usize; NAME_AT], MsvcString)>,
+    _vector: Vec<usize>,
+}
+
+impl Batch {
+    fn new(names: &[Option<&str>]) -> Self {
+        assert_eq!(std::mem::offset_of!(([usize; NAME_AT], MsvcString), 1), NAME_AT * 8);
+        // SAFETY: the test heap serves the text of a name that is not inline.
+        let text = |name: &str| unsafe { MsvcString::new_in(&TestHeap::heap(), name) }.unwrap();
+        // Each list is complete before its addresses are taken, so it does not move after that.
+        let controls: Vec<_> = names.iter().flatten().map(|name| ([0usize; NAME_AT], text(name))).collect();
+        let mut owners = controls.iter().map(|control| std::ptr::from_ref(control).expose_provenance());
+        let components: Vec<_> = names.iter().map(|name| [0, name.map_or(0, |_| owners.next().unwrap())]).collect();
+        let vector: Vec<_> =
+            components.iter().map(|component| std::ptr::from_ref(component).expose_provenance()).collect();
+        let range = vector.as_ptr_range();
+        let head = [0, 0, range.start.expose_provenance(), range.end.expose_provenance()];
+        Self { head, _components: components, _controls: controls, _vector: vector }
+    }
+
+    fn address(&self) -> usize {
+        self.head.as_ptr().expose_provenance()
+    }
+
+    // What the detour does before the game starts this batch.
+    fn begin(&self, context: usize) {
+        // SAFETY: the batch, its components and their controls live as long as `self`.
+        unsafe { UnderCursorDetours::before_batch(context, self.address()) };
+    }
+}
+
+// A stand-in `ScreenView` with its controller.
+fn view_of(controller: usize) -> Box<[usize; CONTROLLER_AT + 1]> {
+    Box::new([0, 0, 0, controller])
+}
+
+// The harness with the member offsets of the stand-in views, batches, components and controls.
+fn draw_start() -> Harness {
+    let field = |value: usize| Resolved { kind: EntryKind::Field, value: value as u64, recipes_agreeing: 2 };
+    let mut entries = SessionGame::entries(&[]);
+    entries.extend([
+        ("ScreenView.mController", field(CONTROLLER_AT * 8)),
+        ("ScreenView.mSize", field(0)),
+        ("ScreenView.mPointerLocationPrevious", field(0)),
+        ("ScreenView.mInputMode", field(0)),
+        ("ScreenController.isContainerScreen", field(0)),
+        ("ClientInstance.getOptions", field(0)),
+        ("IOptionRegistry.getUIProfile", field(0)),
+        ("ComponentRenderBatch.mComponents", field(COMPONENTS_AT * 8)),
+        ("UIComponent.mOwner", field(OWNER_AT * 8)),
+        ("UIControl.mName", field(NAME_AT * 8)),
+    ]);
+    let harness = Harness::start_with_entries(&entries);
+    SessionAdapter::install(harness.state);
+    ScreenAdapter::install(harness.state);
+    harness.state.events().offer("ui.screen_render", 1);
+    harness.state.events().offer("ui.screen_render_under_cursor", 1);
+    SessionGame::frame();
+    DRAWN.lock().unwrap().clear();
+    harness
+}
+
+// One draw of `view` as the detour on `ScreenView.render` runs it, with `draw` as the game's own draw.
+fn draw_view(view: &[usize; CONTROLLER_AT + 1], draw: impl FnOnce()) {
+    let address = view.as_ptr().expose_provenance();
+    let raised = UnderCursorDetours::during(address, RENDER_CONTEXT, draw);
+    ScreenAdapter::get().unwrap().rendered(
+        std::ptr::with_exposed_provenance_mut(address),
+        std::ptr::with_exposed_provenance_mut(RENDER_CONTEXT),
+        raised,
+    );
+}
+
+fn drawn() -> Vec<&'static str> {
+    DRAWN.lock().unwrap().iter().map(|(what, _)| *what).collect()
+}
+
+fn note_item() {
+    DRAWN.lock().unwrap().push(("item", 0));
+}
+
+#[test]
+fn the_event_comes_before_the_batch_of_the_held_item_and_once() {
+    let harness = draw_start();
+    listen(&harness, "ui.screen_render_under_cursor", on_under);
+    listen(&harness, "ui.screen_render", on_after);
+    let slots = Batch::new(&[Some("item_renderer"), None, Some("durability_bar")]);
+    let held = Batch::new(&[Some("item_renderer"), Some("selected_item_icon")]);
+
+    draw_view(&view_of(CONTROLLER), || {
+        slots.begin(RENDER_CONTEXT);
+        assert!(drawn().is_empty());
+        held.begin(RENDER_CONTEXT);
+        note_item();
+        held.begin(RENDER_CONTEXT);
+    });
+
+    assert_eq!(drawn(), ["under", "item", "after"]);
+    let seen = DRAWN.lock().unwrap().clone();
+    assert_eq!(seen[0].1, seen[2].1);
+    assert_ne!(seen[0].1, 0);
+}
+
+#[test]
+fn with_no_held_item_the_event_comes_once_after_the_draw() {
+    let harness = draw_start();
+    listen(&harness, "ui.screen_render_under_cursor", on_under);
+    listen(&harness, "ui.screen_render", on_after);
+    // A resource pack that names the control in another way gives the same.
+    let renamed = Batch::new(&[Some("selected_item_icon_2"), Some("my_held_item")]);
+    let empty = Batch::new(&[]);
+
+    draw_view(&view_of(CONTROLLER), || {
+        renamed.begin(RENDER_CONTEXT);
+        empty.begin(RENDER_CONTEXT);
+        note_item();
+    });
+
+    assert_eq!(drawn(), ["item", "under", "after"]);
+}
+
+#[test]
+fn two_views_in_one_frame_give_one_event_each() {
+    let harness = draw_start();
+    listen(&harness, "ui.screen_render_under_cursor", on_under);
+    let held = Batch::new(&[Some("selected_item_icon")]);
+    let (below, top) = (view_of(CONTROLLER), view_of(CONTROLLER + 0x100));
+
+    draw_view(&below, || {});
+    draw_view(&top, || held.begin(RENDER_CONTEXT));
+
+    let seen = DRAWN.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2);
+    assert_ne!(seen[0].1, seen[1].1);
+}
+
+#[test]
+fn a_view_drawn_inside_another_leaves_the_outer_one_its_event() {
+    let harness = draw_start();
+    listen(&harness, "ui.screen_render_under_cursor", on_under);
+    let held = Batch::new(&[Some("selected_item_icon")]);
+    let (outer, inner) = (view_of(CONTROLLER), view_of(CONTROLLER + 0x100));
+
+    draw_view(&outer, || {
+        draw_view(&inner, || held.begin(RENDER_CONTEXT));
+        note_item();
+    });
+
+    assert_eq!(drawn(), ["under", "item", "under"]);
+}
+
+#[test]
+fn a_batch_of_another_context_or_outside_a_view_raises_nothing() {
+    let harness = draw_start();
+    listen(&harness, "ui.screen_render_under_cursor", on_under);
+    let held = Batch::new(&[Some("selected_item_icon")]);
+
+    held.begin(RENDER_CONTEXT);
+    let raised = UnderCursorDetours::during(VIEW, RENDER_CONTEXT, || held.begin(RENDER_CONTEXT + 8));
+
+    assert!(!raised);
+    assert!(drawn().is_empty());
+}
+
+#[test]
+fn without_a_listener_of_the_event_no_batch_is_read() {
+    let harness = draw_start();
+    listen(&harness, "ui.screen_render", on_after);
+    assert!(!UnderCursorDetours::wanted());
+
+    // An address that no read survives: the batch must not be touched.
+    // SAFETY: with no listener the batch is not read.
+    let raised = UnderCursorDetours::during(VIEW, RENDER_CONTEXT, || unsafe {
+        UnderCursorDetours::before_batch(RENDER_CONTEXT, 0x10);
+    });
+    assert!(!raised);
+
+    let id = listen(&harness, "ui.screen_render_under_cursor", on_under);
+    assert_eq!(UiFlags::load(), UiFlags::VIEWS | UiFlags::UNDER_CURSOR);
+    harness.state.events().unlisten(id);
+    assert_eq!(UiFlags::load(), UiFlags::VIEWS);
+}
+
+#[test]
+fn a_listener_of_the_event_alone_makes_the_view_detour_work() {
+    let harness = draw_start();
+    let id = listen(&harness, "ui.screen_render_under_cursor", on_under);
+    assert!(ScreenDetours::views_wanted());
+
+    draw_view(&view_of(CONTROLLER), || {});
+    assert_eq!(drawn(), ["under"]);
+
+    harness.state.events().unlisten(id);
+    assert_eq!(UiFlags::load(), 0);
 }

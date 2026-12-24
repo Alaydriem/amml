@@ -77,8 +77,8 @@ pub type UiContainerItemFn =
 /// Lends the stack on the cursor of the container screen of `view`, as `UiContainerItemFn`.
 pub type UiContainerCursorFn = unsafe extern "C" fn(view: u64, out_stack: *mut *const c_void) -> AmmlStatus;
 /// Makes `action` on `slot` of the container screen of `view`, as the game's own button does. `amount` is read only
-/// by `DROP_SLOT` and `DROP_CURSOR`; `slot` is ignored by `DROP_CURSOR`. `REFUSED` outside the `ScreenRender` call of a
-/// container view.
+/// by `DROP_SLOT` and `DROP_CURSOR`; `slot` is ignored by `DROP_CURSOR`. `REFUSED` in a `ScreenRenderUnderCursor` call,
+/// and outside the `ScreenRender` call of a container view.
 pub type UiContainerActionFn =
     unsafe extern "C" fn(view: u64, action: AmmlContainerAction, slot: AmmlSlotAt, amount: AmmlAmount) -> AmmlStatus;
 /// Swaps the stacks of slots `a` and `b` of the container screen of `view`. `out_swapped` is 1 when the game made the
@@ -156,8 +156,9 @@ pub type UiIconReleaseFn = unsafe extern "C" fn(module: AmmlStr, icon: AmmlInlin
 /// `ui.screen` at version 2), the draw functions (area `ui.draw`)
 /// the texture functions (area `ui.textures`), and the chat and inline icon functions (event `ui.chat_message`, area
 /// `ui.inline_icons`). Every function takes the view id of a
-/// `ScreenRender` event and answers only while that event's dispatch runs on the calling thread: any other
-/// view id, a retired one included, gives `REFUSED`; so does a draw function. A null output pointer gives
+/// `ScreenRender` or `ScreenRenderUnderCursor` event and answers only while that event's dispatch runs on the calling
+/// thread: any other view id, a retired one included, gives `REFUSED`; so does a draw function. Where a function type
+/// names the `ScreenRender` call, either of the two is meant, except for a move of items. A null output pointer gives
 /// `INVALID_ARGUMENT`. The texture functions take no view and run on any thread: they only queue.
 /// The table only grows: a function added later is appended, and a reader calls a function only when `size`
 /// covers it.

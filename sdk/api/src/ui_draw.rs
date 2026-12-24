@@ -4,7 +4,8 @@ use amml_abi::{AmmlStr, AmmlTextAlign, AmmlUiTable};
 
 use crate::{ApiError, Color, ItemDrawFlags, ItemDrawHandle, Point, Rect, TextAlign, TextureId, Tint, Uv, ViewId};
 
-/// The draw calls of a `ScreenRender` listener (`Area::UI_DRAW`), as `ScreenRenderExt::draw` gives them, for the call
+/// The draw calls of a `ScreenRender` or `ScreenRenderUnderCursor` listener (`Area::UI_DRAW`), as
+/// `ScreenRenderExt::draw` gives them, for the call
 /// of the listener that got the event. A fill or an outline is drawn at once; an image is queued and drawn after the
 /// last listener, or before the next fill or outline, so the order of the calls is the order on the screen.
 /// Positions and sizes are in GUI units. The loader refuses a call made after the listener returned, or on another

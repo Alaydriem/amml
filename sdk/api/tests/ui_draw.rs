@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use amml_abi::ScreenRender;
+use amml_abi::{ScreenRender, ScreenRenderUnderCursor};
 use amml_api::testing::FakeGame;
 use amml_api::testing::fake_screen::FakeScreen;
 use amml_api::{
@@ -11,6 +11,7 @@ use amml_api::{
 fn serving() -> FakeGame {
     let fake = FakeGame::new();
     fake.offer::<ScreenRender>();
+    fake.offer::<ScreenRenderUnderCursor>();
     fake.offer_area(Area::UI_SCREEN);
     fake.offer_area(Area::UI_DRAW);
     fake.offer_area(Area::UI_TEXTURES);
@@ -261,4 +262,45 @@ fn text_without_the_text_area_is_not_available() {
 
     assert_eq!(seen.lock().unwrap().take(), Some((Err(ApiError::NotAvailable), None)));
     assert!(fake.draws().is_empty());
+}
+
+#[test]
+fn a_listener_under_the_cursor_reads_the_view_and_draws() {
+    let fake = serving();
+    let seen = Arc::new(Mutex::new(None));
+    let record = seen.clone();
+    let _listener = fake
+        .ctx()
+        .events()
+        .listen::<ScreenRenderUnderCursor>(HookOrder::NORMAL, move |event, _| {
+            event.draw().unwrap().fill_rect(RECT, RED, 0.5).unwrap();
+            *record.lock().unwrap() = Some((event.screen(), event.view_id(), event.view().unwrap().kind(), *event));
+        })
+        .unwrap();
+
+    fake.raise_screen_render_under_cursor(ScreenId(1), ViewId(2), &screen());
+
+    assert_eq!(fake.draws(), vec!["fill 10 20 30 40".to_string()]);
+    let (id, view, kind, copy) = seen.lock().unwrap().take().unwrap();
+    assert_eq!((id, view, kind), (ScreenId(1), ViewId(2), ScreenKind::SmallChest));
+    assert!(copy.view().is_none());
+    assert!(copy.draw().is_none());
+}
+
+#[test]
+fn the_two_draw_events_do_not_reach_each_others_listeners() {
+    let fake = serving();
+    let _listener = fake
+        .ctx()
+        .events()
+        .listen::<ScreenRender>(HookOrder::NORMAL, |event, _| {
+            event.draw().unwrap().fill_rect(RECT, RED, 0.5).unwrap();
+        })
+        .unwrap();
+
+    fake.raise_screen_render_under_cursor(ScreenId(1), ViewId(2), &screen());
+    assert!(fake.draws().is_empty());
+
+    fake.raise_screen_render(ScreenId(1), ViewId(2), &screen());
+    assert_eq!(fake.draws().len(), 1);
 }
