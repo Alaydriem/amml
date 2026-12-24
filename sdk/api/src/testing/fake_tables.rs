@@ -322,8 +322,8 @@ impl FakeTables {
             mesher_build_states: (render_size >= AmmlRenderTable::SIZE_V7).then_some(Self::render_mesher_build_states),
         });
         let camera = Box::new(AmmlCameraTable {
-            size: AmmlCameraTable::SIZE_V4,
-            version: 4,
+            size: AmmlCameraTable::SIZE_V5,
+            version: 5,
             set_pose: Self::camera_set_pose,
             rendered_position: Self::camera_rendered_position,
             projection: Self::camera_projection,
@@ -332,6 +332,7 @@ impl FakeTables {
             free_available: Some(Self::camera_free_available),
             active_camera: Some(Self::camera_active_camera),
             hide_actor: Some(Self::camera_hide_actor),
+            set_free_fov: Some(Self::camera_set_free_fov),
         });
         let options = Box::new(AmmlOptionsTable {
             size: AmmlOptionsTable::SIZE_V1,
@@ -2344,6 +2345,14 @@ impl FakeTables {
     // A `set_free` of the fake mod; on success the fake raises the instruction to the mod's listeners with origin
     // `THIS_MOD`, as the loader does from the game's handler.
     unsafe extern "C" fn camera_set_free(_module: AmmlStr, pose: *const AmmlPose) -> AmmlStatus {
+        Self::free_camera(pose, None)
+    }
+
+    unsafe extern "C" fn camera_set_free_fov(_module: AmmlStr, pose: *const AmmlPose, fov: f32) -> AmmlStatus {
+        Self::free_camera(pose, Some(fov))
+    }
+
+    fn free_camera(pose: *const AmmlPose, fov: Option<f32>) -> AmmlStatus {
         let Some(state) = FakeState::current() else {
             return AmmlStatus::FAILED;
         };
@@ -2355,7 +2364,7 @@ impl FakeTables {
         }
         // SAFETY: the caller promises a readable pose for the call.
         let pose = unsafe { pose.read() };
-        match state.camera_free().set_free(pose) {
+        match state.camera_free().set_free(pose, fov) {
             Ok(()) => {
                 FakeGame::raise_own_instruction(&state, InstructionKind::Set);
                 AmmlStatus::OK

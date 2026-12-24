@@ -369,6 +369,11 @@ fn set_free(pose: &AmmlPose) -> AmmlStatus {
     unsafe { (table().set_free.unwrap())(AmmlStr::from_str(MODULE), std::ptr::from_ref(pose)) }
 }
 
+fn set_free_fov(pose: &AmmlPose, fov: f32) -> AmmlStatus {
+    // SAFETY: the table is live; the module and the pose live for the call.
+    unsafe { (table().set_free_fov.unwrap())(AmmlStr::from_str(MODULE), std::ptr::from_ref(pose), fov) }
+}
+
 fn release_free() -> AmmlStatus {
     // SAFETY: the table is live; the module lives for the call.
     unsafe { (table().release_free.unwrap())(AmmlStr::from_str(MODULE)) }
@@ -598,6 +603,101 @@ fn a_server_instruction_without_a_set_or_clear_keeps_the_owner() {
 
     let log = FreeCameraGame::log();
     assert!(log.last().unwrap().ends_with("clear=1/1"), "{log:?}");
+}
+
+// The line of the last instruction the camera handler got.
+fn last_instruction() -> String {
+    FreeCameraGame::log().last().cloned().unwrap()
+}
+
+#[test]
+fn a_free_camera_with_a_field_of_view_hands_it_to_the_game_and_the_release_clears_it() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+
+    assert_eq!(set_free_fov(&POSE, 32.5), AmmlStatus::OK);
+    assert!(last_instruction().ends_with("set=1 index=0 pos=12.5,70,-3.25/1 rot=0,90/1 clear=0/0 fov=32.5/0 ease=0/0"));
+    assert_eq!(set_free_fov(&POSE, 110.0), AmmlStatus::OK);
+    assert!(last_instruction().ends_with("clear=0/0 fov=110/0 ease=0/0"));
+
+    assert_eq!(release_free(), AmmlStatus::OK);
+    assert!(last_instruction().ends_with("clear=1/1 fov=0/1 ease=0/0"), "{}", last_instruction());
+}
+
+#[test]
+fn a_free_camera_without_a_field_of_view_clears_the_earlier_one_once() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+    assert_eq!(set_free_fov(&POSE, 32.5), AmmlStatus::OK);
+
+    assert_eq!(set_free(&POSE), AmmlStatus::OK);
+    assert!(last_instruction().ends_with("clear=0/0 fov=0/1 ease=0/0"), "{}", last_instruction());
+
+    assert_eq!(set_free(&POSE), AmmlStatus::OK);
+    assert!(last_instruction().ends_with("clear=0/0"), "{}", last_instruction());
+}
+
+#[test]
+fn a_disable_clears_the_field_of_view_with_the_camera() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+    assert_eq!(set_free_fov(&POSE, 32.5), AmmlStatus::OK);
+
+    FreeCameraAdapter::get().unwrap().disable_owner(0);
+
+    assert!(last_instruction().ends_with("clear=1/1 fov=0/1 ease=0/0"), "{}", last_instruction());
+}
+
+#[test]
+fn a_release_after_the_server_took_the_camera_clears_only_the_field_of_view() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+    assert_eq!(set_free_fov(&POSE, 32.5), AmmlStatus::OK);
+    FreeCameraGame::server_instruction(false, true);
+
+    assert_eq!(release_free(), AmmlStatus::OK);
+    assert!(last_instruction().ends_with("set=0 index=0 pos=0,0,0/0 rot=0,0/0 clear=0/0 fov=0/1 ease=0/0"));
+
+    // The field of view is cleared once.
+    let delivered = FreeCameraGame::log().len();
+    assert_eq!(release_free(), AmmlStatus::OK);
+    assert_eq!(FreeCameraGame::log().len(), delivered);
+}
+
+#[test]
+fn a_disable_after_the_server_took_the_camera_clears_only_the_field_of_view() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+    assert_eq!(set_free_fov(&POSE, 32.5), AmmlStatus::OK);
+    FreeCameraGame::server_instruction(true, false);
+
+    FreeCameraAdapter::get().unwrap().disable_owner(0);
+
+    assert!(last_instruction().ends_with("clear=0/0 fov=0/1 ease=0/0"), "{}", last_instruction());
+}
+
+#[test]
+fn a_server_field_of_view_is_not_cleared_by_the_release() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+    assert_eq!(set_free_fov(&POSE, 32.5), AmmlStatus::OK);
+    FreeCameraGame::server_fov();
+
+    assert_eq!(release_free(), AmmlStatus::OK);
+
+    assert!(last_instruction().ends_with("clear=1/1"), "{}", last_instruction());
+}
+
+#[test]
+fn a_field_of_view_outside_0_to_180_is_invalid_argument() {
+    let _harness = start_free(&["minecraft:free"], true);
+    FreeCameraGame::chunk_publisher();
+
+    for fov in [f32::NAN, f32::INFINITY, 0.0, -10.0, 180.0] {
+        assert_eq!(set_free_fov(&POSE, fov), AmmlStatus::INVALID_ARGUMENT, "{fov}");
+    }
+
+    assert!(FreeCameraGame::created().is_empty());
 }
 
 #[test]

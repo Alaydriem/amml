@@ -68,7 +68,8 @@ static PACKETS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 /// `NetworkChunkPublisherUpdatePacket` handler (slot 1) and the `PrimitiveShapesPacket` handler (slot 2),
 /// `MinecraftPackets::createPacket` (a zeroed 188h-byte packet with a shared control block), a local player whose
 /// `mLevel` (200h) is a level whose `getCameraPresets` (slot 1Dh) gives a preset list of 130h-byte presets named by a
-/// small MSVC string. The camera handler records what the instruction of the packet asks; the shapes handler records
+/// small MSVC string. The camera handler records what the instruction of the packet asks (the field of view, its clear
+/// byte and its ease only when that part is present); the shapes handler records
 /// each B8h-byte payload of the shape vector at 30h.
 pub struct FreeCameraGame;
 
@@ -170,10 +171,20 @@ impl FreeCameraGame {
     /// Calls (through its address) the camera instruction handler with a server packet whose set part is present when
     /// `set`, and whose clear part is present and true when `clear`.
     pub fn server_instruction(set: bool, clear: bool) {
+        Self::server_packet(set, clear, false);
+    }
+
+    /// As `server_instruction`, for a server packet with only a field of view.
+    pub fn server_fov() {
+        Self::server_packet(false, false, true);
+    }
+
+    fn server_packet(set: bool, clear: bool, fov: bool) {
         let packet: &'static mut [u64; Self::PACKET_WORDS] = Box::leak(Box::new([0; Self::PACKET_WORDS]));
         let bytes = packet.as_mut_ptr().cast::<u8>();
-        // SAFETY: both bytes lie inside the leaked 188h-byte packet.
+        // SAFETY: every byte lies inside the leaked 188h-byte packet.
         unsafe {
+            bytes.add(Self::INSTRUCTION + 0x4C).write(u8::from(fov));
             bytes.add(Self::INSTRUCTION + 0xAC).write(u8::from(set));
             bytes.add(Self::INSTRUCTION + 0x148).write(u8::from(clear));
             bytes.add(Self::INSTRUCTION + 0x149).write(u8::from(clear));
@@ -339,7 +350,16 @@ impl FreeCameraGame {
                 byte(0x149)
             )
         };
-        CALLS.lock().unwrap().push(black_box(line));
+        // SAFETY: as above.
+        let fov = unsafe {
+            let float = |at: usize| instruction.add(at).cast::<f32>().read_unaligned();
+            (instruction.add(0x4C).read() == 1).then(|| {
+                let clear = instruction.add(0x40).read();
+                let ease_type = instruction.add(0x48).cast::<i32>().read_unaligned();
+                format!(" fov={}/{clear} ease={}/{ease_type}", float(0x3C), float(0x44))
+            })
+        };
+        CALLS.lock().unwrap().push(black_box(line + &fov.unwrap_or_default()));
     }
 
     // How the handler sees its identifier: `server` for the address the tests pass, `invalid` for a readable identifier

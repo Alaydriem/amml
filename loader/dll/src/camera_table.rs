@@ -6,10 +6,10 @@ use amml_abi::{
 
 use crate::{ActiveCameraAdapter, BodyHideAdapter, Boundary, CameraAdapter, FreeCameraAdapter, LoaderState};
 
-const TABLE_VERSION: u32 = 4;
+const TABLE_VERSION: u32 = 5;
 
 pub(crate) static CAMERA: AmmlCameraTable = AmmlCameraTable {
-    size: AmmlCameraTable::SIZE_V4,
+    size: AmmlCameraTable::SIZE_V5,
     version: TABLE_VERSION,
     set_pose: CameraTable::set_pose,
     rendered_position: CameraTable::rendered_position,
@@ -19,6 +19,7 @@ pub(crate) static CAMERA: AmmlCameraTable = AmmlCameraTable {
     free_available: Some(CameraTable::free_available),
     active_camera: Some(CameraTable::active_camera),
     hide_actor: Some(CameraTable::hide_actor),
+    set_free_fov: Some(CameraTable::set_free_fov),
 };
 
 /// The camera table behind `AmmlServices::camera`, and its `extern "C"` functions. Each function checks its pointers
@@ -79,6 +80,15 @@ impl CameraTable {
     }
 
     unsafe extern "C" fn set_free(module: AmmlStr, pose: *const AmmlPose) -> AmmlStatus {
+        Self::free(module, pose, None)
+    }
+
+    unsafe extern "C" fn set_free_fov(module: AmmlStr, pose: *const AmmlPose, fov: f32) -> AmmlStatus {
+        Self::free(module, pose, Some(fov))
+    }
+
+    // `set_free`, with the field of view of `set_free_fov`.
+    fn free(module: AmmlStr, pose: *const AmmlPose, fov: Option<f32>) -> AmmlStatus {
         Boundary::guard(|| {
             if pose.is_null() {
                 return AmmlStatus::INVALID_ARGUMENT;
@@ -91,7 +101,7 @@ impl CameraTable {
             };
             let set = CameraAdapter::check_game_call()
                 .and_then(|()| FreeCameraAdapter::get().ok_or(AmmlStatus::NOT_AVAILABLE))
-                .and_then(|adapter| adapter.set_free(owner, pose));
+                .and_then(|adapter| adapter.set_free(owner, pose, fov));
             match set {
                 Ok(()) => AmmlStatus::OK,
                 Err(status) => status,

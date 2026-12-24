@@ -38,6 +38,21 @@ impl CameraControl {
         ApiError::check(status)
     }
 
+    /// `set_free` with the vertical field of view `fov` in degrees (above 0 and below 180). The picture of the free camera
+    /// takes its field of view from here: `CameraFov` changes only the player's own camera. A later `set_free` and
+    /// `release_free` give the game its own field of view back. The errors are those of `set_free`, and
+    /// `Err(NotAvailable)` also from a loader before camera table v5.
+    #[allow(unsafe_code)]
+    pub fn set_free_fov(&self, pose: Pose, fov: f32) -> Result<(), ApiError> {
+        let Some(set_free_fov) = self.table.and_then(|table| table.set_free_fov) else {
+            return Err(ApiError::NotAvailable);
+        };
+        let pose = AmmlPose::from(pose);
+        // SAFETY: the table function is the loader's; the module id and the pose live for the call.
+        let status = unsafe { set_free_fov(AmmlStr::from_str(self.module), &raw const pose, fov) };
+        ApiError::check(status)
+    }
+
     /// Gives the camera back to the player and stops holding the free camera. `Ok` with nothing sent when no mod holds
     /// it; `Err(Refused)` when another mod holds it. The other errors are those of `set_free`.
     #[allow(unsafe_code)]

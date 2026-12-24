@@ -146,7 +146,8 @@ fn dejavu_contract_calls_exist() {
     );
     let _ = (Camera::set_pose, Camera::rendered_position);
     let _ = (Ctx::camera, Ctx::world_shapes, Ctx::options, Ctx::time, Ctx::network, Ctx::window);
-    let _ = (CameraControl::set_free, CameraControl::release_free, CameraControl::hide_actor);
+    let _ =
+        (CameraControl::set_free, CameraControl::set_free_fov, CameraControl::release_free, CameraControl::hide_actor);
     let _ = (WorldShapes::apply, WorldShapes::max_batch, WorldShapes::target_epoch);
     let _ = (BlockSource::raycast, BlockSource::actors_in);
     let _ = (Options::get_int, Options::set_int, Options::release_transient);

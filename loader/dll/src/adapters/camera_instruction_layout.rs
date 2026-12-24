@@ -2,12 +2,12 @@ use std::mem::offset_of;
 
 use amml_abi::AmmlInstructionKind;
 
-use crate::SetInstructionLayout;
+use crate::{CameraFovLayout, SetInstructionLayout};
 
 /// The game's `CameraInstruction` (150h bytes) inside a `CameraInstructionPacket` (at
 /// `CameraInstructionPacket.mCameraInstruction`). The members that hold strings or vectors (attach, spline, target) are
-/// padding: the loader never writes them, and they stay as `createPacket` made them. Only `mSet` and `mClear` are
-/// written, member by member, never the whole struct.
+/// padding: the loader never writes them, and they stay as `createPacket` made them. Only `mFieldOfView`, `mSet`
+/// and `mClear` are written, member by member, never the whole struct.
 ///
 /// Read from the exe on 26.63 and 70.26 (the camera instruction function 0x5eb2150 / 0x43fa760, called by the handler
 /// with the packet in rcx): it copies the first B0h bytes of the instruction (packet+30h), tests the set engaged byte
@@ -18,7 +18,7 @@ use crate::SetInstructionLayout;
 pub struct CameraInstructionLayout {
     _attach_to_entity: [u64; 3],   // 0x000 mAttachToEntity
     _fade: [u32; 9],               // 0x018 mFade
-    _field_of_view: [u32; 5],      // 0x03C mFieldOfView
+    pub fov: CameraFovLayout,      // 0x03C mFieldOfView
     pub set: SetInstructionLayout, // 0x050 mSet value
     pub set_engaged: u8,           // 0x0AC mSet engaged
     _set_pad: [u8; 3],             // 0x0AD
@@ -45,14 +45,16 @@ impl CameraInstructionLayout {
         spline == Self::SPLINE && whole == Some(packet_size)
     }
 
-    /// Writes the set instruction `set` (engaged) and a disengaged clear. No other member is written.
+    /// Writes the set instruction `set` (engaged), the field of view `fov` and a disengaged clear. No other member is
+    /// written.
     ///
     /// # Safety
     /// `instruction` points to the live instruction of a `CameraInstructionPacket` of a build whose entries `fits`.
-    pub unsafe fn write_set(instruction: *mut Self, set: SetInstructionLayout) {
+    pub unsafe fn write_set(instruction: *mut Self, set: SetInstructionLayout, fov: CameraFovLayout) {
         // SAFETY: the caller guarantees a live instruction laid out as this mirror; every written member is trivially
         // copyable and written alone.
         unsafe {
+            (&raw mut (*instruction).fov).write(fov);
             (&raw mut (*instruction).set).write(set);
             (&raw mut (*instruction).set_engaged).write(1);
             (&raw mut (*instruction).clear).write(0);
@@ -60,18 +62,44 @@ impl CameraInstructionLayout {
         }
     }
 
-    /// Writes the clear instruction (engaged and true) and a disengaged, zeroed set. No other member is written.
+    /// Writes the clear instruction (engaged and true), the field of view `fov` and a disengaged, zeroed set. No other
+    /// member is written.
     ///
     /// # Safety
     /// As `write_set`.
-    pub unsafe fn write_clear(instruction: *mut Self) {
+    pub unsafe fn write_clear(instruction: *mut Self, fov: CameraFovLayout) {
         // SAFETY: as in `write_set`.
         unsafe {
+            (&raw mut (*instruction).fov).write(fov);
             (&raw mut (*instruction).set).write(SetInstructionLayout::default());
             (&raw mut (*instruction).set_engaged).write(0);
             (&raw mut (*instruction).clear).write(1);
             (&raw mut (*instruction).clear_engaged).write(1);
         }
+    }
+
+    /// Writes the field of view `fov` alone: a disengaged, zeroed set and a disengaged clear. No other member is written.
+    ///
+    /// # Safety
+    /// As `write_set`.
+    pub unsafe fn write_fov(instruction: *mut Self, fov: CameraFovLayout) {
+        // SAFETY: as in `write_set`.
+        unsafe {
+            (&raw mut (*instruction).fov).write(fov);
+            (&raw mut (*instruction).set).write(SetInstructionLayout::default());
+            (&raw mut (*instruction).set_engaged).write(0);
+            (&raw mut (*instruction).clear).write(0);
+            (&raw mut (*instruction).clear_engaged).write(0);
+        }
+    }
+
+    /// Whether the instruction sets or clears the field of view.
+    ///
+    /// # Safety
+    /// As `write_set`, for reading.
+    pub unsafe fn takes_fov(instruction: *const Self) -> bool {
+        // SAFETY: as in `write_set`; the engaged byte is read alone.
+        unsafe { (&raw const (*instruction).fov.engaged).cast::<u8>().read() == 1 }
     }
 
     /// What the instruction asks: `SET` when only the set part is present, `CLEAR` when only the clear part is present
@@ -109,6 +137,7 @@ impl CameraInstructionLayout {
     }
 }
 
+const _: () = assert!(offset_of!(CameraInstructionLayout, fov) == 0x3C);
 const _: () = assert!(offset_of!(CameraInstructionLayout, set) == 0x50);
 const _: () = assert!(offset_of!(CameraInstructionLayout, set_engaged) == 0xAC);
 const _: () = assert!(offset_of!(CameraInstructionLayout, _spline) == 0xB0);

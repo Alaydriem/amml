@@ -53,6 +53,13 @@ pub type CameraActiveFn = unsafe extern "C" fn(client: *const c_void, out: *mut 
 /// unknown target; `NOT_AVAILABLE` when the area is not offered. Area `camera.hide_actor`.
 pub type CameraHideActorFn = unsafe extern "C" fn(module: AmmlStr, target: AmmlActorTarget, on: u8) -> AmmlStatus;
 
+/// `set_free` with the vertical field of view `fov` in degrees: the camera instruction carries the field of view too, which
+/// the game uses for the picture while an instruction camera is active (`CameraFov` does not reach that picture). The
+/// field of view stays until a `set_free`, `release_free`, a world leave or the mod's disable, each of which gives the
+/// game its own field of view back. `INVALID_ARGUMENT` also for a `fov` that is not above 0 and below 180. The other
+/// rules are those of `set_free`. Area `camera.free`.
+pub type CameraSetFreeFovFn = unsafe extern "C" fn(module: AmmlStr, pose: *const AmmlPose, fov: f32) -> AmmlStatus;
+
 /// The camera functions of `AmmlServices` (areas `camera.*`). The table only grows: a function added later is
 /// appended, `size` and `version` grow, and a reader calls a function only when `size` covers it.
 #[repr(C)]
@@ -68,6 +75,7 @@ pub struct AmmlCameraTable {
     pub free_available: Option<CameraFreeAvailableFn>,
     pub active_camera: Option<CameraActiveFn>,
     pub hide_actor: Option<CameraHideActorFn>,
+    pub set_free_fov: Option<CameraSetFreeFovFn>,
 }
 
 impl AmmlCameraTable {
@@ -79,6 +87,8 @@ impl AmmlCameraTable {
     pub const SIZE_V3: u32 = 64;
     /// `size` of a v4 camera table: v3 plus `hide_actor`.
     pub const SIZE_V4: u32 = 72;
+    /// `size` of a v5 camera table: v4 plus `set_free_fov`.
+    pub const SIZE_V5: u32 = 80;
 
     /// A copy of the table at `table`, read as far as its own `size` covers; a later field is `None`. A null table, or
     /// one shorter than v1, gives `None`.
@@ -106,4 +116,4 @@ impl AmmlCameraTable {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<AmmlCameraTable>() == AmmlCameraTable::SIZE_V4 as usize);
+const _: () = assert!(core::mem::size_of::<AmmlCameraTable>() == AmmlCameraTable::SIZE_V5 as usize);

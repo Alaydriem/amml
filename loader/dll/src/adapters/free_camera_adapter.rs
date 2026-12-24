@@ -33,7 +33,9 @@ type HandleFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void);
 /// instruction of the `minecraft:free` preset (found by name in `Level::getCameraPresets` of the local player's level
 /// at each call) at the pose, and calls the captured handler's own `CameraInstructionPacket` slot with it, as if the
 /// server sent it.
-/// `release_free` writes and hands over the clear instruction. The packet is given back at the world leave and at the
+/// With a field of view the same instruction carries it, because the picture of an instruction camera does not use
+/// `LevelRendererPlayer::getFov`. `release_free` writes and hands over the clear instruction, and a clear of the field of
+/// view when a mod set one. The packet is given back at the world leave and at the
 /// holder's disable. One mod holds the free camera (`FreeCameraBook`); the holder's disable sends the clear while the
 /// game runs and the disable runs on the game thread. A server instruction that sets or clears the camera ends the
 /// hold. Each delivery passes an invalid `NetworkIdentifier` of the loader's own (`NetworkIdentifierBuffer`) as the
@@ -61,6 +63,8 @@ impl FreeCameraAdapter {
     /// The areas whose mods need the client network handler captured.
     pub const CAPTURE_AREAS: [&'static str; 2] = ["camera.free", "world.shapes"];
     const VERSION: u32 = 1;
+    // A field of view must be above 0 and below this, in degrees.
+    const FOV_LIMIT: f32 = 180.0;
     // Loader hooks run before every mod hook on the same function.
     const PRIORITY: i32 = i32::MAX;
 
@@ -194,9 +198,9 @@ impl FreeCameraAdapter {
         self.held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    // The `HELD` flag of the handler detours follows whether a mod holds the free camera.
+    // The `HELD` flag of the handler detours follows whether a mod holds the free camera or its field of view.
     fn note_owner(held: &FreeCameraHeld) {
-        HandlerDetours::set(HandlerDetours::HELD, held.book.owner().is_some());
+        HandlerDetours::set(HandlerDetours::HELD, held.book.owner().is_some() || held.fov_owner.is_some());
     }
 
     fn hub(&self) -> &EventHub {
@@ -233,17 +237,24 @@ impl FreeCameraAdapter {
     }
 
     // A server instruction in `packet`: when it sets or clears the camera, the server took the camera and no mod holds
-    // the free camera any more.
+    // the free camera any more. When it sets or clears the field of view, no mod's field of view is left to clear.
     fn server_seen(&self, packet: usize) {
         let Some(at) = self.instruction_at.or(self.calls.map(|calls| calls.instruction_at)) else { return };
         let Some(address) = packet.checked_add(at).filter(|_| packet != 0) else { return };
+        let instruction = std::ptr::with_exposed_provenance(address);
         // SAFETY: `packet` is the live `CameraInstructionPacket` the game's handler is called with, and its instruction
         // at `at` fits `CameraInstructionLayout` (checked at install).
-        if !unsafe { CameraInstructionLayout::takes_camera(std::ptr::with_exposed_provenance(address)) } {
+        let (camera, fov) = unsafe {
+            (CameraInstructionLayout::takes_camera(instruction), CameraInstructionLayout::takes_fov(instruction))
+        };
+        if !camera && !fov {
             return;
         }
         let mut held = self.lock();
-        if let Some(owner) = held.book.owner() {
+        if fov {
+            held.fov_owner = None;
+        }
+        if let Some(owner) = held.book.owner().filter(|_| camera) {
             held.book.server_instruction();
             curia::info!("the server took the free camera", { owner: owner });
         }
@@ -343,10 +354,11 @@ impl FreeCameraAdapter {
         Ok(self.free_index(calls)?.is_some())
     }
 
-    /// The mod at `owner` sets the free camera at `pose`. The errors are those of `AmmlCameraTable::set_free`.
-    pub fn set_free(&self, owner: usize, pose: AmmlPose) -> Result<(), AmmlStatus> {
+    /// The mod at `owner` sets the free camera at `pose`, with the field of view `fov` in degrees or the game's own. The
+    /// errors are those of `AmmlCameraTable::set_free` and `set_free_fov`.
+    pub fn set_free(&self, owner: usize, pose: AmmlPose, fov: Option<f32>) -> Result<(), AmmlStatus> {
         let calls = self.enter()?;
-        if !pose.is_finite() {
+        if !pose.is_finite() || fov.is_some_and(|fov| !(fov > 0.0 && fov < Self::FOV_LIMIT)) {
             return Err(AmmlStatus::INVALID_ARGUMENT);
         }
         let captured = self.handler()?;
@@ -357,10 +369,12 @@ impl FreeCameraAdapter {
         }
         let position = [pose.position.x, pose.position.y, pose.position.z];
         let set = SetInstructionLayout::new(index, position, pose.rotation.pitch, pose.rotation.yaw);
+        let part = held.fov_part(fov);
         // SAFETY: the instruction of the packet the factory made for these entries, which fit the mirror.
         self.deliver(calls, &mut held, &captured, owner, |instruction| unsafe {
-            CameraInstructionLayout::write_set(instruction, set);
+            CameraInstructionLayout::write_set(instruction, set, part);
         })?;
+        held.fov_owner = fov.map(|_| owner);
         let taken = held.book.set(owner).map_err(|FreeCameraRefusal::Taken| AmmlStatus::REFUSED);
         Self::note_owner(&held);
         taken
@@ -372,17 +386,53 @@ impl FreeCameraAdapter {
         let captured = self.handler()?;
         let mut held = self.lock();
         match held.book.owner() {
-            None => return Ok(()),
+            None if held.fov_owner != Some(owner) => return Ok(()),
+            None => {
+                let sent = self.clear_fov(calls, &mut held, &captured, owner);
+                Self::note_owner(&held);
+                return sent;
+            }
             Some(holder) if holder != owner => return Err(AmmlStatus::REFUSED),
             Some(_) => {}
         }
-        // SAFETY: as in `set_free`.
-        self.deliver(calls, &mut held, &captured, owner, |instruction| unsafe {
-            CameraInstructionLayout::write_clear(instruction);
-        })?;
+        self.clear_camera(calls, &mut held, &captured, owner)?;
         let released = held.book.release(owner).map(|_| ()).map_err(|FreeCameraRefusal::Taken| AmmlStatus::REFUSED);
         Self::note_owner(&held);
         released
+    }
+
+    // The clear of the camera, with the clear of a mod's field of view.
+    fn clear_camera(
+        &self,
+        calls: &FreeCameraCalls,
+        held: &mut FreeCameraHeld,
+        captured: &CapturedHandler,
+        owner: usize,
+    ) -> Result<(), AmmlStatus> {
+        let part = held.fov_part(None);
+        // SAFETY: as in `set_free`.
+        self.deliver(calls, held, captured, owner, |instruction| unsafe {
+            CameraInstructionLayout::write_clear(instruction, part);
+        })?;
+        held.fov_owner = None;
+        Ok(())
+    }
+
+    // The clear of a mod's field of view alone: the server has the camera.
+    fn clear_fov(
+        &self,
+        calls: &FreeCameraCalls,
+        held: &mut FreeCameraHeld,
+        captured: &CapturedHandler,
+        owner: usize,
+    ) -> Result<(), AmmlStatus> {
+        let part = held.fov_part(None);
+        // SAFETY: as in `set_free`.
+        self.deliver(calls, held, captured, owner, |instruction| unsafe {
+            CameraInstructionLayout::write_fov(instruction, part);
+        })?;
+        held.fov_owner = None;
+        Ok(())
     }
 
     // Makes the packet of this world when none is kept, writes its instruction with `write` and calls the captured
@@ -446,14 +496,15 @@ impl FreeCameraAdapter {
         let live = gate.is_open() && gate.on_game_thread() && gate.epoch().0 != 0;
         let mut held = self.lock();
         let release = held.book.disable(owner, live);
-        Self::note_owner(&held);
-        if release.clear {
+        let fov_only = !release.clear && live && held.fov_owner == Some(owner);
+        if release.clear || fov_only {
             match (self.calls.as_ref(), self.handler()) {
                 (Some(calls), Ok(captured)) => {
-                    // SAFETY: as in `set_free`.
-                    let sent = self.deliver(calls, &mut held, &captured, owner, |instruction| unsafe {
-                        CameraInstructionLayout::write_clear(instruction);
-                    });
+                    let sent = if fov_only {
+                        self.clear_fov(calls, &mut held, &captured, owner)
+                    } else {
+                        self.clear_camera(calls, &mut held, &captured, owner)
+                    };
                     if sent.is_err() {
                         curia::warn!("the clear of a disabled mod's free camera was not delivered");
                     }
@@ -467,6 +518,7 @@ impl FreeCameraAdapter {
                 (None, Ok(_)) => {}
             }
         }
+        Self::note_owner(&held);
         if release.drop_packet && gate.is_open() {
             held.drop_packet();
         } else if release.drop_packet {
@@ -481,6 +533,7 @@ impl FreeCameraAdapter {
     pub(crate) fn world_left(&self) {
         let mut held = self.lock();
         held.book.world_left();
+        held.fov_owner = None;
         Self::note_owner(&held);
         held.drop_packet();
         drop(held);

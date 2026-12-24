@@ -172,7 +172,7 @@ pub use amml_block_pos::AmmlBlockPos;
 pub use amml_camera_kind::AmmlCameraKind;
 pub use amml_camera_table::{
     AmmlCameraTable, CameraActiveFn, CameraFreeAvailableFn, CameraHideActorFn, CameraProjectionFn, CameraReleaseFreeFn,
-    CameraRenderedPositionFn, CameraSetFreeFn, CameraSetPoseFn,
+    CameraRenderedPositionFn, CameraSetFreeFn, CameraSetFreeFovFn, CameraSetPoseFn,
 };
 pub use amml_capture_frame::AmmlCaptureFrame;
 pub use amml_capture_request::AmmlCaptureRequest;

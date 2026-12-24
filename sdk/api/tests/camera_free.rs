@@ -55,6 +55,19 @@ fn own_set_free_is_raised_with_origin_this_mod() {
 }
 
 #[test]
+fn a_free_camera_with_a_field_of_view_is_a_set_instruction() {
+    let fake = offered();
+    let (seen, _listener) = record(&fake);
+    fake.capture_handler();
+    let camera = fake.ctx().camera();
+
+    assert_eq!(camera.set_free_fov(pose(), 32.5), Ok(()));
+
+    assert_eq!(fake.camera_free(), ["set_free 12.5,70,-3.25 yaw=90 pitch=10 fov=32.5"]);
+    assert_eq!(*seen.lock().unwrap(), [(InstructionKind::Set, AmmlOrigin::THIS_MOD)]);
+}
+
+#[test]
 fn a_server_instruction_is_raised_with_its_origin() {
     let fake = offered();
     let (seen, _listener) = record(&fake);

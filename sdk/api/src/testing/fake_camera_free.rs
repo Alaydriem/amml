@@ -42,8 +42,9 @@ impl FakeCameraFree {
 
     /// A `set_free` of the fake mod, after the area, gate and thread checks: `NOT_READY` before a capture,
     /// `NOT_AVAILABLE` without the free preset, `INVALID_ARGUMENT` for a pose that is not finite.
-    pub(crate) fn set_free(&self, pose: AmmlPose) -> Result<(), AmmlStatus> {
-        if !pose.is_finite() {
+    /// With a `fov` the call is a `set_free_fov`, also `INVALID_ARGUMENT` for one not above 0 and below 180.
+    pub(crate) fn set_free(&self, pose: AmmlPose, fov: Option<f32>) -> Result<(), AmmlStatus> {
+        if !pose.is_finite() || fov.is_some_and(|fov| !(fov > 0.0 && fov < 180.0)) {
             return Err(AmmlStatus::INVALID_ARGUMENT);
         }
         if !self.captured.get() {
@@ -53,8 +54,9 @@ impl FakeCameraFree {
             return Err(AmmlStatus::NOT_AVAILABLE);
         }
         let position = pose.position;
+        let fov = fov.map(|fov| format!(" fov={fov}")).unwrap_or_default();
         self.calls.borrow_mut().push(format!(
-            "set_free {},{},{} yaw={} pitch={}",
+            "set_free {},{},{} yaw={} pitch={}{fov}",
             position.x, position.y, position.z, pose.rotation.yaw, pose.rotation.pitch
         ));
         self.held.set(true);

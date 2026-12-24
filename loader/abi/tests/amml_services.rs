@@ -450,6 +450,7 @@ impl AreaTables {
                 free_available: None,
                 active_camera: None,
                 hide_actor: None,
+                set_free_fov: None,
             },
             options: AmmlOptionsTable {
                 size: AmmlOptionsTable::SIZE_V1,

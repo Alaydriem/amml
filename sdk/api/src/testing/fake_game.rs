@@ -839,8 +839,8 @@ impl FakeGame {
 
     /// A graphics mode switch for the meshes, as the loader sees at a `ClientTick`: every mesh is freed, and a later use
     /// of one gives `Stale`.
-    /// The free camera calls of the fake mod that went out, in order: `set_free x,y,z yaw=.. pitch=..` and
-    /// `release_free` (a release with no free camera held sends nothing and is not listed).
+    /// The free camera calls of the fake mod that went out, in order: `set_free x,y,z yaw=.. pitch=..`
+    /// (then ` fov=..` for a `set_free_fov`) and `release_free` (a release with no free camera held sends nothing and is not listed).
     pub fn camera_free(&self) -> Vec<String> {
         self.state.camera_free().calls()
     }

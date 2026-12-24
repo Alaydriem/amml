@@ -3,11 +3,16 @@ use std::ffi::c_void;
 use amml_msvc::SharedPtr;
 use amml_runtime::FreeCameraBook;
 
-/// What the free camera holds under its lock: which mod holds the free camera, and the camera instruction packet the
-/// loader made in this world (one use of the game's control block), reused by every delivery until the world is left
+use crate::CameraFovLayout;
+
+/// What the free camera holds under its lock: which mod holds the free camera, which mod's field of view the game shows,
+/// and the camera instruction packet the loader made in this world (one use of the game's control block), reused by every delivery until the world is left
 /// or the holder is disabled.
 pub struct FreeCameraHeld {
     pub book: FreeCameraBook,
+    /// The mod whose field of view the game has now. It outlives the hold of the camera: a server instruction can take
+    /// the camera and leave the field of view.
+    pub fov_owner: Option<usize>,
     pub packet: Option<SharedPtr<c_void>>,
 }
 
@@ -17,7 +22,17 @@ unsafe impl Send for FreeCameraHeld {}
 
 impl FreeCameraHeld {
     pub fn new() -> Self {
-        Self { book: FreeCameraBook::new(), packet: None }
+        Self { book: FreeCameraBook::new(), fov_owner: None, packet: None }
+    }
+
+    /// The field of view part of an instruction that asks for `fov`: with none asked, the clear of an earlier one, or
+    /// nothing when the game has its own.
+    pub fn fov_part(&self, fov: Option<f32>) -> CameraFovLayout {
+        match (fov, self.fov_owner) {
+            (Some(fov), _) => CameraFovLayout::set(fov),
+            (None, Some(_)) => CameraFovLayout::clear(),
+            (None, None) => CameraFovLayout::default(),
+        }
     }
 
     /// Gives the use of the kept packet back to the game; nothing when no packet is kept.
