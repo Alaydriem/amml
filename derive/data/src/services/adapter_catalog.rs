@@ -341,9 +341,11 @@ static RENDER_WATER_TINT: [AdapterShape; 1] = AdapterShape::single(
 // of the biome), a line needs the whole cube flag of a block and the game's own neighbour read, the solid texture of a
 // line comes from the block mesher, and a change of the tint rebuilds the world through the render chunk coordinators,
 // around the camera of the world view (the views of the `FrameRenderObject` and the renderer's camera position).
-static RENDER_BIOME_TINT: [AdapterShape; 1] = AdapterShape::single(
-    "default",
-    &[
+// The optional entry is the render layer of leaf blocks: without it the snowy leaves of the tinted biome stay as the
+// game draws them.
+static RENDER_BIOME_TINT: [AdapterShape; 1] = [AdapterShape {
+    name: "default",
+    entries: &[
         "RenderChunkBuilder.build",
         "BlockTessellator.tessellateOpaqueCube",
         "BlockTessellator.mRegion",
@@ -391,8 +393,10 @@ static RENDER_BIOME_TINT: [AdapterShape; 1] = AdapterShape::single(
         "BiomeColorSampling.getTessellationPolicy",
         "TessellationPolicy.get",
         "BlockType.mTintMethod",
+        "BlockType.mNameInfo.mFullName",
     ],
-);
+    optional: &["LeafBlock.getRenderLayer"],
+}];
 // Blocks of the game's client block pipeline in a block mesh: the decision the game makes (the pipeline flag of the
 // block, the key of its block type looked up in the legacy set, the two gate pointers), the pass graph, the layer map,
 // the inputs over the local player's chunk source (`BlockSource::mChunkSource`) and the bake, with the two block region

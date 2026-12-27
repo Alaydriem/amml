@@ -10,6 +10,7 @@ type Column = ([i32; 2], Option<(usize, i32, i32)>);
 /// What one chunk build paints with, on its thread, from the start of the build to its end: the tint and the line
 /// texture as they were at the start, and the chunk of the last column of blocks. The chunk address lives only as
 /// long as the section, which ends with the build.
+#[derive(Clone)]
 pub struct TintSection {
     tint: Arc<BiomeTint>,
     // The generation of the biome answers that belong to `tint`.

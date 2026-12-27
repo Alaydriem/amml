@@ -57,3 +57,19 @@ fn every_strip_faces_the_way_its_face_does() {
         assert!(turn(&TintPainter::strip(&face, side)) > 0.0, "side {side}");
     }
 }
+
+#[test]
+fn recolor_gives_the_tint_at_the_brightness_of_the_old_color() {
+    // A green vertex [48, 187, 11], packed with red lowest.
+    assert_eq!(TintPainter::recolor(0x80_0B_BB_30, [255, 79, 163]), 0x80_78_3A_BB);
+    assert_eq!(TintPainter::recolor(0x2A00_0000, [255, 79, 163]), 0x2A00_0000);
+    assert_eq!(TintPainter::recolor(0xFFFF_FFFF, [255, 79, 163]), 0xFFA3_4FFF);
+}
+
+#[test]
+fn a_tint_method_of_the_game_table_colors_itself() {
+    let own: Vec<u8> = (0..=u8::MAX).filter(|method| TintPainter::colors_itself(*method)).collect();
+
+    // Method 0 is none, 6 is water, and the game's table ends at 8.
+    assert_eq!(own, [1, 2, 3, 4, 5, 7, 8]);
+}

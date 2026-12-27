@@ -16,8 +16,8 @@ pub use services::{
     PoseBook, ProviderRegistry, RebuildQueue, RefreshCap, RenderScope, RequestBook, ResolverChain, ResolverSource,
     ResourceStore, RestoreBook, ScreenBook, ServerCatalog, ServerListRoute, ServerListSource, ShapeBook, ShotBook,
     SkullTransform, StackIdentity, StackLedger, StackRequestEncoder, SurfaceColumn, SurfaceRule, SymbolLookup,
-    TextureBook, TimeHoldBook, TintPainter, TopScreenWatch, TransientOptionBook, VirtualClock, WaypointTags,
-    WireConnections, WorldTransform,
+    TextureBook, TimeHoldBook, TintLeafBook, TintPainter, TintSeason, TopScreenWatch, TransientOptionBook,
+    VirtualClock, WaypointTags, WireConnections, WorldTransform,
 };
 pub use structs::{
     ActionScope, AmmlVersion, BiomeTint, BlockChange, BlockFace, BlockTagError, BlockTagValue, CallOutcome,

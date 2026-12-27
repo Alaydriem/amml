@@ -10,6 +10,10 @@ impl TintPainter {
     pub const LINE_WIDTH: f32 = 0.02;
     /// How far a line lies out from its face, in blocks.
     pub const LINE_LIFT: f32 = 0.004;
+    /// `TintMethod::Water`.
+    pub const WATER: u8 = 6;
+    // `TintMethod::Size`: the game's policy table holds the methods below it.
+    const METHODS: u8 = 9;
 
     /// Multiplies the red, green and blue of a packed vertex colour (red lowest, alpha highest) by `tint` (red, green,
     /// blue) and keeps the alpha.
@@ -22,15 +26,29 @@ impl TintPainter {
         u32::from_le_bytes(bytes)
     }
 
+    /// The colour `tint` at the brightness of a packed vertex colour (red lowest, alpha highest): each channel of `tint`
+    /// scaled by the largest of red, green and blue, so that the shading stays and the hue goes. Keeps the alpha.
+    pub fn recolor(color: u32, tint: [u8; 3]) -> u32 {
+        let [red, green, blue, alpha] = color.to_le_bytes();
+        let brightness = red.max(green).max(blue);
+        Self::multiply(u32::from_le_bytes([brightness, brightness, brightness, alpha]), tint)
+    }
+
+    /// Whether a block of the tint method `method` (`BlockType.mTintMethod`) has its colour in its vertices: every
+    /// method of the game's table but none and water.
+    pub fn colors_itself(method: u8) -> bool {
+        (1..Self::METHODS).contains(&method) && method != Self::WATER
+    }
+
     /// Whether the edge `side` of `face` lies on a line of the grid.
     pub fn grid_line(face: &BlockFace, side: usize) -> bool {
         face.boundary(side).rem_euclid(Self::GRID) == 0
     }
 
     /// Whether an edge gets a line around a flat area: it is left out only when the block across it is in the same
-    /// biome, is a full cube and has no full cube over it.
-    pub fn flat_line(same_biome: bool, next_is_cube: bool, over_is_cube: bool) -> bool {
-        !same_biome || !next_is_cube || over_is_cube
+    /// biome, is a whole block (a full cube, and for a leaf face leaves too) and has no whole block over it.
+    pub fn flat_line(same_biome: bool, next_is_whole: bool, over_is_whole: bool) -> bool {
+        !same_biome || !next_is_whole || over_is_whole
     }
 
     /// The line along the edge `side` of `face`: a strip inside the face, lifted off it, that faces the way the face

@@ -4,7 +4,9 @@ use std::time::Instant;
 
 use amml_abi::AmmlStatus;
 use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
-use amml_runtime::{BiomeMatchBook, BiomeTint, BlockFace, RebuildQueue, TintLines, TintPainter};
+use amml_runtime::{
+    BiomeMatchBook, BiomeTint, BlockFace, RebuildQueue, TintLeafBook, TintLines, TintPainter, TintSeason,
+};
 
 use super::tint_rebuild::TintRebuild;
 use crate::{
@@ -20,17 +22,26 @@ static ADAPTER: OnceLock<BiomeTintAdapter> = OnceLock::new();
 type Painted = (usize, [u8; BiomeTintAdapter::MAX_QUADS]);
 
 /// The `render.biome_tint` area: while the game builds a chunk section, the blocks of one biome get its tint, and
-/// lines on the faces of whole opaque cubes.
+/// lines on the faces of whole opaque cubes and of leaves. A leaf face that looks into leaves or a whole cube has none.
+/// Leaves count as whole blocks for the lines of a leaf face only; for a cube face only a whole opaque cube does.
+///
+/// A block the game colours itself in its vertices (a tint method other than none and water) takes the tint at the
+/// brightness of those colours; every other block is multiplied by the tint. Leaves are told by the name of their block
+/// type, read once for each type (`TintLeafBook`).
 ///
 /// The chunk build threads run this. The tint and the line texture are read once when a section opens (`section`); a
-/// block reads no lock and allocates nothing, except the first time a biome id is met after a change of the tint,
-/// when its name is read. A block reads the biome of its chunk column, and a painted block of a whole cube in the
-/// flat style reads its neighbours through the block source of the build.
+/// block reads no lock and allocates nothing, except the first time a biome id is met after a change of the tint and
+/// the first time a block type is met in a world, when its name is read. A block reads the biome of its chunk column;
+/// a painted whole cube or leaf block reads its neighbours through the block source of the build.
 ///
 /// A line is the game's own block, drawn once more for each edge: the quads of the copy whose face has a line on
 /// that edge become the strip, the others have no area. The game grows its own vectors that way.
 ///
 /// Water (tint method 6) is left as it is.
+///
+/// Snowy leaves of the biome are built in the layer of leaves without snow (the hook on the leaf render layer), so they
+/// take the tint and the lines. Without that hook they stay as the game draws them: a leaf with a season lookup for
+/// its vertex colour is not painted.
 ///
 /// A change of the tint builds the world again: after each `renderLevel` of a joined world (`render_level`) the line
 /// texture is read, then one batch of chunk columns around the camera and the player is marked through the render
@@ -54,7 +65,9 @@ pub struct BiomeTintAdapter {
     tint_method_at: usize,
     biome_id_at: usize,
     biome_hash_at: usize,
+    full_name_at: usize,
     book: BiomeMatchBook,
+    leaves: TintLeafBook,
     // The mod that holds the tint, and the tint.
     held: RwLock<Option<(usize, Arc<BiomeTint>)>>,
     // The bits of the line texture position, u in the high half; `NO_TEXTURE` before the first read.
@@ -70,12 +83,9 @@ impl BiomeTintAdapter {
     const PRIORITY: i32 = i32::MAX;
     /// The frames between two reads of the line texture: about a second.
     pub const SOLID_FRAMES: u32 = 60;
-    // `TintMethod::Water`.
-    const WATER: u8 = 6;
     // The most quads of one block that lines are looked for on; a whole cube has six, a grass block a few more.
     const MAX_QUADS: usize = 32;
     const QUAD: usize = 4;
-    const WHITE: u32 = 0xFFFF_FFFF;
     // Both light coordinates of a line, so it is bright in the dark.
     const LINE_LIGHT: [f32; 2] = [0.97, 0.97];
     const NO_TEXTURE: u64 = u64::MAX;
@@ -113,6 +123,11 @@ impl BiomeTintAdapter {
         let adapter = Self::new(state)?;
         ADAPTER.set(adapter).map_err(|_| "a second install")?;
         let hooks = [BiomeTintDetours::cube_hook(), BiomeTintDetours::world_hook(), BiomeTintDetours::build_hook()];
+        // Optional, and ahead of the build hook: without it the tint works and snowy leaves keep their snow.
+        let leaves = BiomeTintDetours::layer_hook();
+        if state.resolve(leaves.entry).is_err() || !leaves.install(state, Self::PRIORITY) {
+            curia::info!("biome tint leaves snow stays", { entry: leaves.entry });
+        }
         if RenderLevelDetours::install(state) && hooks.iter().all(|hook| hook.install(state, Self::PRIORITY)) {
             Ok(())
         } else {
@@ -144,7 +159,9 @@ impl BiomeTintAdapter {
             tint_method_at: value("BlockType.mTintMethod")?,
             biome_id_at: value("Biome.mId")?,
             biome_hash_at: value("Biome.mHash")?,
+            full_name_at: value("BlockType.mNameInfo.mFullName")?,
             book: BiomeMatchBook::new(),
+            leaves: TintLeafBook::new(),
             held: RwLock::new(None),
             solid_uv: AtomicU64::new(Self::NO_TEXTURE),
             solid_changed: AtomicBool::new(false),
@@ -214,15 +231,15 @@ impl BiomeTintAdapter {
         let _ = self.set(owner, None);
     }
 
-    /// The world is left: what belongs to it goes (the queued columns, the learned biome answers, as biome ids can
-    /// differ in the next world, and the line texture position). The tint stays.
+    /// The world is left: what belongs to it goes (the queued columns, the learned biome and leaf answers, as biome
+    /// ids and block types can differ in the next world, and the line texture position). The tint stays.
     pub(crate) fn drop_world(&self) {
         self.forget_world_reads();
         self.rebuild().clear();
     }
 
-    /// The render device was reset: the learned biome answers and the line texture position go. The world stays joined,
-    /// so a rebuild that was asked for or is running starts again.
+    /// The render device was reset: the learned biome and leaf answers and the line texture position go. The world
+    /// stays joined, so a rebuild that was asked for or is running starts again.
     pub fn device_reset(&self) {
         self.forget_world_reads();
         let mut rebuild = self.rebuild();
@@ -231,11 +248,12 @@ impl BiomeTintAdapter {
         }
     }
 
-    // Forgets what was read from the world: the biome answers and the line texture position.
+    // Forgets what was read from the world: the biome and leaf answers and the line texture position.
     fn forget_world_reads(&self) {
         let _held = self.held.write().unwrap_or_else(PoisonError::into_inner);
         // Under the lock, as in `set`.
         self.book.reset();
+        self.leaves.reset();
         self.solid_uv.store(Self::NO_TEXTURE, Ordering::Relaxed);
         self.solid_changed.store(false, Ordering::Relaxed);
         self.frames.store(0, Ordering::Relaxed);
@@ -441,7 +459,7 @@ impl BiomeTintAdapter {
             ObjectRead::pointer(block, self.block_type_at)
                 .and_then(|block_type| ObjectRead::value::<u8>(block_type, self.tint_method_at))
         };
-        if method == Some(Self::WATER) {
+        if method == Some(TintPainter::WATER) {
             return None;
         }
         self.cost.note_hit();
@@ -455,7 +473,14 @@ impl BiomeTintAdapter {
         let added = last - first;
         // SAFETY: a live block.
         let cube = unsafe { self.is_cube(block) };
-        if cube
+        // SAFETY: as above.
+        let leaf = !cube && unsafe { self.is_leaf(block) };
+        if leaf
+            && BlockMesher::slice(&mut data.colors).get(first).is_some_and(|color| TintSeason::is_season_color(*color))
+        {
+            return None;
+        }
+        if (cube || leaf)
             && section.solid_uv().is_some()
             && added.is_multiple_of(Self::QUAD)
             && added / Self::QUAD <= Self::MAX_QUADS
@@ -464,18 +489,36 @@ impl BiomeTintAdapter {
             let (quads, _) = data.positions.as_slice()[first..].as_chunks::<4>();
             for (quad, edge) in quads.iter().zip(&mut edges) {
                 let Some(face) = BlockFace::of(quad, pos) else { continue };
+                // SAFETY: the block source of this build, on its thread.
+                if leaf && unsafe { self.is_whole_at(region, face.front(), leaf) } {
+                    continue;
+                }
                 for side in 0..Self::QUAD {
                     // SAFETY: the block source of this build, on its thread.
-                    if unsafe { self.has_line(section, region, &face, side) } {
+                    if unsafe { self.has_line(section, region, &face, side, leaf) } {
                         *edge |= 1 << side;
                     }
                 }
             }
         }
+        let tint = section.tint().color;
+        let paint =
+            if method.is_some_and(TintPainter::colors_itself) { TintPainter::recolor } else { TintPainter::multiply };
         for color in &mut BlockMesher::slice(&mut data.colors)[first..] {
-            *color = TintPainter::multiply(*color, section.tint().color);
+            *color = paint(*color, tint);
         }
         Some((last, edges))
+    }
+
+    /// Whether the block at `pos` is in the biome of the tint of `section`.
+    ///
+    /// # Safety
+    /// `region` is the live block source of the running build that `section` belongs to, on its thread.
+    pub(crate) unsafe fn is_tinted_at(&self, section: &mut TintSection, region: usize, pos: [i32; 3]) -> bool {
+        // SAFETY: the function's contract.
+        let biome = unsafe { section.biome(self.chunks, region, pos) };
+        // SAFETY: the chunk of the build gave a live biome, or null.
+        unsafe { self.matches(section, biome) }
     }
 
     // Whether `biome` is the biome of the tint of `section`; 0 is none.
@@ -505,25 +548,50 @@ impl BiomeTintAdapter {
         unsafe { ObjectRead::value::<u8>(block, self.cube_at) == Some(1) }
     }
 
-    // Whether the edge `side` of `face` gets a line.
+    // Whether the block at `block` is leaves: its type is asked in the book, and its name is read the first time.
+    //
+    // Safety: `block` is a live game block or 0.
+    unsafe fn is_leaf(&self, block: usize) -> bool {
+        // SAFETY: a live block holds its block type pointer.
+        let block_type = unsafe { ObjectRead::pointer(block, self.block_type_at) };
+        let Some(block_type) = block_type.filter(|block_type| *block_type != 0) else { return false };
+        if let Some(known) = self.leaves.get(block_type) {
+            return known;
+        }
+        // SAFETY: a live block type holds the `HashedString` of its full name at the entry's offset.
+        let name = unsafe { self.names.read(block_type + self.full_name_at) };
+        let leaf = name.as_deref().is_some_and(TintLeafBook::is_leaf_name);
+        self.leaves.learn(block_type, leaf);
+        leaf
+    }
+
+    // Whether a whole cube is at `pos`; with `leaves`, leaves count too.
     //
     // Safety: `region` is the live block source of the running build, on its thread.
-    unsafe fn has_line(&self, section: &TintSection, region: usize, face: &BlockFace, side: usize) -> bool {
+    unsafe fn is_whole_at(&self, region: usize, pos: [i32; 3], leaves: bool) -> bool {
+        // SAFETY: the function's contract; the block source of the build is read on its thread, as the game's own
+        // tessellation reads it, and gives a live block, air where it has none.
+        unsafe {
+            let block = self.reads.block_address(region, pos);
+            self.is_cube(block) || (leaves && self.is_leaf(block))
+        }
+    }
+
+    // Whether the edge `side` of `face`, of a leaf block or not, gets a line.
+    //
+    // Safety: `region` is the live block source of the running build, on its thread.
+    unsafe fn has_line(&self, section: &TintSection, region: usize, face: &BlockFace, side: usize, leaf: bool) -> bool {
         if section.tint().lines == TintLines::Grid {
             return TintPainter::grid_line(face, side);
         }
-        // Whether a whole cube is at `pos`.
-        let cube = |pos: [i32; 3]| {
-            // SAFETY: the function's contract; the block source of the build is read on its thread, as the game's own
-            // tessellation reads it, and gives a live block, air where it has none.
-            unsafe { self.is_cube(self.reads.block_address(region, pos)) }
-        };
         let next = face.neighbour(side);
         // SAFETY: the function's contract.
         let same = unsafe { self.matches(section, section.biome_beside(self.chunks, region, next)) };
-        let next_is_cube = same && cube(next);
-        let over_is_cube = next_is_cube && cube(face.over(side));
-        TintPainter::flat_line(same, next_is_cube, over_is_cube)
+        // SAFETY: the function's contract.
+        let next_is_whole = same && unsafe { self.is_whole_at(region, next, leaf) };
+        // SAFETY: the function's contract.
+        let over_is_whole = next_is_whole && unsafe { self.is_whole_at(region, face.over(side), leaf) };
+        TintPainter::flat_line(same, next_is_whole, over_is_whole)
     }
 
     // Draws the block once more for each edge that has a line and turns the copy into the lines of that edge.
@@ -538,6 +606,8 @@ impl BiomeTintAdapter {
         call: &impl Fn() -> u64,
     ) {
         let Some(solid) = section.solid_uv() else { return };
+        let [red, green, blue] = section.tint().line_color;
+        let color = u32::from_le_bytes([red, green, blue, u8::MAX]);
         let sides = edges.iter().fold(0, |sides, edge| sides | edge);
         for side in (0..Self::QUAD).filter(|side| sides >> side & 1 == 1) {
             // SAFETY: the game's live tessellator.
@@ -546,7 +616,7 @@ impl BiomeTintAdapter {
             call();
             let shaped = Boundary::run(false, || {
                 // SAFETY: the game's live tessellator; the copy is what lies from `from` on.
-                unsafe { Self::shape(list, pos, (first, last, from), side, edges, solid) };
+                unsafe { Self::shape(list, pos, (first, last, from), side, edges, (solid, color)) };
                 true
             });
             if !shaped {
@@ -556,8 +626,8 @@ impl BiomeTintAdapter {
         }
     }
 
-    // Turns the copy of the block at `from` into the lines of the edge `side`: a white strip for a face that has one,
-    // a quad with no area for any other. A copy that is not the shape of the block is hidden whole.
+    // Turns the copy of the block at `from` into the lines of the edge `side`: a strip of the line colour for a face
+    // that has one, a quad with no area for any other. A copy that is not the shape of the block is hidden whole.
     //
     // Safety: a live tessellator that no other code writes, the block's quads from `first` up to `last` and the copy
     // from `from` on.
@@ -567,7 +637,7 @@ impl BiomeTintAdapter {
         (first, last, from): (usize, usize, usize),
         side: usize,
         edges: &[u8],
-        solid: [f32; 2],
+        (solid, color): ([f32; 2], u32),
     ) {
         // SAFETY: the function's contract.
         let data = unsafe { &mut (*list).mesh_data };
@@ -589,7 +659,7 @@ impl BiomeTintAdapter {
                 continue;
             };
             positions[copy..copy + Self::QUAD].copy_from_slice(&TintPainter::strip(&face, side));
-            BlockMesher::slice(&mut data.colors)[copy..copy + Self::QUAD].fill(Self::WHITE);
+            BlockMesher::slice(&mut data.colors)[copy..copy + Self::QUAD].fill(color);
             let [texture, light, other] = &mut data.texture_uvs;
             BlockMesher::slice(texture)[copy..copy + Self::QUAD].fill(solid);
             if light.len() == end {

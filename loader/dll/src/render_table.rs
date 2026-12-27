@@ -100,7 +100,7 @@ impl RenderTable {
             AmmlBiomeTint::LINES_GRID => TintLines::Grid,
             _ => return Err(AmmlStatus::INVALID_ARGUMENT),
         };
-        Ok(BiomeTint { biome: biome.to_string(), color: tint.color, lines })
+        Ok(BiomeTint { biome: biome.to_string(), color: tint.color, line_color: tint.line_color, lines })
     }
 
     unsafe extern "C" fn canvas_camera_position(frame: u64, out: *mut AmmlVec3) -> AmmlStatus {

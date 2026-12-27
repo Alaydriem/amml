@@ -2,9 +2,10 @@ use amml_abi::{AmmlBiomeTint, AmmlRenderTable, AmmlStr};
 
 use crate::{ApiError, BiomeTintSpec, TintLines};
 
-/// The loader-owned biome tint of the terrain (`Area::RENDER_BIOME_TINT`): the blocks of one biome are drawn
-/// multiplied by a colour, with lines on whole opaque cubes. The loader builds the world again after each change,
-/// some chunks in each frame. Water keeps its own colour. Visual only.
+/// The loader-owned biome tint of the terrain (`Area::RENDER_BIOME_TINT`): the blocks of one biome are drawn in a
+/// colour, with lines of a second colour on whole opaque cubes and on leaves. A leaf face that looks into leaves or a
+/// whole cube has no line. The loader builds the world again after each change, some chunks in each frame. Water keeps
+/// its own colour. Visual only.
 ///
 /// One mod holds the tint at a time. The tint stays over a world leave; the loader clears it at the mod's disable.
 pub struct BiomeTints {
@@ -26,6 +27,7 @@ impl BiomeTints {
         let raw = tint.map(|tint| AmmlBiomeTint {
             size: AmmlBiomeTint::SIZE_V1,
             color: tint.color,
+            line_color: tint.line_color,
             lines: match tint.lines {
                 TintLines::Flat => AmmlBiomeTint::LINES_FLAT,
                 TintLines::Grid => AmmlBiomeTint::LINES_GRID,

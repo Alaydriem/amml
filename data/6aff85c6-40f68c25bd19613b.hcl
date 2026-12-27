@@ -2245,6 +2245,13 @@ resolved "KeyboardEventProcessor.vtable" {
   fingerprint = "c28f6d1e2e4867fb"
 }
 
+resolved "LeafBlock.getRenderLayer" {
+  kind        = "function"
+  value       = "0x95a5f70"
+  recipes     = 2
+  fingerprint = "53d24a15e535f406"
+}
+
 resolved "LegacyClientNetworkHandler.vtable" {
   kind        = "global"
   value       = "0x1045bec0"

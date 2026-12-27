@@ -1135,6 +1135,7 @@ fn biome_tint(biome: &str) -> AmmlBiomeTint {
         size: AmmlBiomeTint::SIZE_V1,
         color: [255, 128, 0],
         lines: AmmlBiomeTint::LINES_FLAT,
+        line_color: [255; 3],
         biome: AmmlStr::from_str(biome),
     }
 }
@@ -1208,6 +1209,21 @@ fn the_same_tint_starts_no_rebuild() {
     render_frames(2);
 
     assert!(TintGame::marks().is_empty());
+}
+
+#[test]
+fn another_line_color_of_the_same_tint_builds_the_world_again() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    let other = AmmlBiomeTint { line_color: [0, 0, 0], ..biome_tint(TintGame::LUSH) };
+    assert_eq!(set_tint(HOLDER, Some(&other)), AmmlStatus::OK);
+    render_frames(1);
+
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
 }
 
 #[test]

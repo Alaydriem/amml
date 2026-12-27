@@ -860,7 +860,7 @@ impl FakeTables {
             if tint.size < AmmlBiomeTint::SIZE_V1 || biome.is_empty() || biome.len() > AmmlBiomeTint::MAX_NAME {
                 return AmmlStatus::INVALID_ARGUMENT;
             }
-            Some((biome.to_string(), tint.color, lines))
+            Some((biome.to_string(), tint.color, tint.line_color, lines))
         };
         state.biome_tint().set(tint);
         AmmlStatus::OK

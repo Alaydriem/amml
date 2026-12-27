@@ -2,21 +2,24 @@ use std::cell::{Cell, RefCell};
 
 use crate::TintLines;
 
+// The biome, the colour, the line colour and the lines.
+type Held = (String, [u8; 3], [u8; 3], TintLines);
+
 /// The biome tint side of a `FakeGame`: the tint the mod set, how many set calls the loader accepted, and whether set
 /// calls are refused.
 #[derive(Default)]
 pub(crate) struct FakeBiomeTint {
-    tint: RefCell<Option<(String, [u8; 3], TintLines)>>,
+    tint: RefCell<Option<Held>>,
     calls: Cell<usize>,
     refused: Cell<bool>,
 }
 
 impl FakeBiomeTint {
-    pub(crate) fn tint(&self) -> Option<(String, [u8; 3], TintLines)> {
+    pub(crate) fn tint(&self) -> Option<Held> {
         self.tint.borrow().clone()
     }
 
-    pub(crate) fn set(&self, tint: Option<(String, [u8; 3], TintLines)>) {
+    pub(crate) fn set(&self, tint: Option<Held>) {
         self.calls.set(self.calls.get() + 1);
         *self.tint.borrow_mut() = tint;
     }

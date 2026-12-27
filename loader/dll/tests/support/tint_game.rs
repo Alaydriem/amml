@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use amml::HashedStringLayout30;
 use amml_data::{EntryKind, Resolved};
@@ -22,6 +22,10 @@ static CHUNKS: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
 // The block boxes `_setDirty` was given.
 static MARKS: Mutex<Vec<([i32; 3], [i32; 3])>> = Mutex::new(Vec::new());
 static COORDINATOR_VTABLE: FakeVtable<1> = FakeVtable([TintGame::unused as *const ()]);
+// The colour the stand-in tessellation writes to every vertex.
+static VERTEX_COLOR: AtomicU32 = AtomicU32::new(TintGame::COLOR);
+// The layers the stand-in build was given for its leaf blocks.
+static LAYERS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static CUBE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static WORLD_CALLS: AtomicUsize = AtomicUsize::new(0);
 // The stand-in tessellator the build writes into, the stand-in block tessellator, and the two biomes.
@@ -53,6 +57,7 @@ static REGION: Region = Region { vtable: &REGION_VTABLE };
 type CubeFn = extern "C" fn(usize, usize, usize, *const [i32; 3], usize) -> u64;
 type WorldFn = extern "C" fn(usize, usize, usize, *const [i32; 3], u8) -> u8;
 type BuildFn = extern "C" fn(usize, usize, u64, u64, u64, usize);
+type LayerFn = extern "C" fn(usize, usize, usize, *const [i32; 3]) -> u64;
 type SetDirtyFn = extern "C" fn(usize, *const [i32; 3], *const [i32; 3], bool, bool, bool);
 
 /// One thing the stand-in chunk build does.
@@ -62,6 +67,10 @@ pub enum Step {
     Cube(ChunkKind, [i32; 3]),
     /// A block through `tessellateInWorld`.
     World(ChunkKind, [i32; 3]),
+    /// The render layer of a snowy leaf block at a position, through `LeafBlock.getRenderLayer`.
+    Layer([i32; 3]),
+    /// A call in the middle of the build, on its thread.
+    Call(fn()),
     /// A second build inside this one, on the same thread.
     Nested(Vec<Step>),
 }
@@ -124,6 +133,7 @@ impl TintGame {
             ("BlockTessellator.tessellateOpaqueCube", function(Self::cube as CubeFn as *const () as usize)),
             ("BlockTessellator.tessellateInWorld", function(Self::in_world as WorldFn as *const () as usize)),
             ("BlockTessellator.mRegion", field(8)),
+            ("LeafBlock.getRenderLayer", function(Self::leaf_layer as LayerFn as *const () as usize)),
             ("Block.mIsOpaqueCube", field(Self::CUBE_AT)),
             ("BlockSource.getBlock", function(Self::get_block as *const () as usize)),
             ("LevelChunk.getBiome", function(Self::get_biome as *const () as usize)),
@@ -148,11 +158,18 @@ impl TintGame {
                 entries.push((name, Resolved { kind, value, recipes_agreeing: 2 }));
             }
         }
+        VERTEX_COLOR.store(Self::COLOR, Ordering::SeqCst);
         MARKS.lock().unwrap().clear();
         WORLD.lock().unwrap().clear();
         OTHER.lock().unwrap().clear();
         BUILDS.lock().unwrap().clear();
+        LAYERS.lock().unwrap().clear();
         entries
+    }
+
+    /// The colour the stand-in tessellation writes from now on, as the game colours a plant itself.
+    pub fn set_vertex_color(color: u32) {
+        VERTEX_COLOR.store(color, Ordering::SeqCst);
     }
 
     /// One game frame with the camera of the renderer at `position`: `renderLevel` of a renderer that holds one render
@@ -269,6 +286,24 @@ impl TintGame {
     pub fn cube_alone(kind: ChunkKind, pos: [i32; 3]) -> u64 {
         Self::clear_mesh();
         Self::call_cube(kind, pos)
+    }
+
+    /// Asks the layer of a snowy leaf block with no chunk build around it, and records it.
+    pub fn layer_alone(pos: [i32; 3]) {
+        let function = black_box(Self::leaf_layer as LayerFn);
+        let layer = function(0, ChunkGame::block(ChunkKind::Leaves), Self::region(), &raw const pos);
+        LAYERS.lock().unwrap().push(layer as u8);
+    }
+
+    /// The layers asked for so far.
+    pub fn layers() -> Vec<u8> {
+        LAYERS.lock().unwrap().clone()
+    }
+
+    // Every leaf block is snowy and its sides are seen.
+    #[inline(never)]
+    extern "C" fn leaf_layer(_type: usize, _block: usize, _region: usize, _pos: *const [i32; 3]) -> u64 {
+        black_box(10)
     }
 
     pub fn cube_calls() -> usize {
@@ -392,7 +427,7 @@ impl TintGame {
 
     fn quad(list: usize, corners: [[f32; 3]; 4]) {
         Self::push(list + Self::POSITIONS, &corners);
-        Self::push(list + Self::COLORS, &[Self::COLOR; 4]);
+        Self::push(list + Self::COLORS, &[VERTEX_COLOR.load(Ordering::SeqCst); 4]);
         Self::push(list + Self::UV, &Self::TEXTURE);
         Self::push(list + Self::UV + 0x18, &[Self::LIGHT; 4]);
         // SAFETY: `mCount` of a stand-in mesh.
@@ -417,7 +452,7 @@ impl TintGame {
     }
 
     fn kind_of(block: usize) -> ChunkKind {
-        [ChunkKind::Stone, ChunkKind::Water, ChunkKind::Dirt, ChunkKind::Flower, ChunkKind::Slab]
+        [ChunkKind::Stone, ChunkKind::Water, ChunkKind::Dirt, ChunkKind::Flower, ChunkKind::Slab, ChunkKind::Leaves]
             .into_iter()
             .find(|kind| ChunkGame::block(*kind) == block)
             .unwrap_or(ChunkKind::Stone)
@@ -458,6 +493,8 @@ impl TintGame {
                     Self::call_cube(kind, pos);
                 }
                 Step::World(kind, pos) => Self::call_world(kind, pos),
+                Step::Layer(pos) => Self::layer_alone(pos),
+                Step::Call(call) => call(),
                 Step::Nested(inner) => {
                     *PLAN.lock().unwrap() = inner;
                     Self::call_build();

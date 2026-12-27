@@ -630,9 +630,9 @@ impl FakeGame {
         self.state.lighting().set_refused(refused);
     }
 
-    /// The biome tint the mod holds through `BiomeTints::set`: the biome, the colour and the lines; `None` before the
-    /// first set or after a clear.
-    pub fn biome_tint(&self) -> Option<(String, [u8; 3], crate::TintLines)> {
+    /// The biome tint the mod holds through `BiomeTints::set`: the biome, the colour, the line colour and the lines;
+    /// `None` before the first set or after a clear.
+    pub fn biome_tint(&self) -> Option<(String, [u8; 3], [u8; 3], crate::TintLines)> {
         self.state.biome_tint().tint()
     }
 

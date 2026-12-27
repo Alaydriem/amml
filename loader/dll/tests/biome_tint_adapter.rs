@@ -9,8 +9,8 @@ use amml_data::{EntryKind, Resolved};
 use amml_runtime::{BiomeTint, TintLines};
 
 use crate::support::{
-    ActorGame, CLIENT_A, ChunkKind, ClientGame, GAME_CLIENT_A, Harness, LogFile, MeshGame, Quad, SessionGame, Step,
-    TintGame,
+    ActorGame, CLIENT_A, ChunkKind, ClientGame, GAME_CLIENT_A, Harness, LogFile, MeshGame, MesherGame, Quad,
+    SessionGame, Step, TintGame,
 };
 
 const OWNER: usize = 0;
@@ -21,7 +21,7 @@ const SOLID: [f32; 2] = [0.625, 0.25];
 const BLOCK: [i32; 3] = [2, 40, 2];
 
 fn tint(biome: &str, lines: TintLines) -> BiomeTint {
-    BiomeTint { biome: biome.to_string(), color: [255, 128, 0], lines }
+    BiomeTint { biome: biome.to_string(), color: [255, 128, 0], line_color: [255; 3], lines }
 }
 
 // The adapter over the stand-ins, with the game entries `without` left out.
@@ -443,4 +443,176 @@ fn with_a_hook_refused_the_tint_is_not_available() {
     assert!(!harness.state.areas().is_available(BiomeTintAdapter::AREA, 1));
     assert_eq!(set(OWNER, Some(tint(TintGame::LUSH, TintLines::Flat))), Err(AmmlStatus::NOT_AVAILABLE));
     assert_eq!(set(OWNER, None), Err(AmmlStatus::NOT_AVAILABLE));
+}
+
+// A green vertex [48, 187, 11], as the game colours a plant.
+const GREEN: u32 = 0xFF0B_BB30;
+
+#[test]
+fn a_plant_with_a_tint_method_takes_the_tint_itself() {
+    let _harness = start(TintLines::Flat);
+    TintGame::set_vertex_color(GREEN);
+    MesherGame::set_tint(ChunkKind::Flower, 1);
+
+    TintGame::run(&[Step::World(ChunkKind::Flower, BLOCK)]);
+
+    // The tint [255, 128, 0] at the brightness 187.
+    assert!(TintGame::quads().iter().all(|quad| quad.colors == [0xFF00_5EBB; 4]), "{:?}", TintGame::quads()[0]);
+}
+
+#[test]
+fn a_block_with_no_tint_method_is_multiplied_by_the_tint() {
+    let _harness = start(TintLines::Flat);
+    TintGame::set_vertex_color(GREEN);
+
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
+
+    assert_eq!(TintGame::quads()[0].colors, [0xFF00_5E30; 4]);
+}
+
+#[test]
+fn the_lines_have_the_line_color_of_the_tint() {
+    let _harness = start_without(&[]);
+    set(OWNER, Some(BiomeTint { line_color: [10, 20, 30], ..tint(TintGame::LUSH, TintLines::Flat) })).unwrap();
+    solid_texture();
+
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
+
+    let quads = TintGame::quads();
+    assert!(quads[6..].iter().filter(|quad| quad.is_shown()).all(|quad| quad.colors == [0xFF1E_140A; 4]));
+    assert_eq!(quads[6..].iter().filter(|quad| quad.is_shown()).count(), 24);
+}
+
+#[test]
+fn a_leaf_gets_the_tint_and_a_line_on_each_edge_of_each_face() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+
+    TintGame::run(&[Step::World(ChunkKind::Leaves, BLOCK)]);
+
+    assert!(TintGame::quads()[..6].iter().all(|quad| quad.colors == [TINTED; 4]));
+    assert_eq!(lines(&TintGame::quads()).len(), 24);
+}
+
+#[test]
+fn a_leaf_face_into_a_leaf_or_a_cube_has_no_line() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    for (kind, pos) in [(ChunkKind::Leaves, [3, 40, 2]), (ChunkKind::Stone, [1, 40, 2])] {
+        TintGame::place(pos, kind);
+    }
+
+    TintGame::run(&[Step::World(ChunkKind::Leaves, BLOCK)]);
+
+    // Two faces are covered; the other four have no edge towards the two neighbours.
+    assert_eq!(lines(&TintGame::quads()).len(), 8);
+}
+
+#[test]
+fn a_leaf_inside_a_tree_has_no_line_in_the_grid_style() {
+    let _harness = start(TintLines::Grid);
+    solid_texture();
+    let [x, y, z] = [4, 49, 8];
+    for pos in [[x - 1, y, z], [x + 1, y, z], [x, y - 1, z], [x, y + 1, z], [x, y, z - 1], [x, y, z + 1]] {
+        TintGame::place(pos, ChunkKind::Leaves);
+    }
+
+    TintGame::run(&[Step::World(ChunkKind::Leaves, [x, y, z])]);
+
+    assert_eq!(TintGame::quads().len(), 6);
+}
+
+#[test]
+fn a_cube_beside_a_leaf_keeps_its_line() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    TintGame::place([3, 40, 2], ChunkKind::Leaves);
+
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
+
+    assert_eq!(lines(&TintGame::quads()).len(), 24);
+}
+
+#[test]
+fn leaves_over_the_next_cube_give_a_cube_no_line() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    TintGame::place([3, 40, 2], ChunkKind::Stone);
+    TintGame::place([3, 41, 2], ChunkKind::Leaves);
+
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
+
+    // As with air over the neighbour.
+    assert_eq!(lines(&TintGame::quads()).len(), 20);
+}
+
+#[test]
+fn a_leaf_over_the_next_leaf_gives_a_leaf_a_line() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    TintGame::place([3, 40, 2], ChunkKind::Leaves);
+    TintGame::place([3, 41, 2], ChunkKind::Leaves);
+
+    TintGame::run(&[Step::World(ChunkKind::Leaves, BLOCK)]);
+
+    // The face into the neighbour has none, the bottom and the two z faces none towards it, the top keeps its line.
+    assert_eq!(lines(&TintGame::quads()).len(), 17);
+}
+
+#[test]
+fn a_leaf_with_a_season_colour_is_left_as_the_game_drew_it() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    // The second column of the season lookup, with blue full.
+    TintGame::set_vertex_color(0xFFFF_822F);
+
+    TintGame::run(&[Step::World(ChunkKind::Leaves, BLOCK)]);
+
+    assert_eq!(TintGame::quads().len(), 6);
+    assert!(TintGame::quads().iter().all(|quad| quad.colors == [0xFFFF_822F; 4]));
+}
+
+#[test]
+fn snowy_leaves_lose_their_snow_layer_only_in_a_build_and_in_the_biome_of_the_tint() {
+    let _harness = start(TintLines::Flat);
+    let other = [BLOCK[0] + 1, BLOCK[1], BLOCK[2]];
+    TintGame::set_other_biome(other);
+
+    TintGame::run(&[Step::Layer(BLOCK), Step::Layer(other)]);
+    TintGame::layer_alone(BLOCK);
+    set(OWNER, None).unwrap();
+    TintGame::run(&[Step::Layer(BLOCK)]);
+
+    assert_eq!(TintGame::layers(), [7, 10, 10, 10]);
+}
+
+#[test]
+fn without_the_leaf_layer_entry_the_tint_works_and_the_leaves_keep_their_snow() {
+    let _harness = start_without(&["LeafBlock.getRenderLayer"]);
+    set(OWNER, Some(tint(TintGame::LUSH, TintLines::Flat))).unwrap();
+
+    TintGame::run(&[Step::Layer(BLOCK), Step::Cube(ChunkKind::Stone, BLOCK)]);
+
+    assert_eq!(TintGame::layers(), [10]);
+    assert_ne!(TintGame::quads()[0].colors, [TintGame::COLOR; 4]);
+}
+
+#[test]
+fn the_build_outside_a_nested_one_still_gets_the_layer_without_snow() {
+    let _harness = start(TintLines::Flat);
+
+    TintGame::run(&[Step::Nested(vec![Step::Layer(BLOCK)]), Step::Layer(BLOCK)]);
+
+    assert_eq!(TintGame::layers(), [7, 7]);
+}
+
+#[test]
+fn a_clear_in_the_middle_of_a_build_does_not_change_its_leaf_layer() {
+    let _harness = start(TintLines::Flat);
+    let clear: fn() = || set(OWNER, None).unwrap();
+
+    TintGame::run(&[Step::Layer(BLOCK), Step::Call(clear), Step::Layer(BLOCK)]);
+    TintGame::run(&[Step::Layer(BLOCK)]);
+
+    assert_eq!(TintGame::layers(), [7, 7, 10]);
 }

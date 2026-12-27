@@ -40,6 +40,11 @@ impl BlockFace {
         Some(Self { corners: *quad, pos, normal })
     }
 
+    /// The block this face looks into.
+    pub fn front(&self) -> [i32; 3] {
+        std::array::from_fn(|axis| self.pos[axis] + self.normal[axis])
+    }
+
     /// The block next to this one across the edge `side`, in the plane of the face.
     pub fn neighbour(&self, side: usize) -> [i32; 3] {
         let step = self.step(side);

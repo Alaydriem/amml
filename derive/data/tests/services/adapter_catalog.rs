@@ -1450,9 +1450,12 @@ fn biome_tint_needs_every_entry() {
         "LevelChunk.getBiome",
         "Biome.mHash",
         "BlockType.mTintMethod",
+        "BlockType.mNameInfo.mFullName",
     ] {
         assert!(entries.contains(&named), "{named}");
     }
+    // Without the render layer of leaves the tint is still offered.
+    assert_eq!(need.shapes[0].optional, ["LeafBlock.getRenderLayer"]);
     assert_eq!(availability_of(entries, "render.biome_tint").shape, Some("default"));
     for missing in entries {
         let resolved: Vec<&str> = entries.iter().copied().filter(|entry| entry != missing).collect();

@@ -14,7 +14,7 @@ fn serving() -> FakeGame {
 }
 
 fn tint(biome: &str) -> Option<BiomeTintSpec<'_>> {
-    Some(BiomeTintSpec { biome, color: [200, 120, 255], lines: TintLines::Grid })
+    Some(BiomeTintSpec { biome, color: [200, 120, 255], line_color: [1, 2, 3], lines: TintLines::Grid })
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn a_tint_set_is_the_tint_the_loader_holds_until_the_clear() {
     let tints = fake.ctx().biome_tint();
 
     assert_eq!(tints.set(tint(LUSH)), Ok(()));
-    assert_eq!(fake.biome_tint(), Some((LUSH.to_string(), [200, 120, 255], TintLines::Grid)));
+    assert_eq!(fake.biome_tint(), Some((LUSH.to_string(), [200, 120, 255], [1, 2, 3], TintLines::Grid)));
     assert_eq!(tints.set(None), Ok(()));
 
     assert_eq!(fake.biome_tint(), None);
