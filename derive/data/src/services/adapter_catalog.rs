@@ -335,6 +335,64 @@ static RENDER_WATER_TINT: [AdapterShape; 1] = AdapterShape::single(
     "default",
     &["BlockSource.getChunk", "LevelChunk.getBiome", "BiomeColorSampling.getWaterColor"],
 );
+// The loader-owned biome tint of the chunk meshes: the build of a render chunk (`RenderChunkBuilder.build`) opens a
+// section on its thread, and the two block tessellation functions paint inside it. The biome of a block is that of the
+// chunk at its column (`BlockSource::getChunk` on the tessellator's region, `LevelChunk::getBiome`, the id and the name
+// of the biome), a line needs the whole cube flag of a block and the game's own neighbour read, the solid texture of a
+// line comes from the block mesher, and a change of the tint rebuilds the world through the render chunk coordinators,
+// around the camera of the world view (the views of the `FrameRenderObject` and the renderer's camera position).
+static RENDER_BIOME_TINT: [AdapterShape; 1] = AdapterShape::single(
+    "default",
+    &[
+        "RenderChunkBuilder.build",
+        "BlockTessellator.tessellateOpaqueCube",
+        "BlockTessellator.mRegion",
+        "Block.mIsOpaqueCube",
+        "LevelRenderer.renderLevel",
+        "LevelRenderer.mRenderChunkCoordinators",
+        "RenderChunkCoordinator._setDirty",
+        "RenderChunkCoordinator.vtable",
+        "FrameRenderObject.mViews",
+        "ViewRenderObject.mViewData",
+        "ViewRenderData.mCameraPos",
+        "ViewRenderObject.size",
+        "LevelRenderer.mLevelRendererPlayer",
+        "LevelRendererCamera.mCameraPos",
+        "LevelChunk.getBiome",
+        "Biome.mId",
+        "Biome.mHash",
+        "BlockSource.getChunk",
+        "BlockTessellator.ctor",
+        "BlockTessellator.dtor",
+        "BlockTessellator.setRegion",
+        "BlockTessellator.tessellateInWorld",
+        "BlockTessellator.mBlockCache",
+        "BlockGraphics.getForBlock",
+        "BlockGraphics.mBlockShape",
+        "Block.getRenderLayer",
+        "BlockType.getExtraRenderLayers",
+        "Block.mBlockType",
+        "BlockSource.getBlock",
+        "Tessellator.begin",
+        "Tessellator.end",
+        "Tessellator.clear",
+        "Tessellator.mTessellating",
+        "Mesh.isValid",
+        "Mesh.dtor",
+        "ClientInstance.getLocalPlayer",
+        "Actor.getDimension",
+        "Dimension.getBlockSourceFromMainChunkSource",
+        "BlockTypeRegistry.instance",
+        "BlockTypeRegistry.lookupByName",
+        "HashedString.layout",
+        "MeshData.clear",
+        "MeshData.dtor",
+        "MeshData.moveAssign",
+        "BiomeColorSampling.getTessellationPolicy",
+        "TessellationPolicy.get",
+        "BlockType.mTintMethod",
+    ],
+);
 // Blocks of the game's client block pipeline in a block mesh: the decision the game makes (the pipeline flag of the
 // block, the key of its block type looked up in the legacy set, the two gate pointers), the pass graph, the layer map,
 // the inputs over the local player's chunk source (`BlockSource::mChunkSource`) and the bake, with the two block region
@@ -1489,7 +1547,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 159] = [
+static NEEDS: [AdapterNeed; 160] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1566,6 +1624,7 @@ static NEEDS: [AdapterNeed; 159] = [
     AdapterNeed::area("render.mesher_cell_states", &RENDER_BLOCK_MESHER),
     AdapterNeed::area("render.water_tint", &RENDER_WATER_TINT),
     AdapterNeed::area("render.block_pipeline", &RENDER_BLOCK_PIPELINE),
+    AdapterNeed::area("render.biome_tint", &RENDER_BIOME_TINT),
     AdapterNeed::event("render.block_entity_pass", &RENDER_BLOCK_ENTITY_PASS),
     AdapterNeed::area("render.block_entities", &RENDER_BLOCK_ENTITIES),
     AdapterNeed::area("render.chest_pair", &RENDER_CHEST_PAIR),

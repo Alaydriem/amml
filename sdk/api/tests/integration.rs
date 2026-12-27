@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod actor;
+mod biome_tint;
 mod block_changed;
 mod block_entities;
 mod block_mesher;

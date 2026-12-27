@@ -1,5 +1,6 @@
 use core::ffi::c_void;
 
+use amml_abi::AmmlBiomeTint;
 use amml_abi::{
     AmmlActorTable, AmmlBlockEntityGhost, AmmlBlockGrid, AmmlBlockHandle, AmmlCameraTable, AmmlCaptureFrame,
     AmmlCaptureRequest, AmmlClientFlag, AmmlClientTable, AmmlColorQuad, AmmlDrawSurface, AmmlHand, AmmlInputMode,
@@ -438,6 +439,7 @@ impl AreaTables {
                 block_entity_draw: None,
                 mesher_group_discard: None,
                 mesher_build_states: None,
+                set_biome_tint: None,
             },
             camera: AmmlCameraTable {
                 size: AmmlCameraTable::SIZE_V1,
@@ -1077,7 +1079,27 @@ fn v6_table_reads_no_mesher_build_states() {
 #[test]
 fn v7_table_size_matches_struct() {
     assert_eq!(AmmlRenderTable::SIZE_V7, AmmlRenderTable::SIZE_V6 + 8);
-    assert_eq!(AmmlRenderTable::SIZE_V7 as usize, core::mem::size_of::<AmmlRenderTable>());
+}
+
+unsafe extern "C" fn set_biome_tint(_: AmmlStr, _: *const AmmlBiomeTint) -> AmmlStatus {
+    AmmlStatus::OK
+}
+
+#[test]
+fn a_v7_render_table_reads_no_biome_tint() {
+    let mut areas = AreaTables::new();
+    areas.render.set_biome_tint = Some(set_biome_tint);
+    areas.render.size = AmmlRenderTable::SIZE_V7;
+
+    // SAFETY: the table is live and its `size` is covered; the bytes past v7 are ignored by the reader.
+    let v7 = unsafe { AmmlRenderTable::read(&raw const areas.render) }.unwrap();
+    areas.render.size = AmmlRenderTable::SIZE_V8;
+    // SAFETY: as above, now with the v8 field covered.
+    let v8 = unsafe { AmmlRenderTable::read(&raw const areas.render) }.unwrap();
+
+    assert!(v7.set_biome_tint.is_none());
+    assert!(v8.set_biome_tint.is_some());
+    assert_eq!(AmmlRenderTable::SIZE_V8 as usize, core::mem::size_of::<AmmlRenderTable>());
 }
 
 fn world_of(table: &AmmlServices) -> Option<*const AmmlWorldTable> {

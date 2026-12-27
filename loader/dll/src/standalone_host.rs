@@ -5,15 +5,15 @@ use amml_data::{AdapterCatalog, EntryId};
 use amml_runtime::{CacheSource, DeriveSource, EntryTable, HostResolver, ModSpec};
 
 use crate::{
-    ActiveCameraAdapter, ActorAdapter, BackgroundGuard, BlockEntityAdapter, BlockListener, BlockReadAdapter,
-    BlockStateAdapter, BodyHideAdapter, CameraAdapter, ChatAdapter, ClientAdapter, FocusAdapter, FolderRedirect,
-    ForegroundHandback, FreeCameraAdapter, GameModeAdapter, HeapCheck, HostError, HostInputs, HostPaths, HostProcess,
-    HostStartup, HudAdapter, InlineIconAdapter, InputAdapter, InstanceSettings, InventoryAdapter, ItemDrawAdapter,
-    JoinEvents, KindsAdapter, LevelRendererAdapter, LightingAdapter, LoaderLog, LocatorBarAdapter, NetworkAdapter,
-    OptionsAdapter, OverlayService, PlayerActionAdapter, PlayerMovedAdapter, RequestAdapter, RouterAdapter,
-    ScreenAdapter, SessionActions, SessionAdapter, ShapesAdapter, TempRedirect, TestWorld, TextAdapter, TextureAdapter,
-    TextureReloadAdapter, TimeAdapter, UiDrawAdapter, UiInputAdapter, WireAdapter, WorldAdapter, WorldInfoAdapter,
-    WorldRenderAdapter,
+    ActiveCameraAdapter, ActorAdapter, BackgroundGuard, BiomeTintAdapter, BlockEntityAdapter, BlockListener,
+    BlockReadAdapter, BlockStateAdapter, BodyHideAdapter, CameraAdapter, ChatAdapter, ClientAdapter, FocusAdapter,
+    FolderRedirect, ForegroundHandback, FreeCameraAdapter, GameModeAdapter, HeapCheck, HostError, HostInputs,
+    HostPaths, HostProcess, HostStartup, HudAdapter, InlineIconAdapter, InputAdapter, InstanceSettings,
+    InventoryAdapter, ItemDrawAdapter, JoinEvents, KindsAdapter, LevelRendererAdapter, LightingAdapter, LoaderLog,
+    LocatorBarAdapter, NetworkAdapter, OptionsAdapter, OverlayService, PlayerActionAdapter, PlayerMovedAdapter,
+    RequestAdapter, RouterAdapter, ScreenAdapter, SessionActions, SessionAdapter, ShapesAdapter, TempRedirect,
+    TestWorld, TextAdapter, TextureAdapter, TextureReloadAdapter, TimeAdapter, UiDrawAdapter, UiInputAdapter,
+    WireAdapter, WorldAdapter, WorldInfoAdapter, WorldRenderAdapter,
 };
 
 /// The host where AMML starts itself, with no LeviLamina: the exe entry-point detour runs `run`
@@ -168,6 +168,7 @@ impl StandaloneHost {
                 ChatAdapter::install(state);
                 InlineIconAdapter::install(state);
                 LightingAdapter::install(state);
+                BiomeTintAdapter::install(state);
                 PlayerActionAdapter::install(state);
                 GameModeAdapter::install(state);
                 LevelRendererAdapter::install(state);

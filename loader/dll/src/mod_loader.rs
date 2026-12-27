@@ -10,10 +10,11 @@ use amml_data::{AdapterCatalog, EntryId, NeedKind};
 use amml_runtime::{AmmlVersion, ModRegistry, ModSpec};
 
 use crate::{
-    BlockEntityAdapter, BodyHideAdapter, Boundary, Callback, CameraAdapter, ClientAdapter, CurrentMod, EventHub,
-    FreeCameraAdapter, GpuWait, InlineIconAdapter, ItemDrawAdapter, Library, LightingAdapter, LoaderLog, LoaderState,
-    ModExports, ModLoadError, ModPhase, ModRecord, ModReport, NetworkAdapter, OptionsAdapter, OverlayShared,
-    RequestAdapter, SessionAdapter, ShapesAdapter, TextureAdapter, TimeAdapter, UseRow, WorldRenderAdapter,
+    BiomeTintAdapter, BlockEntityAdapter, BodyHideAdapter, Boundary, Callback, CameraAdapter, ClientAdapter,
+    CurrentMod, EventHub, FreeCameraAdapter, GpuWait, InlineIconAdapter, ItemDrawAdapter, Library, LightingAdapter,
+    LoaderLog, LoaderState, ModExports, ModLoadError, ModPhase, ModRecord, ModReport, NetworkAdapter, OptionsAdapter,
+    OverlayShared, RequestAdapter, SessionAdapter, ShapesAdapter, TextureAdapter, TimeAdapter, UseRow,
+    WorldRenderAdapter,
 };
 
 // A workspace version that does not parse panics on first use; the package-version test catches this in CI.
@@ -484,6 +485,7 @@ impl ModLoader {
         // Leases, holds and stream ids are plain values, so there is nothing to free on any thread.
         let module = self.state.lock_mods().get(index).map(|record| record.id.clone()).unwrap_or_default();
         LightingAdapter::with((), |adapter| adapter.clear_owner(index, &module));
+        BiomeTintAdapter::with((), |adapter| adapter.clear_owner(index));
         TextureAdapter::with((), |adapter| adapter.disable_owner(index));
         ItemDrawAdapter::with((), |adapter| adapter.disable_owner(index));
         InlineIconAdapter::with((), |adapter| adapter.disable_owner(index));

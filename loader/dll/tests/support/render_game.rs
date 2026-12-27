@@ -143,6 +143,11 @@ impl RenderGame {
         );
     }
 
+    /// The renderer of the next `render`; 0 before `set_camera` or `set_views`.
+    pub fn renderer() -> usize {
+        RENDERER.load(Ordering::SeqCst)
+    }
+
     /// The `renderLevel` calls the stand-in saw so far.
     pub fn render_calls() -> usize {
         CALLS.lock().unwrap().iter().filter(|line| line.starts_with("render")).count()

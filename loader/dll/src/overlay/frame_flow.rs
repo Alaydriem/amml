@@ -318,8 +318,8 @@ impl FrameFlow {
     }
 
     /// True when a D3D12 read-back buffer can take a copy now.
-    pub fn has_free_capture(&self) -> bool {
-        self.d3d12.as_ref().is_some_and(D3d12Device::has_free_capture)
+    pub fn has_free_capture(&mut self) -> bool {
+        self.d3d12.as_mut().is_some_and(D3d12Device::has_free_capture)
     }
 
     /// True the first time since the bind for the mod at `owner`.

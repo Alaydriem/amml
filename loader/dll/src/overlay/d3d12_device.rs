@@ -99,8 +99,13 @@ impl D3d12Device {
         self.capture.request(&self.device, frame, jobs).err().unwrap_or_default()
     }
 
-    pub fn has_free_capture(&self) -> bool {
-        self.capture.has_free()
+    /// True when a read-back buffer can take a copy now. The first time none can is logged.
+    pub fn has_free_capture(&mut self) -> bool {
+        let free = self.capture.has_free();
+        if !free {
+            self.capture.note_full();
+        }
+        free
     }
 
     /// The copies the GPU has finished, and those that failed. Once per present.

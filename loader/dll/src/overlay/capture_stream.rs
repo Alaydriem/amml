@@ -86,11 +86,16 @@ impl CaptureStream {
     }
 
     /// Writes `image` as the frame of `present` into its reserved slot, scaled down by the smallest whole factor that
-    /// fits the stream's limit, and marks it filled. Worker thread. A copy that cannot be converted is abandoned.
+    /// fits the stream's limit, and marks it filled. Worker thread. A copy that cannot be converted is abandoned, and
+    /// so is one of a closed stream, unread: the image goes at once, and its read-back buffer with it.
     pub fn fill(&self, present: u64, image: &impl PixelRows) {
         let Some(at) = self.ring.writing(present) else {
             return;
         };
+        if self.ring.is_closed() {
+            self.abandon(present);
+            return;
+        }
         let mut pixels = std::mem::take(&mut self.lock()[at].pixels);
         let factor = PixelConverter::scale_factor(image.width(), image.height(), self.max_width, self.max_height);
         let Some((width, height)) = PixelConverter::to_bgra(image, factor, &mut pixels) else {

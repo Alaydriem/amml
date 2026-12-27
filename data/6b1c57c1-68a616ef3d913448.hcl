@@ -320,6 +320,13 @@ resolved "Block.mDirectData.mLightEmission" {
   fingerprint = "271a5bcecd1e737b"
 }
 
+resolved "Block.mIsOpaqueCube" {
+  kind        = "field"
+  value       = "0xa3"
+  recipes     = 2
+  fingerprint = "9a5d0b32f47f805f"
+}
+
 resolved "Block.mPipelineFlag" {
   kind        = "field"
   value       = "0xa1"
@@ -670,6 +677,13 @@ resolved "BlockTessellator.mBlockCache" {
   fingerprint = "1a7ad8c1a2cacf88"
 }
 
+resolved "BlockTessellator.mRegion" {
+  kind        = "field"
+  value       = "0x8"
+  recipes     = 2
+  fingerprint = "e1c491cb9fc64f1d"
+}
+
 resolved "BlockTessellator.setRegion" {
   kind        = "function"
   value       = "0x5fb3840"
@@ -682,6 +696,13 @@ resolved "BlockTessellator.tessellateInWorld" {
   value       = "0x5fc4da0"
   recipes     = 2
   fingerprint = "5722d0fca66bbc29"
+}
+
+resolved "BlockTessellator.tessellateOpaqueCube" {
+  kind        = "function"
+  value       = "0x603a160"
+  recipes     = 2
+  fingerprint = "d70ccdf2c93b2710"
 }
 
 resolved "BlockTessellatorCache.getBlock" {
@@ -3223,6 +3244,13 @@ resolved "ReadOnlyBinaryStream.vtable" {
   value       = "0x102aeb38"
   recipes     = 2
   fingerprint = "0e0eb5be0027f240"
+}
+
+resolved "RenderChunkBuilder.build" {
+  kind        = "function"
+  value       = "0x77e0830"
+  recipes     = 2
+  fingerprint = "75e16cf0e26a9a3c"
 }
 
 resolved "RenderChunkCoordinator._setDirty" {

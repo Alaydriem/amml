@@ -35,8 +35,10 @@ impl Default for D3d12Capture {
 }
 
 impl D3d12Capture {
-    /// The read-back buffers of the pool.
-    pub const SLOTS: usize = 8;
+    /// The read-back buffers of the pool. A copy holds its buffer until the worker has read it, so the pool covers the
+    /// ring slots of the streams open at once (three streams of three for a video render), the queued copies of
+    /// streams closed since, and screenshots. A buffer is made when it is first needed.
+    pub const SLOTS: usize = 16;
     /// The presents a copy may wait for the GPU before it fails.
     pub const MAX_WAIT_FRAMES: u32 = 30;
 
@@ -68,7 +70,7 @@ impl D3d12Capture {
         self.drop_other_sizes(&desc);
         let completed = self.completed;
         let Some(at) = self.slots.iter().position(|slot| slot.is_free(completed)) else {
-            self.warn("no free read-back buffer", E_OUTOFMEMORY);
+            self.note_full();
             return Err(jobs);
         };
         let buffer = match &self.slots[at].buffer {
@@ -127,6 +129,11 @@ impl D3d12Capture {
     /// True when a buffer can take a copy now.
     pub fn has_free(&self) -> bool {
         self.slots.iter().any(|slot| slot.is_free(self.completed))
+    }
+
+    /// The copies of a present were skipped because no buffer was free.
+    pub fn note_full(&mut self) {
+        self.warn("no free read-back buffer", E_OUTOFMEMORY);
     }
 
     /// Gives the jobs of the copies recorded in frame `number`, which will not be read. `sent` says its list reached

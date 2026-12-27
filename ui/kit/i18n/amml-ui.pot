@@ -82,3 +82,11 @@ msgstr ""
 #. The tooltip of the button that takes a piece off a grid cell
 msgid "Back to the tray"
 msgstr ""
+
+#. The hint in the empty field over a long list of options; typing narrows the list
+msgid "Filter"
+msgstr ""
+
+#. In a list of options when none holds the typed text
+msgid "No match"
+msgstr ""

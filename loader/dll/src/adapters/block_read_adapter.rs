@@ -153,8 +153,9 @@ impl BlockReadAdapter {
     /// issued: the caller reads the block in the same call.
     ///
     /// # Safety
-    /// `source` is the live block source of the local player of the primary client (`WorldAdapter::block_source` checked
-    /// it), called on the game thread.
+    /// `source` is a live block source that the calling thread may read, one of two: the block source of the local player
+    /// of the primary client (`WorldAdapter::block_source` checked it), on the game thread; or the block source of a
+    /// running chunk build, on the thread of that build.
     pub(crate) unsafe fn block_address(&self, source: usize, pos: [i32; 3]) -> usize {
         // SAFETY: as the function's contract; `pos` is a live `BlockPos` of three ints.
         unsafe { (self.get_block)(source, &raw const pos) }

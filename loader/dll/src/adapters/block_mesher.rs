@@ -125,6 +125,8 @@ impl BlockMesher {
     const AIR: &'static str = "minecraft:air";
     // The block whose top face takes the biome tint and whose sides do not (the tessellator's texture is the same).
     const GRASS: &'static str = "minecraft:grass_block";
+    // A block of one solid colour: where its texture lies gives a line its colour.
+    const SOLID: &'static str = "minecraft:white_concrete";
     /// The most vertices one group holds: 65536 quads, which bounds the memory of a group.
     pub const MAX_GROUP_VERTICES: usize = 65_536 * MeshPost::QUAD;
 
@@ -222,6 +224,42 @@ impl BlockMesher {
         let quads = u32::try_from(vertices / MeshPost::QUAD).unwrap_or(u32::MAX);
         self.note_time(cells, quads, started);
         Ok((Some(parts), quads, skipped))
+    }
+
+    /// The middle of the texture position of the first quad of `minecraft:white_concrete`: one block is drawn into the
+    /// frame's list, read, and the list is dropped. `None` when the block or the list cannot be had, or the block drew no
+    /// quad with a texture position.
+    ///
+    /// # Safety
+    /// As `build`.
+    pub unsafe fn solid_uv(
+        &self,
+        builder: &MeshBuilder,
+        screen: usize,
+        source: usize,
+        epoch: u64,
+        heap: &MsvcHeap,
+    ) -> Option<[f32; 2]> {
+        let block = self.registry.data_zero_state(Self::SOLID).ok()??;
+        let dims = [3; 3];
+        let mut cells = [CacheWindow::EMPTY; 27];
+        cells[CacheWindow::grid_index(dims, 1, 1, 1)] = 0;
+        let grid = (dims, [0; 3], cells.as_slice());
+        let look = (u8::MAX, false, false);
+        // SAFETY: the caller's contract; the block is a live block of this world from the registry.
+        let drawn =
+            unsafe { self.draw(builder, screen, source, epoch, grid, [0; 3], &[block], look, (None, None), heap) };
+        let (list, _, _) = drawn.ok()?.0?;
+        // SAFETY: the list is open and holds the vertices of the block.
+        let middle = unsafe {
+            let data = &(*list).mesh_data;
+            data.texture_uvs[0].as_slice().get(..MeshPost::QUAD).map(|corners| {
+                [0, 1].map(|axis| corners.iter().map(|uv| uv[axis]).sum::<f32>() / MeshPost::QUAD as f32)
+            })
+        };
+        // SAFETY: the list is open.
+        unsafe { builder.abandon(list) };
+        middle
     }
 
     // Ends the open list into the parts of a block mesh: one mesh when the list holds only blend passes or none (the first
@@ -1037,7 +1075,7 @@ impl BlockMesher {
     }
 
     // The elements of a game vector, for writing.
-    fn slice<T>(vec: &mut MsvcVec<T>) -> &mut [T] {
+    pub(crate) fn slice<T>(vec: &mut MsvcVec<T>) -> &mut [T] {
         let [first, last, _] = vec.raw_parts();
         if first.is_null() {
             return &mut [];

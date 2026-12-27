@@ -7,9 +7,9 @@ use amml_runtime::{EventBus, ListenError, ListenerId, ProviderRegistry};
 
 use crate::Area;
 use crate::testing::{
-    FakeCameraFree, FakeCameraState, FakeChatBook, FakeClient, FakeInput, FakeInventory, FakeItemBook, FakeLighting,
-    FakeListener, FakeNetwork, FakeOptionsState, FakeOverlay, FakePhase, FakeRender, FakeRequests, FakeShapes,
-    FakeTextureBook, FakeTime, FakeUi, FakeWindow,
+    FakeBiomeTint, FakeCameraFree, FakeCameraState, FakeChatBook, FakeClient, FakeInput, FakeInventory, FakeItemBook,
+    FakeLighting, FakeListener, FakeNetwork, FakeOptionsState, FakeOverlay, FakePhase, FakeRender, FakeRequests,
+    FakeShapes, FakeTextureBook, FakeTime, FakeUi, FakeWindow,
 };
 
 thread_local! {
@@ -48,6 +48,7 @@ pub(crate) struct FakeState {
     last_changed_token: Cell<u32>,
     inventory: Cell<FakeInventory>,
     lighting: FakeLighting,
+    biome_tint: FakeBiomeTint,
     client_writes: RefCell<Vec<String>>,
     rotation_writes: RefCell<Vec<(crate::Rotation, Option<f32>)>>,
     // Each `GameMode::build_at` the game took: `build_at x,y,z face=up`.
@@ -123,6 +124,7 @@ impl FakeState {
             last_changed_token: Cell::new(0),
             inventory: Cell::new(FakeInventory::default()),
             lighting: FakeLighting::default(),
+            biome_tint: FakeBiomeTint::default(),
             client_writes: RefCell::new(Vec::new()),
             rotation_writes: RefCell::new(Vec::new()),
             builds: RefCell::new(Vec::new()),
@@ -200,6 +202,10 @@ impl FakeState {
 
     pub(crate) fn shapes(&self) -> &FakeShapes {
         &self.shapes
+    }
+
+    pub(crate) fn biome_tint(&self) -> &FakeBiomeTint {
+        &self.biome_tint
     }
 
     pub(crate) fn lighting(&self) -> &FakeLighting {

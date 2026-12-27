@@ -8,8 +8,8 @@ use crate::area_tables::AreaTables;
 use crate::client_tables::ClientTables;
 use crate::lent_tables::LentTables;
 use crate::{
-    ApiError, Area, Biomes, BlockEntities, Blocks, CameraControl, Chat, Dirs, DisableCtx, Event, Events, Input,
-    Lighting, Logger, Network, Options, Overlay, Registry, Textures, Time, Uses, Window, WorldShapes,
+    ApiError, Area, BiomeTints, Biomes, BlockEntities, Blocks, CameraControl, Chat, Dirs, DisableCtx, Event, Events,
+    Input, Lighting, Logger, Network, Options, Overlay, Registry, Textures, Time, Uses, Window, WorldShapes,
 };
 
 /// The checked v3 loader tables of one mod: a cheap `Copy` view that holds function pointers, the
@@ -162,6 +162,12 @@ impl Ctx {
     /// The loader-owned held light. Without a lighting table every call gives `NotAvailable`.
     pub fn lighting(&self) -> Lighting {
         Lighting::new(self.areas.lighting, self.module)
+    }
+
+    /// The loader-owned biome tint of the terrain (`Area::RENDER_BIOME_TINT`). Without a render table of version 8
+    /// every call gives `NotAvailable`.
+    pub fn biome_tint(&self) -> BiomeTints {
+        BiomeTints::new(self.areas.render, self.module)
     }
 
     /// The textures of the loader. Without a ui table every call gives `NotAvailable`.

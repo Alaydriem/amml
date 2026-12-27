@@ -1,6 +1,7 @@
 //! A v3 loader for mod tests, behind the `test` feature.
 
 pub mod fake_activity;
+mod fake_biome_tint;
 pub mod fake_block;
 pub mod fake_block_entities;
 pub mod fake_camera;
@@ -55,6 +56,7 @@ pub mod fake_window;
 pub mod fake_world;
 
 pub use fake_activity::FakeActivity;
+pub(crate) use fake_biome_tint::FakeBiomeTint;
 pub use fake_block::FakeBlock;
 pub use fake_block_entities::FakeBlockEntities;
 pub use fake_camera::FakeCamera;

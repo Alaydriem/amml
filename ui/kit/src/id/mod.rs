@@ -28,8 +28,10 @@ pub enum AmmlUiId {
     InlineFocus,
     /// Why a drag or colour field's last typed value was refused.
     FieldError,
-    /// The option the keyboard has reached in an open dropdown list.
-    DropdownHighlight,
+    /// What an open dropdown list remembers, its filter field, and its rows.
+    DropdownState,
+    DropdownFilter,
+    DropdownRow,
     /// The confirm popover's area.
     ConfirmPopover,
     /// A grid placer's piece chip, its cells, the unplace button of a filled cell and the tray drop zone.

@@ -4,17 +4,21 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use amml::{
-    BlockMeshParts, CameraAdapter, MeshLayout, ModListener, ModLoader, RenderLevelDetours, SessionAdapter,
-    TextureAdapter, TextureCalls, WorldRenderAdapter,
+    ActorAdapter, BiomeTintAdapter, BlockMeshParts, BlockReadAdapter, CameraAdapter, ClientAdapter, MeshLayout,
+    ModListener, ModLoader, RenderLevelDetours, SessionAdapter, TextureAdapter, TextureCalls, WorldAdapter,
+    WorldRenderAdapter,
 };
 use amml_abi::{
-    AmmlApi, AmmlBand, AmmlBlockPos, AmmlColorQuad, AmmlEventContext, AmmlEventHeader, AmmlMeshId, AmmlMeshStyle,
-    AmmlPhase, AmmlPose, AmmlRenderTable, AmmlRgba, AmmlRotation, AmmlServices, AmmlStatus, AmmlStr, AmmlTransform,
-    AmmlVec3, CameraSetup, WorldRendered,
+    AmmlApi, AmmlBand, AmmlBiomeTint, AmmlBlockPos, AmmlColorQuad, AmmlEventContext, AmmlEventHeader, AmmlMeshId,
+    AmmlMeshStyle, AmmlPhase, AmmlPose, AmmlRenderTable, AmmlRgba, AmmlRotation, AmmlServices, AmmlStatus, AmmlStr,
+    AmmlTransform, AmmlVec3, CameraSetup, WorldRendered,
 };
-use amml_runtime::{ModRegistry, TextureJob};
+use amml_runtime::{ModRegistry, RebuildQueue, TextureJob};
 
-use crate::support::{CLIENT_A, CameraGame, EventsMod, Harness, HeapProbe, LogFile, MeshGame, RenderGame, SessionGame};
+use crate::support::{
+    ActorGame, CLIENT_A, CameraGame, ChunkKind, ClientGame, EchoMod, EventsMod, GAME_CLIENT_A, Harness, HeapProbe,
+    LogFile, MeshGame, RenderGame, SessionGame, Step, TintGame,
+};
 
 // What the `render.world_rendered` listener saw, one line per event.
 static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -1089,4 +1093,390 @@ fn a_freed_two_part_mesh_destroys_both_parts_once() {
     RenderGame::render();
 
     assert_eq!(dtors(), 2, "{:?}", MeshGame::log());
+}
+
+// The two loaded mods of the biome tint tests.
+const HOLDER: &str = "@events/events";
+// The mods load in the order of their ids.
+const HOLDER_INDEX: usize = 1;
+const OTHER_MOD: &str = "@echo/echo";
+// The colour of the stand-in blocks multiplied by the tint of `lush`: red kept, green halved, blue gone.
+const TINTED: u32 = 0xFF00_4080;
+// The columns of the square around the camera at the view distance used when the game's cannot be read.
+const COLUMNS: usize = 65 * 65;
+const REBUILD_FRAMES: usize = COLUMNS.div_ceil(RebuildQueue::BATCH);
+
+// The biome tint over the stand-ins with two loaded mods, the render table found.
+fn start_tinting() -> Harness {
+    let harness = Harness::start_with_entries(&TintGame::entries(&[]));
+    SessionAdapter::install(harness.state);
+    ClientAdapter::install(harness.state);
+    ActorAdapter::install(harness.state);
+    WorldAdapter::install(harness.state);
+    BlockReadAdapter::install(harness.state);
+    BiomeTintAdapter::install(harness.state);
+    let plain = EventsMod::build("plain", &[]);
+    harness.install_mod("events", "events", &plain, "events.dll", 3);
+    harness.install_mod("echo", "echo", &EchoMod::build("plain", &[]), "echo.dll", 2);
+    let scan = ModRegistry::new(ModRegistry::MAX_MODS).scan(&harness.mods()).unwrap();
+    let reports = ModLoader::new(harness.state).load_all(&scan.mods);
+    assert!(reports.iter().all(|report| report.is_ok()), "{reports:?}");
+    assert_eq!(reports[HOLDER_INDEX].id, HOLDER);
+    // SAFETY: the loader's tables live for the process.
+    let services = unsafe { AmmlApi::services(harness.state.api()) }.unwrap();
+    // SAFETY: as above.
+    let render = unsafe { AmmlServices::render(services) }.unwrap();
+    TABLE.store(render.expose_provenance(), Ordering::SeqCst);
+    harness
+}
+
+fn biome_tint(biome: &str) -> AmmlBiomeTint {
+    AmmlBiomeTint {
+        size: AmmlBiomeTint::SIZE_V1,
+        color: [255, 128, 0],
+        lines: AmmlBiomeTint::LINES_FLAT,
+        biome: AmmlStr::from_str(biome),
+    }
+}
+
+fn set_tint(module: &str, tint: Option<&AmmlBiomeTint>) -> AmmlStatus {
+    let set = table().set_biome_tint.unwrap();
+    // SAFETY: the table is live; the module id, the tint and its name live for the call.
+    unsafe { set(AmmlStr::from_str(module), tint.map_or(std::ptr::null(), std::ptr::from_ref)) }
+}
+
+// A frame, then a joined world whose local player is the stand-in player.
+fn join_tinting() {
+    SessionGame::start_join(&CLIENT_A, [0; 7]);
+    ClientGame::frame();
+    ClientGame::update(&GAME_CLIENT_A);
+    ClientGame::set_player(ActorGame::player());
+    ClientGame::update(&GAME_CLIENT_A);
+}
+
+fn render_frames(count: usize) {
+    for _ in 0..count {
+        TintGame::render_frame(POSITION);
+    }
+}
+
+// The colour of the first vertex of a block of the lush biome that a chunk build draws now.
+fn built_colour() -> u32 {
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, [2, 40, 2])]);
+    TintGame::quads()[0].colors[0]
+}
+
+#[test]
+fn a_second_mod_is_refused() {
+    let _harness = start_tinting();
+    join_tinting();
+
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    assert_eq!(set_tint(OTHER_MOD, Some(&biome_tint("minecraft:plains"))), AmmlStatus::REFUSED);
+    // A clear by the mod that holds nothing does nothing.
+    assert_eq!(set_tint(OTHER_MOD, None), AmmlStatus::OK);
+
+    assert_eq!(built_colour(), TINTED);
+}
+
+#[test]
+fn a_tint_rebuilds_the_world_around_the_camera_one_batch_each_frame() {
+    let _harness = start_tinting();
+    join_tinting();
+    render_frames(1);
+    assert!(TintGame::marks().is_empty());
+
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(1);
+
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+    // The camera is in chunk (0, -1); its column is the first.
+    assert_eq!(TintGame::marks()[0], ([0, -64, -16], [15, 319, -1]));
+    render_frames(REBUILD_FRAMES);
+    assert_eq!(TintGame::marks().len(), COLUMNS);
+}
+
+#[test]
+fn the_same_tint_starts_no_rebuild() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(2);
+
+    assert!(TintGame::marks().is_empty());
+}
+
+#[test]
+fn a_new_line_texture_starts_the_rebuild_again() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    BiomeTintAdapter::with((), |adapter| {
+        (0..BiomeTintAdapter::SOLID_FRAMES).for_each(|_| adapter.solid_frame(|| Some([0.5, 0.5])));
+    });
+    render_frames(1);
+
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+}
+
+#[test]
+fn a_world_leave_keeps_the_tint_and_drops_the_queue() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(1);
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+    TintGame::clear_marks();
+
+    SessionGame::exit();
+    render_frames(1);
+    join_tinting();
+    render_frames(2);
+
+    assert!(TintGame::marks().is_empty());
+    assert_eq!(built_colour(), TINTED);
+}
+
+#[test]
+fn a_disabled_mod_loses_its_tint() {
+    let harness = start_tinting();
+    let enabled = ModLoader::new(harness.state).enable_all();
+    assert!(enabled.iter().all(|report| report.is_ok()), "{enabled:?}");
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    ModLoader::new(harness.state).disable_one(HOLDER_INDEX);
+    render_frames(1);
+
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+    assert_eq!(built_colour(), TintGame::COLOR);
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::REFUSED);
+    assert_eq!(set_tint(OTHER_MOD, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+}
+
+#[test]
+fn a_tint_the_loader_cannot_take_is_refused() {
+    let _harness = start_tinting();
+    let lush = biome_tint(TintGame::LUSH);
+    assert_eq!(set_tint(HOLDER, Some(&lush)), AmmlStatus::NOT_READY);
+    ClientGame::frame();
+
+    let longest = "b".repeat(AmmlBiomeTint::MAX_NAME);
+    let too_long = "b".repeat(AmmlBiomeTint::MAX_NAME + 1);
+    for bad in [
+        biome_tint(""),
+        biome_tint(&too_long),
+        AmmlBiomeTint { lines: 2, ..lush },
+        AmmlBiomeTint { size: AmmlBiomeTint::SIZE_V1 - 8, ..lush },
+    ] {
+        assert_eq!(set_tint(HOLDER, Some(&bad)), AmmlStatus::INVALID_ARGUMENT, "{bad:?}");
+    }
+    assert_eq!(set_tint("@nobody/none", Some(&lush)), AmmlStatus::INVALID_ARGUMENT);
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(&longest))), AmmlStatus::OK);
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+    let elsewhere = std::thread::spawn(|| set_tint(HOLDER, None)).join().unwrap();
+    assert_eq!(elsewhere, AmmlStatus::REFUSED);
+}
+
+#[test]
+fn a_biome_tint_logs_each_step_once() {
+    let harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    built_colour();
+    built_colour();
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "biome tint cleared");
+    let set = format!("biome tint set {{\"biome\":\"minecraft:lush_caves\",\"lines\":\"flat\",\"columns\":{COLUMNS}}}");
+    assert!(log.contains(&set), "{log}");
+    let done = format!("biome tint rebuild done {{\"frames\":{REBUILD_FRAMES}}}");
+    assert!(log.contains(&done), "{log}");
+    assert_eq!(log.matches("biome tint first block").count(), 1, "{log}");
+}
+
+fn device_reset() {
+    BiomeTintAdapter::with((), BiomeTintAdapter::device_reset);
+}
+
+#[test]
+fn a_device_reset_starts_the_unfinished_rebuild_of_a_cleared_tint_again() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+    render_frames(1);
+    TintGame::clear_marks();
+
+    device_reset();
+    render_frames(REBUILD_FRAMES);
+
+    assert_eq!(TintGame::marks().len(), COLUMNS);
+}
+
+#[test]
+fn a_device_reset_after_a_finished_rebuild_starts_none() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    device_reset();
+    render_frames(2);
+
+    assert!(TintGame::marks().is_empty());
+}
+
+#[test]
+fn a_mod_disabled_while_a_rebuild_runs_gets_it_started_again() {
+    let harness = start_tinting();
+    let enabled = ModLoader::new(harness.state).enable_all();
+    assert!(enabled.iter().all(|report| report.is_ok()), "{enabled:?}");
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(3);
+    TintGame::clear_marks();
+
+    ModLoader::new(harness.state).disable_one(HOLDER_INDEX);
+    render_frames(REBUILD_FRAMES);
+
+    // Every column again, from the camera outwards.
+    assert_eq!(TintGame::marks().len(), COLUMNS);
+    assert_eq!(TintGame::marks()[0], ([0, -64, -16], [15, 319, -1]));
+    render_frames(1);
+    assert_eq!(TintGame::marks().len(), COLUMNS);
+}
+
+#[test]
+fn a_rebuild_with_no_view_at_the_camera_waits_for_a_later_frame() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+
+    TintGame::render_frame_without_view(POSITION);
+    TintGame::render_frame_without_view(POSITION);
+    assert!(TintGame::marks().is_empty());
+    render_frames(1);
+
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+}
+
+// A camera far from the player: chunk (125, -1), no column in common with the square of the player.
+const FAR_CAMERA: [f32; 3] = [2000.5, 70.0, -3.25];
+
+#[test]
+fn a_tint_set_with_the_camera_far_from_the_player_rebuilds_around_both() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+
+    (0..2 * REBUILD_FRAMES).for_each(|_| TintGame::render_frame(FAR_CAMERA));
+
+    let marks = TintGame::marks();
+    assert_eq!(marks.len(), 2 * COLUMNS);
+    // The camera's column is the first; the column of the player (chunk (0, -1)) is among the rest.
+    assert_eq!(marks[0], ([2000, -64, -16], [2015, 319, -1]));
+    assert!(marks.contains(&([0, -64, -16], [15, 319, -1])));
+}
+
+#[test]
+fn a_rebuild_with_no_view_for_a_second_starts_at_the_player() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+
+    (0..BiomeTintAdapter::SOLID_FRAMES).for_each(|_| TintGame::render_frame_without_view(FAR_CAMERA));
+    assert!(TintGame::marks().is_empty());
+    TintGame::render_frame_without_view(FAR_CAMERA);
+
+    assert_eq!(TintGame::marks()[0], ([0, -64, -16], [15, 319, -1]));
+}
+
+// The most times a refused rebuild is asked for again.
+const REFUSED_RETRIES: usize = 5;
+
+fn refused_frames(count: usize) {
+    (0..count).for_each(|_| TintGame::render_frame_without_coordinator(POSITION));
+}
+
+#[test]
+fn a_refused_rebuild_is_asked_for_again() {
+    let harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+
+    refused_frames(REFUSED_RETRIES);
+    render_frames(REBUILD_FRAMES);
+
+    assert_eq!(TintGame::marks().len(), COLUMNS);
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "biome tint rebuild done");
+    assert!(!log.contains("biome tint rebuild refused"), "{log}");
+}
+
+#[test]
+fn a_rebuild_refused_too_often_stops_with_one_warning() {
+    let harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+
+    refused_frames(REFUSED_RETRIES + 3);
+    render_frames(2);
+    assert!(TintGame::marks().is_empty());
+
+    // The next request has its own tries.
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint("minecraft:plains"))), AmmlStatus::OK);
+    refused_frames(1);
+    render_frames(1);
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "biome tint cleared");
+    assert_eq!(log.matches("biome tint rebuild refused").count(), 1, "{log}");
+}
+
+#[test]
+fn a_set_during_the_camera_wait_starts_the_wait_again() {
+    let _harness = start_tinting();
+    join_tinting();
+    let wait = |count: u32| (0..count).for_each(|_| TintGame::render_frame_without_view(POSITION));
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    wait(BiomeTintAdapter::SOLID_FRAMES - 1);
+
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint("minecraft:plains"))), AmmlStatus::OK);
+    wait(BiomeTintAdapter::SOLID_FRAMES);
+    assert!(TintGame::marks().is_empty());
+    wait(1);
+
+    assert_eq!(TintGame::marks().len(), RebuildQueue::BATCH);
+}
+
+#[test]
+fn a_line_texture_that_cannot_be_read_is_logged_once_for_each_set() {
+    let harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    // No block mesher is installed here, so each read gives nothing.
+    render_frames(2 * BiomeTintAdapter::SOLID_FRAMES as usize + 1);
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint("minecraft:plains"))), AmmlStatus::OK);
+    render_frames(1);
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+    render_frames(1);
+
+    let log = LogFile::wait_for(&harness.logs().join("loader.log"), "biome tint cleared");
+    let line = "biome tint lines not available {\"area\":\"render.biome_tint\"}";
+    assert_eq!(log.matches(line).count(), 2, "{log}");
 }
