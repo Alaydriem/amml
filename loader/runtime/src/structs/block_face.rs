@@ -57,6 +57,17 @@ impl BlockFace {
         std::array::from_fn(|axis| next[axis] + self.normal[axis])
     }
 
+    /// The position of the block the face is of.
+    pub fn pos(&self) -> [i32; 3] {
+        self.pos
+    }
+
+    /// The direction the edge `side` runs, from its corner to the next one, one step along one axis.
+    pub fn along(&self, side: usize) -> [i32; 3] {
+        let (from, to) = (self.corners[side % 4], self.corners[(side + 1) % 4]);
+        std::array::from_fn(|axis| (to[axis] - from[axis]).round() as i32)
+    }
+
     /// The world coordinate, on the axis it crosses, of the block boundary the edge `side` lies on.
     pub(crate) fn boundary(&self, side: usize) -> i32 {
         let step = self.step(side);
@@ -68,12 +79,13 @@ impl BlockFace {
         &self.corners
     }
 
-    pub(crate) fn normal(&self) -> [i32; 3] {
+    /// The outward direction, one step along one axis.
+    pub fn normal(&self) -> [i32; 3] {
         self.normal
     }
 
-    // The direction from the middle of the face to the middle of the edge `side`, one step along one axis.
-    fn step(&self, side: usize) -> [i32; 3] {
+    /// The direction from the middle of the face to the middle of the edge `side`, one step along one axis.
+    pub fn step(&self, side: usize) -> [i32; 3] {
         let (from, to) = (self.corners[side % 4], self.corners[(side + 1) % 4]);
         std::array::from_fn(|axis| {
             let middle = self.corners.iter().map(|corner| corner[axis]).sum::<f32>() / 4.0;

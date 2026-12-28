@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use amml_runtime::BiomeTint;
+use amml_runtime::{BiomeTint, TintRange, TintStripBook};
 
 use crate::ChunkAdapter;
 
@@ -8,7 +8,7 @@ use crate::ChunkAdapter;
 type Column = ([i32; 2], Option<(usize, i32, i32)>);
 
 /// What one chunk build paints with, on its thread, from the start of the build to its end: the tint and the line
-/// texture as they were at the start, and the chunk of the last column of blocks. The chunk address lives only as
+/// texture as they were at the start, the chunk of the last column of blocks, and the line strips drawn so far. The chunk address lives only as
 /// long as the section, which ends with the build.
 #[derive(Clone)]
 pub struct TintSection {
@@ -16,12 +16,14 @@ pub struct TintSection {
     // The generation of the biome answers that belong to `tint`.
     generation: u32,
     solid_uv: Option<[f32; 2]>,
+    range: TintRange,
     column: Option<Column>,
+    strips: TintStripBook,
 }
 
 impl TintSection {
-    pub fn new(tint: Arc<BiomeTint>, generation: u32, solid_uv: Option<[f32; 2]>) -> Self {
-        Self { tint, generation, solid_uv, column: None }
+    pub fn new(tint: Arc<BiomeTint>, generation: u32, solid_uv: Option<[f32; 2]>, range: TintRange) -> Self {
+        Self { tint, generation, solid_uv, range, column: None, strips: TintStripBook::new() }
     }
 
     pub fn tint(&self) -> &BiomeTint {
@@ -35,6 +37,16 @@ impl TintSection {
     /// The texture position of a line; `None` for no lines.
     pub fn solid_uv(&self) -> Option<[f32; 2]> {
         self.solid_uv
+    }
+
+    /// Whether the block at the block position `pos` can get lines: there is a line texture and it is near enough.
+    pub fn has_lines(&self, pos: [i32; 3]) -> bool {
+        self.solid_uv.is_some() && self.range.holds([pos[0] >> 4, pos[2] >> 4])
+    }
+
+    /// The line strips of the build so far.
+    pub fn strips(&mut self) -> &mut TintStripBook {
+        &mut self.strips
     }
 
     /// The biome at the block position `pos` of the block that is built: its chunk is searched for only when the last

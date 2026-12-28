@@ -42,6 +42,16 @@ impl RebuildQueue {
         });
     }
 
+    /// Goes from the square `radius` chunks around `from` to the one around `to`: queues the columns that only the new
+    /// square has, and drops the queued ones it does not have. A queue that is only followed holds one square at most.
+    pub fn follow(&mut self, from: [i32; 2], to: [i32; 2], radius: u32) {
+        let radius = radius.min(Self::MAX_RADIUS);
+        let held =
+            |center: [i32; 2], column: &[i32; 2]| (0..2).all(|axis| column[axis].abs_diff(center[axis]) <= radius);
+        self.columns.retain(|column| held(to, column));
+        self.columns.extend(Self::square(to, radius).filter(|column| !held(from, column)));
+    }
+
     // The columns of the square `radius` chunks around `center`.
     fn square(center: [i32; 2], radius: u32) -> impl Iterator<Item = [i32; 2]> {
         let radius = radius as i32;

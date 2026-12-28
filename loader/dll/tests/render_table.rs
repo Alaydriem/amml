@@ -13,7 +13,7 @@ use amml_abi::{
     AmmlMeshStyle, AmmlPhase, AmmlPose, AmmlRenderTable, AmmlRgba, AmmlRotation, AmmlServices, AmmlStatus, AmmlStr,
     AmmlTransform, AmmlVec3, CameraSetup, WorldRendered,
 };
-use amml_runtime::{ModRegistry, RebuildQueue, TextureJob};
+use amml_runtime::{ModRegistry, RebuildQueue, TextureJob, TintRange};
 
 use crate::support::{
     ActorGame, CLIENT_A, CameraGame, ChunkKind, ClientGame, EchoMod, EventsMod, GAME_CLIENT_A, Harness, HeapProbe,
@@ -1420,6 +1420,68 @@ fn a_rebuild_with_no_view_for_a_second_starts_at_the_player() {
     TintGame::render_frame_without_view(FAR_CAMERA);
 
     assert_eq!(TintGame::marks()[0], ([0, -64, -16], [15, 319, -1]));
+}
+
+// The camera `chunks` further along x than `POSITION`.
+fn frame_at(chunks: usize) {
+    let [x, y, z] = POSITION;
+    TintGame::render_frame([x + 16.0 * chunks as f32, y, z]);
+}
+
+#[test]
+fn the_columns_that_come_near_the_camera_are_built_again_for_their_lines() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    // One chunk is within the slack.
+    frame_at(1);
+    assert!(TintGame::marks().is_empty());
+    frame_at(2);
+    frame_at(2);
+
+    let marks = TintGame::marks();
+    let (slack, side) = (TintRange::SLACK as usize, 2 * TintRange::RADIUS as usize + 1);
+    assert_eq!(marks.len(), slack * side);
+    let from = 16 * TintRange::RADIUS as i32;
+    assert!(marks.iter().all(|(low, _)| low[0] > from && low[0] <= from + 16 * slack as i32), "{marks:?}");
+}
+
+#[test]
+fn a_block_far_from_the_camera_gets_the_tint_and_no_lines() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    BiomeTintAdapter::with((), |adapter| adapter.solid_frame(|| Some([0.5, 0.5])));
+    let near = TintRange::RADIUS as usize;
+    frame_at(near);
+    assert_eq!(built_colour(), TINTED);
+    let quads = TintGame::quads().len();
+
+    frame_at(near + TintRange::SLACK as usize);
+
+    assert_eq!(built_colour(), TINTED);
+    // The quads of the block alone, and before that its lines too.
+    assert_eq!(TintGame::quads().len(), 6);
+    assert_eq!(quads, 6 + 24);
+}
+
+#[test]
+fn a_moving_camera_builds_nothing_again_without_a_tint() {
+    let _harness = start_tinting();
+    join_tinting();
+    assert_eq!(set_tint(HOLDER, Some(&biome_tint(TintGame::LUSH))), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    assert_eq!(set_tint(HOLDER, None), AmmlStatus::OK);
+    render_frames(REBUILD_FRAMES);
+    TintGame::clear_marks();
+
+    frame_at(4);
+    frame_at(8);
+
+    assert!(TintGame::marks().is_empty());
 }
 
 // The most times a refused rebuild is asked for again.

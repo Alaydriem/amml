@@ -10,6 +10,8 @@ type Boxes = Vec<([i32; 3], [i32; 3])>;
 #[derive(Default)]
 pub(crate) struct TintRebuild {
     queue: RebuildQueue,
+    // The columns that came into the range of the lines, taken when `queue` is empty.
+    near: RebuildQueue,
     requested: bool,
     // The frames that took a batch since the start.
     frames: u32,
@@ -34,6 +36,7 @@ impl TintRebuild {
     /// tries are used up, and nothing stays.
     pub(crate) fn ask_again(&mut self) -> bool {
         self.queue.clear();
+        self.near.clear();
         self.requested = self.refused < Self::RETRIES;
         if self.requested {
             self.refused += 1;
@@ -47,7 +50,7 @@ impl TintRebuild {
 
     /// Whether there is work for a later frame.
     pub(crate) fn is_busy(&self) -> bool {
-        self.requested || !self.queue.is_empty()
+        self.requested || !self.queue.is_empty() || !self.near.is_empty()
     }
 
     /// The centres to start at this frame, from the chunks of the camera and of the player: the camera first, else,
@@ -69,14 +72,21 @@ impl TintRebuild {
     pub(crate) fn start(&mut self, center: [i32; 2], second: Option<[i32; 2]>, radius: u32) {
         self.requested = false;
         self.frames = 0;
+        self.near.clear();
         self.queue.start(center, second, radius);
     }
 
-    /// The block boxes of this frame's batch, and with the last batch the number of frames the rebuild took.
+    /// The range of the lines, `radius` chunks around its centre, went from the chunk `from` to `to`: queues the columns
+    /// that came into it.
+    pub(crate) fn follow(&mut self, from: [i32; 2], to: [i32; 2], radius: u32) {
+        self.near.follow(from, to, radius);
+    }
+
+    /// The block boxes of this frame's batch, and with the last batch of a rebuild the number of frames it took.
     pub(crate) fn take(&mut self) -> (Boxes, Option<u32>) {
         let boxes = self.queue.take();
         if boxes.is_empty() {
-            return (boxes, None);
+            return (self.near.take(), None);
         }
         self.frames += 1;
         (boxes, self.queue.is_empty().then_some(self.frames))
@@ -85,5 +95,6 @@ impl TintRebuild {
     pub(crate) fn clear(&mut self) {
         self.requested = false;
         self.queue.clear();
+        self.near.clear();
     }
 }

@@ -67,6 +67,7 @@ mod time_hold_book;
 mod tint_leaf_book;
 mod tint_painter;
 mod tint_season;
+mod tint_strip_book;
 mod top_screen_watch;
 mod transient_option_book;
 mod virtual_clock;

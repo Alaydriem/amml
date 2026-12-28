@@ -149,6 +149,7 @@ pub mod mce_color;
 pub mod mce_image_layout;
 pub mod mesh_builder;
 pub mod mesh_calls;
+mod mesh_columns;
 pub mod mesh_context_layout;
 pub mod mesh_data_buffer;
 pub mod mesh_data_layout;

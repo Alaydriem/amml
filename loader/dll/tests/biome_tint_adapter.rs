@@ -89,7 +89,7 @@ fn a_whole_cube_gets_a_line_on_each_edge_of_each_face() {
     TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
 
     let quads = TintGame::quads();
-    // The block, then the game's own copy of it for each of the four edges.
+    // The block, then the game's own copy of it for each six of the 24 lines.
     assert_eq!(TintGame::cube_calls(), 5);
     assert_eq!(quads.len(), 30);
     assert!(quads[..6].iter().all(|quad| quad.colors == [TINTED; 4]));
@@ -97,6 +97,7 @@ fn a_whole_cube_gets_a_line_on_each_edge_of_each_face() {
     assert_eq!(lines.len(), 24);
     for line in &lines {
         assert_eq!(line.texture, [SOLID; 4]);
+        assert_eq!(line.face, TintGame::facing(&line.positions));
         assert_eq!(line.light, [[0.97; 2]; 4]);
     }
     // The first face is the top at y 9 in the section; its line lies a little above it.
@@ -113,7 +114,74 @@ fn a_flat_area_has_no_line_between_two_of_its_blocks() {
 
     // Four faces touch the neighbour across one edge each.
     assert_eq!(lines(&TintGame::quads()).len(), 20);
-    assert_eq!(TintGame::quads().len(), 30);
+    // The quads of the last copy that no line needs are gone.
+    assert_eq!(TintGame::quads().len(), 26);
+    assert_eq!(TintGame::vertex_count(), 26 * 4);
+    assert_eq!(TintGame::cube_calls(), 5);
+}
+
+// The size of the box around a quad, longest side first.
+fn extent(quad: &Quad) -> [f32; 3] {
+    let mut size: [f32; 3] = std::array::from_fn(|axis| {
+        let along = quad.positions.map(|corner| corner[axis]);
+        along.into_iter().fold(f32::MIN, f32::max) - along.into_iter().fold(f32::MAX, f32::min)
+    });
+    size.sort_by(|a, b| b.total_cmp(a));
+    size
+}
+
+#[test]
+fn a_line_along_a_row_of_blocks_is_one_strip() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    let row = [2, 3, 4].map(|x| [x, 40, 2]);
+    for pos in row {
+        TintGame::place(pos, ChunkKind::Stone);
+    }
+
+    // The middle block last: its lines go on from those of both others.
+    TintGame::run(&[row[0], row[2], row[1]].map(|pos| Step::Cube(ChunkKind::Stone, pos)));
+
+    let quads = TintGame::quads();
+    let lines = lines(&quads);
+    // The four long sides have two lines of three blocks each: a strip of two blocks and one of the third.
+    assert_eq!(lines.iter().filter(|line| (extent(line)[0] - 2.0).abs() < 1e-3).count(), 8);
+    assert!(lines.iter().all(|line| extent(line)[1] < 0.03), "a strip is a line");
+    assert_eq!(quads.len(), 18 + lines.len());
+    assert_eq!(TintGame::vertex_count(), quads.len() * 4);
+    for line in &lines {
+        assert_eq!(line.texture, [SOLID; 4]);
+        assert_eq!(line.face, TintGame::facing(&line.positions));
+        assert_eq!(line.light, [[0.97; 2]; 4]);
+    }
+}
+
+#[test]
+fn a_line_does_not_go_on_into_the_next_build() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    TintGame::place([3, 40, 2], ChunkKind::Stone);
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
+    TintGame::place(BLOCK, ChunkKind::Stone);
+
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, [3, 40, 2])]);
+
+    assert_eq!(lines(&TintGame::quads()).len(), 20);
+}
+
+#[test]
+fn a_copy_with_values_no_quad_owns_is_hidden() {
+    let _harness = start(TintLines::Flat);
+    solid_texture();
+    TintGame::add_indices(true);
+
+    TintGame::run(&[Step::Cube(ChunkKind::Stone, BLOCK)]);
+
+    TintGame::add_indices(false);
+    let quads = TintGame::quads();
+    assert_eq!(quads.len(), 12);
+    assert!(quads[..6].iter().all(|quad| quad.colors == [TINTED; 4]));
+    assert!(quads[6..].iter().all(|quad| !quad.is_shown()));
 }
 
 #[test]
@@ -387,6 +455,7 @@ fn the_cost_line_gives_the_calls_the_hits_and_the_sampled_times() {
     let sampled = (0..128).filter(|_| cost.start_block().is_some()).count();
     cost.note_hit();
     cost.note_lines(&[0b0101, 0b1111, 0]);
+    cost.note_quads(4);
     cost.note_timed(Duration::from_nanos(200), Duration::from_nanos(100), false);
     cost.note_timed(Duration::from_nanos(400), Duration::from_nanos(900), true);
 
@@ -395,8 +464,15 @@ fn the_cost_line_gives_the_calls_the_hits_and_the_sampled_times() {
     assert!(cost.log_due(now + TintCost::MIN_SPAN));
     let log = LogFile::wait_for(&harness.logs().join("loader.log"), "biome tint cost");
     let line = log.lines().find(|line| line.contains("biome tint cost")).unwrap();
-    for field in ["\"calls\":128", "\"hits\":1", "\"miss_ns\":100", "\"game_ns\":300", "\"hit_ns\":900", "\"lines\":6"]
-    {
+    for field in [
+        "\"calls\":128",
+        "\"hits\":1",
+        "\"miss_ns\":100",
+        "\"game_ns\":300",
+        "\"hit_ns\":900",
+        "\"lines\":6",
+        "\"quads\":4",
+    ] {
         assert!(line.contains(field), "{line}");
     }
 }

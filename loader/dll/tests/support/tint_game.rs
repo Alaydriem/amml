@@ -1,7 +1,7 @@
 use std::hint::black_box;
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use amml::HashedStringLayout30;
 use amml_data::{EntryKind, Resolved};
@@ -26,6 +26,8 @@ static COORDINATOR_VTABLE: FakeVtable<1> = FakeVtable([TintGame::unused as *cons
 static VERTEX_COLOR: AtomicU32 = AtomicU32::new(TintGame::COLOR);
 // The layers the stand-in build was given for its leaf blocks.
 static LAYERS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+// Whether a cube adds an index to the mesh.
+static INDICES: AtomicBool = AtomicBool::new(false);
 static CUBE_CALLS: AtomicUsize = AtomicUsize::new(0);
 static WORLD_CALLS: AtomicUsize = AtomicUsize::new(0);
 // The stand-in tessellator the build writes into, the stand-in block tessellator, and the two biomes.
@@ -82,6 +84,8 @@ pub struct Quad {
     pub colors: [u32; 4],
     pub texture: [[f32; 2]; 4],
     pub light: [[f32; 2]; 4],
+    /// The way the quad faces, as the game notes it beside the mesh: an axis and a side.
+    pub face: u32,
 }
 
 impl Quad {
@@ -115,6 +119,9 @@ impl TintGame {
     const POSITIONS: usize = 0x10;
     const COLORS: usize = 0x70;
     const UV: usize = 0xA0;
+    const INDICES: usize = 0x58;
+    // The faces of the quads, in the tessellator.
+    const FACES: usize = 0x1E8;
     // `mRenderChunkCoordinators` in the renderer; the list head pointer is its first word.
     const COORDINATORS_AT: usize = 0x100;
 
@@ -314,6 +321,17 @@ impl TintGame {
         WORLD_CALLS.load(Ordering::SeqCst)
     }
 
+    /// Makes the block functions add an index for each block, as a mesh with an index list would.
+    pub fn add_indices(on: bool) {
+        INDICES.store(on, Ordering::SeqCst);
+    }
+
+    /// `mCount` of the stand-in mesh.
+    pub fn vertex_count() -> usize {
+        // SAFETY: `mCount` of the leaked stand-in mesh.
+        unsafe { ((Self::objects().list + 0x298) as *const u32).read() as usize }
+    }
+
     pub fn chunk_calls() -> Vec<(i32, i32)> {
         CHUNKS.lock().unwrap().clone()
     }
@@ -331,6 +349,8 @@ impl TintGame {
         let colors: Vec<u32> = Self::read(list + Self::COLORS);
         let texture: Vec<[f32; 2]> = Self::read(list + Self::UV);
         let light: Vec<[f32; 2]> = Self::read(list + Self::UV + 0x18);
+        let faces: Vec<[u32; 4]> = Self::read(list + Self::FACES);
+        assert_eq!(faces.len() * 4, positions.len(), "each quad has its face");
         (0..positions.len() / 4)
             .map(|quad| {
                 let at = |corner: usize| quad * 4 + corner;
@@ -339,6 +359,7 @@ impl TintGame {
                     colors: std::array::from_fn(|corner| colors[at(corner)]),
                     texture: std::array::from_fn(|corner| texture[at(corner)]),
                     light: std::array::from_fn(|corner| light[at(corner)]),
+                    face: faces[quad][0],
                 }
             })
             .collect()
@@ -391,7 +412,7 @@ impl TintGame {
 
     fn clear_mesh() {
         let list = Self::objects().list;
-        for at in [Self::POSITIONS, Self::COLORS, Self::UV, Self::UV + 0x18] {
+        for at in [Self::POSITIONS, Self::COLORS, Self::UV, Self::UV + 0x18, Self::INDICES, Self::FACES] {
             // SAFETY: a vector of the leaked stand-in mesh: first, last, end.
             unsafe {
                 let words = (list + at) as *mut [usize; 3];
@@ -425,8 +446,21 @@ impl TintGame {
         }
     }
 
+    /// The way a quad faces: twice the axis all its corners share, and 1 for the high side of the block; 6 for none.
+    pub fn facing(corners: &[[f32; 3]; 4]) -> u32 {
+        let flat = |axis: &usize| corners.iter().all(|corner| (corner[*axis] - corners[0][*axis]).abs() < 1e-6);
+        (0..3).find(flat).map_or(6, |axis| {
+            // The turn of the corners tells the two sides of a block apart.
+            let [b, c] =
+                [1, 2].map(|at| -> [f32; 3] { std::array::from_fn(|side| corners[at][side] - corners[0][side]) });
+            let (next, last) = ((axis + 1) % 3, (axis + 2) % 3);
+            axis as u32 * 2 + u32::from(b[next] * c[last] - b[last] * c[next] > 0.0)
+        })
+    }
+
     fn quad(list: usize, corners: [[f32; 3]; 4]) {
         Self::push(list + Self::POSITIONS, &corners);
+        Self::push(list + Self::FACES, &[[Self::facing(&corners), 0, 0, 0]]);
         Self::push(list + Self::COLORS, &[VERTEX_COLOR.load(Ordering::SeqCst); 4]);
         Self::push(list + Self::UV, &Self::TEXTURE);
         Self::push(list + Self::UV + 0x18, &[Self::LIGHT; 4]);
@@ -510,6 +544,9 @@ impl TintGame {
         let pos = unsafe { pos.read() };
         for side in Self::sides(pos, 1.0) {
             Self::quad(list, side);
+        }
+        if INDICES.load(Ordering::SeqCst) {
+            Self::push(list + Self::INDICES, &[0u32]);
         }
         black_box(Self::CUBE_RESULT)
     }

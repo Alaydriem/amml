@@ -16,8 +16,8 @@ pub use services::{
     PoseBook, ProviderRegistry, RebuildQueue, RefreshCap, RenderScope, RequestBook, ResolverChain, ResolverSource,
     ResourceStore, RestoreBook, ScreenBook, ServerCatalog, ServerListRoute, ServerListSource, ShapeBook, ShotBook,
     SkullTransform, StackIdentity, StackLedger, StackRequestEncoder, SurfaceColumn, SurfaceRule, SymbolLookup,
-    TextureBook, TimeHoldBook, TintLeafBook, TintPainter, TintSeason, TopScreenWatch, TransientOptionBook,
-    VirtualClock, WaypointTags, WireConnections, WorldTransform,
+    TextureBook, TimeHoldBook, TintLeafBook, TintPainter, TintSeason, TintStripBook, TopScreenWatch,
+    TransientOptionBook, VirtualClock, WaypointTags, WireConnections, WorldTransform,
 };
 pub use structs::{
     ActionScope, AmmlVersion, BiomeTint, BlockChange, BlockFace, BlockTagError, BlockTagValue, CallOutcome,
@@ -34,7 +34,7 @@ pub use structs::{
     ResourceId, ResourceKind, RestoreFlag, SavedWaypoint, ScreenChange, ScreenKindTable, ShapeKind, ShapeRefusal,
     ShapeRequest, ShapeSend, ShotRequest, SkippedMod, SkullFace, SlotRef, SlotRelease, SourceNote, SourceOutcome,
     SourceRefusal, SurfaceHit, TextureJob, TextureKey, TextureRefusal, TextureRelease, TextureSourceKind,
-    TextureTarget, TextureWork, TimeHoldRefusal, TimeReleaseReason, TimerReading, TintLines, TransientHold,
+    TextureTarget, TextureWork, TimeHoldRefusal, TimeReleaseReason, TimerReading, TintLines, TintRange, TransientHold,
     TransientOptionRefusal, UiScopeKind, UiScopeStack, VvPlan, WalkBlock, WalkedColumn, WaypointWrite, WindowCell,
     WorldEpoch, WorldPlacement,
 };

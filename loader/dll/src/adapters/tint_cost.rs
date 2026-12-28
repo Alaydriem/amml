@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// What the biome tint costs on the chunk build threads: the blocks it looked at and painted, the line quads it added,
-/// and the times of 1 block in `SAMPLE`: the game's own call, and what the loader adds to the block after it, apart for
+/// What the biome tint costs on the chunk build threads: the blocks it looked at and painted, the block edges
+/// with a line and the quads it added for them, and the times of 1 block in `SAMPLE`: the game's own call, and what the loader adds to the block after it, apart for
 /// a painted block (with the extra game calls for its lines) and one it does not paint. Counted only when on
 /// (`AMML_PERF=1` at install); a window closes, and gives its `perf` line, at the first section that closes at least
 /// `MIN_SPAN` after it started.
@@ -18,6 +18,7 @@ pub struct TintCost {
     timed_hits: AtomicU64,
     hit_ns: AtomicU64,
     lines: AtomicU64,
+    quads: AtomicU64,
     started: Mutex<Option<Instant>>,
 }
 
@@ -40,6 +41,7 @@ impl TintCost {
             timed_hits: AtomicU64::new(0),
             hit_ns: AtomicU64::new(0),
             lines: AtomicU64::new(0),
+            quads: AtomicU64::new(0),
             started: Mutex::new(None),
         }
     }
@@ -69,6 +71,13 @@ impl TintCost {
         if self.on {
             let lines = edges.iter().map(|edge| u64::from(edge.count_ones())).sum();
             self.lines.fetch_add(lines, Ordering::Relaxed);
+        }
+    }
+
+    /// The quads added to the mesh for the lines of a block.
+    pub fn note_quads(&self, quads: usize) {
+        if self.on {
+            self.quads.fetch_add(quads as u64, Ordering::Relaxed);
         }
     }
 
@@ -103,6 +112,7 @@ impl TintCost {
             calls: take(&self.calls),
             hits: take(&self.hits),
             lines: take(&self.lines),
+            quads: take(&self.quads),
             miss_ns: take(&self.miss_ns) / misses,
             hit_ns: take(&self.hit_ns) / timed_hits,
             game_ns: take(&self.game_ns) / timed

@@ -99,3 +99,24 @@ fn two_far_centres_give_both_squares_and_no_more_than_two_of_the_largest() {
 fn a_second_centre_at_the_first_changes_nothing() {
     assert_eq!(started([-3, 5], Some([-3, 5]), 6), started([-3, 5], None, 6));
 }
+
+#[test]
+fn a_followed_square_queues_only_the_columns_that_came_in() {
+    let mut queue = RebuildQueue::new();
+    queue.follow([0, 0], [2, 0], 3);
+    let all: Vec<[i32; 2]> = drain(&mut queue).iter().map(chunk).collect();
+    // Two rows of seven at the side the square went to.
+    assert_eq!(all.len(), 2 * 7);
+    assert!(all.iter().all(|[x, z]| (4..=5).contains(x) && z.abs() <= 3));
+}
+
+#[test]
+fn a_queue_that_follows_without_being_taken_holds_one_square_at_most() {
+    let mut queue = RebuildQueue::new();
+    for step in 0..50 {
+        queue.follow([step * 2, step], [step * 2 + 2, step + 1], 3);
+    }
+    let all: Vec<[i32; 2]> = drain(&mut queue).iter().map(chunk).collect();
+    assert_eq!(all.len(), 7 * 7);
+    assert_eq!(distinct(all), 7 * 7);
+}

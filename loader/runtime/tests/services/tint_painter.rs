@@ -47,6 +47,46 @@ fn strip_is_two_hundredths_wide_and_lifted() {
 }
 
 #[test]
+fn a_strip_on_the_far_side_of_a_section_is_lifted_to_the_next_height_the_game_can_store() {
+    for y in 0..16 {
+        let strip = TintPainter::strip(&top([1, y, 3]), 0);
+        // The step between two 16-bit floats at the height of the face.
+        let step = 2f32.powi((y + 1).ilog2() as i32 - 10);
+        let height = (strip[0][1] / step).round() * step;
+        assert!(height > (y + 1) as f32, "the line of y {y} is stored in the face");
+        assert!(height - (y + 1) as f32 <= TintPainter::EDGE_LIFT);
+    }
+}
+
+#[test]
+fn a_strip_goes_on_into_the_next_block_from_both_ends() {
+    let strip = |z: i32| TintPainter::strip(&top([1, 2, z]), 0);
+    let mut held = strip(3);
+
+    assert!(TintPainter::join(&mut held, &strip(4)));
+    assert!(TintPainter::join(&mut held, &strip(2)));
+
+    let expected = [[1.0, 3.004, 2.0], [1.0, 3.004, 5.0], [1.02, 3.004, 5.0], [1.02, 3.004, 2.0]];
+    for (corner, want) in held.iter().zip(expected) {
+        for axis in 0..3 {
+            assert!((corner[axis] - want[axis]).abs() < 1e-5, "{held:?}");
+        }
+    }
+}
+
+#[test]
+fn strips_that_do_not_meet_stay_apart() {
+    let held = TintPainter::strip(&top([1, 2, 3]), 0);
+    // One block further on, one block to the side, and the other edge of the next block.
+    let others = [(top([1, 2, 5]), 0), (top([2, 2, 4]), 0), (top([1, 2, 4]), 2)];
+    for (face, side) in others {
+        let mut strip = held;
+        assert!(!TintPainter::join(&mut strip, &TintPainter::strip(&face, side)));
+        assert_eq!(strip, held);
+    }
+}
+
+#[test]
 fn every_strip_faces_the_way_its_face_does() {
     let face = top([0, 0, 0]);
     let turn = |quad: &[[f32; 3]; 4]| {

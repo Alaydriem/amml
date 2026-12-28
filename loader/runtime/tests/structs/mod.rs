@@ -11,4 +11,5 @@ mod image_layout;
 mod light_point;
 mod panel_names;
 mod screen_kind_table;
+mod tint_range;
 mod ui_scope_stack;

@@ -5,9 +5,11 @@ use std::time::Instant;
 use amml_abi::AmmlStatus;
 use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
 use amml_runtime::{
-    BiomeMatchBook, BiomeTint, BlockFace, RebuildQueue, TintLeafBook, TintLines, TintPainter, TintSeason,
+    BiomeMatchBook, BiomeTint, BlockFace, RebuildQueue, TintLeafBook, TintLines, TintPainter, TintRange, TintSeason,
+    TintStripBook,
 };
 
+use super::mesh_columns::MeshColumns;
 use super::tint_rebuild::TintRebuild;
 use crate::{
     ActorAdapter, BiomeTintDetours, BlockMesher, BlockReadAdapter, Boundary, CameraAdapter, ChunkAdapter,
@@ -34,14 +36,18 @@ type Painted = (usize, [u8; BiomeTintAdapter::MAX_QUADS]);
 /// the first time a block type is met in a world, when its name is read. A block reads the biome of its chunk column;
 /// a painted whole cube or leaf block reads its neighbours through the block source of the build.
 ///
-/// A line is the game's own block, drawn once more for each edge: the quads of the copy whose face has a line on
-/// that edge become the strip, the others have no area. The game grows its own vectors that way.
+/// A line is a strip along the edge of a face. A strip that goes on from the one of a block built before it makes that
+/// one longer. The others are the quads of the game's own block, drawn once more: as many quads as there are strips
+/// become the strips, and the rest is cut off. The game grows its own vectors that way.
 ///
 /// Water (tint method 6) is left as it is.
 ///
 /// Snowy leaves of the biome are built in the layer of leaves without snow (the hook on the leaf render layer), so they
 /// take the tint and the lines. Without that hook they stay as the game draws them: a leaf with a season lookup for
 /// its vertex colour is not painted.
+///
+/// Only the chunk columns near the camera get lines (`TintRange`): when the camera has gone some chunks, the columns that
+/// came into the range are built again. Those that left it keep their lines until the game builds them again.
 ///
 /// A change of the tint builds the world again: after each `renderLevel` of a joined world (`render_level`) the line
 /// texture is read, then one batch of chunk columns around the camera and the player is marked through the render
@@ -73,6 +79,8 @@ pub struct BiomeTintAdapter {
     // The bits of the line texture position, u in the high half; `NO_TEXTURE` before the first read.
     solid_uv: AtomicU64,
     solid_changed: AtomicBool,
+    // Where the lines go; it follows the camera while a tint is set.
+    range: RwLock<TintRange>,
     frames: AtomicU32,
     cost: TintCost,
 }
@@ -165,6 +173,7 @@ impl BiomeTintAdapter {
             held: RwLock::new(None),
             solid_uv: AtomicU64::new(Self::NO_TEXTURE),
             solid_changed: AtomicBool::new(false),
+            range: RwLock::new(TintRange::default()),
             frames: AtomicU32::new(0),
             cost: TintCost::from_env(),
         })
@@ -235,6 +244,7 @@ impl BiomeTintAdapter {
     /// ids and block types can differ in the next world, and the line texture position). The tint stays.
     pub(crate) fn drop_world(&self) {
         self.forget_world_reads();
+        *self.range.write().unwrap_or_else(PoisonError::into_inner) = TintRange::default();
         self.rebuild().clear();
     }
 
@@ -274,8 +284,18 @@ impl BiomeTintAdapter {
             }
         }
         let requested = self.rebuild().is_requested();
-        // The game is asked before the lock.
-        let asked = requested.then(|| (self.camera_chunk(call), Self::player_chunk(), Self::view_radius()));
+        // The game is asked before the locks.
+        let camera = if requested || BiomeTintDetours::is_tinted() { self.camera_chunk(call) } else { None };
+        let asked = requested.then(|| (camera, Self::player_chunk(), Self::view_radius()));
+        if let Some(camera) = camera {
+            let mut range = self.range.write().unwrap_or_else(PoisonError::into_inner);
+            // The range moves before the columns are marked, so their builds see where it is.
+            if requested {
+                range.set(camera);
+            } else if let Some(from) = range.follow(camera) {
+                self.rebuild().follow(from, camera, TintRange::RADIUS);
+            }
+        }
         let (boxes, done) = {
             let mut rebuild = self.rebuild();
             if let Some((camera, player, radius)) = asked
@@ -382,7 +402,8 @@ impl BiomeTintAdapter {
         let (_, tint) = held.as_ref()?;
         let bits = self.solid_uv.load(Ordering::Relaxed);
         let solid = (bits != Self::NO_TEXTURE).then(|| [(bits >> 32) as u32, bits as u32].map(f32::from_bits));
-        Some(TintSection::new(Arc::clone(tint), generation, solid))
+        let range = *self.range.read().unwrap_or_else(PoisonError::into_inner);
+        Some(TintSection::new(Arc::clone(tint), generation, solid, range))
     }
 
     /// A section ended.
@@ -417,7 +438,8 @@ impl BiomeTintAdapter {
         if let Some((last, edges)) = &painted {
             self.cost.note_lines(edges);
             // SAFETY: as above; the block's quads are the vertices from `first` up to `last`.
-            unsafe { Self::lines(section, list, at, (first, *last), edges, &call) };
+            let quads = unsafe { Self::lines(section, list, at, (first, *last), edges, &call) };
+            self.cost.note_quads(quads);
         }
         if let Some((game, after)) = timed {
             self.cost.note_timed(game, after.elapsed(), painted.is_some());
@@ -481,7 +503,7 @@ impl BiomeTintAdapter {
             return None;
         }
         if (cube || leaf)
-            && section.solid_uv().is_some()
+            && section.has_lines(pos)
             && added.is_multiple_of(Self::QUAD)
             && added / Self::QUAD <= Self::MAX_QUADS
             && data.texture_uvs[0].len() == last
@@ -594,82 +616,176 @@ impl BiomeTintAdapter {
         TintPainter::flat_line(same, next_is_whole, over_is_whole)
     }
 
-    // Draws the block once more for each edge that has a line and turns the copy into the lines of that edge.
+    // Gives each edge with a line its strip: a strip of a block built before it is made longer when it ends there, and
+    // the others are cut from the game's own copies of the block. Gives the quads added to the mesh.
     //
     // Safety: as `paint`, with the block's quads in the vertices `first` up to `last`.
     unsafe fn lines(
-        section: &TintSection,
+        section: &mut TintSection,
         list: *mut TessellatorLayout,
         pos: [i32; 3],
         (first, last): (usize, usize),
         edges: &[u8],
         call: &impl Fn() -> u64,
-    ) {
-        let Some(solid) = section.solid_uv() else { return };
+    ) -> usize {
+        let Some(solid) = section.solid_uv() else { return 0 };
         let [red, green, blue] = section.tint().line_color;
         let color = u32::from_le_bytes([red, green, blue, u8::MAX]);
-        let sides = edges.iter().fold(0, |sides, edge| sides | edge);
-        for side in (0..Self::QUAD).filter(|side| sides >> side & 1 == 1) {
-            // SAFETY: the game's live tessellator.
-            let from = unsafe { (*list).mesh_data.positions.len() };
+        let quads = (last - first) / Self::QUAD;
+        let mut wanted = [(0u8, 0u8); Self::MAX_QUADS * Self::QUAD];
+        // SAFETY: the function's contract.
+        let count = Boundary::run(0, || unsafe { Self::join(section, list, pos, first, (edges, color), &mut wanted) });
+        let mut block = None;
+        let mut done = 0;
+        while done < count {
+            // SAFETY: the game's live tessellator, that no one else holds.
+            let (from, columns, before, held, indices) = unsafe {
+                let list = &mut *list;
+                let (from, indices) = (list.mesh_data.positions.len(), list.mesh_data.indices.len());
+                let columns = MeshColumns::of(list);
+                let before = columns.lens();
+                (from, columns, before, list.count, indices)
+            };
             // The game call stays outside `Boundary::run`.
             call();
-            let shaped = Boundary::run(false, || {
-                // SAFETY: the game's live tessellator; the copy is what lies from `from` on.
-                unsafe { Self::shape(list, pos, (first, last, from), side, edges, (solid, color)) };
-                true
+            let shaped = Boundary::run(None, || {
+                // SAFETY: the game's live tessellator; the copy is what lies from `before` on.
+                unsafe {
+                    let after = columns.lens();
+                    let data = &(*list).mesh_data;
+                    // Every value of the copy belongs to one of its quads, and nothing but its vertices was added.
+                    let fits = data.indices.len() == indices
+                        && data.positions.len() == from + quads * Self::QUAD
+                        && data.colors.len() == data.positions.len()
+                        && data.texture_uvs[0].len() == data.positions.len()
+                        && (*list).count == held.wrapping_add((quads * Self::QUAD) as u32)
+                        && before[MeshColumns::FACES] * Self::QUAD == from
+                        && after[MeshColumns::FACES] * Self::QUAD == data.positions.len()
+                        && (0..MeshColumns::COUNT).all(|at| (after[at] - before[at]).is_multiple_of(quads));
+                    if !fits {
+                        return None;
+                    }
+                    let each: [usize; MeshColumns::COUNT] = std::array::from_fn(|at| (after[at] - before[at]) / quads);
+                    // The block's own values lie right before its first copy.
+                    let own = match block {
+                        Some(own) => own,
+                        None => {
+                            let own: [usize; MeshColumns::COUNT] =
+                                std::array::from_fn(|at| before[at].saturating_sub(each[at] * quads));
+                            *block.insert(own)
+                        }
+                    };
+                    let taken = (count - done).min(quads);
+                    for (slot, (quad, side)) in wanted[done..done + taken].iter().enumerate() {
+                        let (quad, side) = (usize::from(*quad), usize::from(*side));
+                        columns.copy_quad(&each, (&own, quad), (&before, slot));
+                        Self::shape(
+                            section,
+                            list,
+                            pos,
+                            (first + quad * Self::QUAD, from + slot * Self::QUAD),
+                            side,
+                            (solid, color),
+                        );
+                    }
+                    columns.truncate(&std::array::from_fn(|at| before[at] + each[at] * taken));
+                    (*list).count = held.wrapping_add((taken * Self::QUAD) as u32);
+                    Some(taken)
+                }
             });
-            if !shaped {
+            let Some(taken) = shaped else {
                 // SAFETY: as above.
                 Boundary::run((), || unsafe { Self::hide(list, first, from) });
-            }
+                return done + quads;
+            };
+            done += taken;
         }
+        done
     }
 
-    // Turns the copy of the block at `from` into the lines of the edge `side`: a strip of the line colour for a face
-    // that has one, a quad with no area for any other. A copy that is not the shape of the block is hidden whole.
+    // Makes the strips of earlier blocks longer by the lines of this one, and puts the quad and the side of each line that
+    // no strip took into `wanted`; gives how many those are.
     //
-    // Safety: a live tessellator that no other code writes, the block's quads from `first` up to `last` and the copy
-    // from `from` on.
-    unsafe fn shape(
+    // Safety: a live tessellator that no other code writes, with the block's quads from `first` on.
+    unsafe fn join(
+        section: &mut TintSection,
         list: *mut TessellatorLayout,
         pos: [i32; 3],
-        (first, last, from): (usize, usize, usize),
+        first: usize,
+        (edges, color): (&[u8], u32),
+        wanted: &mut [(u8, u8)],
+    ) -> usize {
+        // SAFETY: the function's contract.
+        let data = unsafe { &mut (*list).mesh_data };
+        let positions = BlockMesher::slice(&mut data.positions);
+        let colors = data.colors.as_slice();
+        let mut count = 0;
+        for (quad, edge) in edges.iter().enumerate().filter(|(_, edge)| **edge != 0) {
+            let Some(face) =
+                positions[first + quad * Self::QUAD..].first_chunk::<4>().and_then(|quad| BlockFace::of(quad, pos))
+            else {
+                continue;
+            };
+            for side in (0..Self::QUAD).filter(|side| edge >> side & 1 == 1) {
+                let strip = TintPainter::strip(&face, side);
+                let along = face.along(side);
+                let key = |by: i32| {
+                    let beside = std::array::from_fn(|axis| pos[axis].wrapping_add(by * along[axis]));
+                    TintStripBook::key(beside, face.normal(), face.step(side))
+                };
+                let joined = [-1, 1].into_iter().find_map(|by| {
+                    let at = section.strips().get(key(by))?;
+                    // The book can hold a strip of another list: what lies there must be a line that ends at this one.
+                    if colors.get(at) != Some(&color) {
+                        return None;
+                    }
+                    let held = positions.get_mut(at..)?.first_chunk_mut::<4>()?;
+                    TintPainter::join(held, &strip).then_some(at)
+                });
+                match joined {
+                    Some(at) => section.strips().note(key(0), at),
+                    None => {
+                        wanted[count] = (quad as u8, side as u8);
+                        count += 1;
+                    }
+                }
+            }
+        }
+        count
+    }
+
+    // Turns the quad at the vertex `copy` into the line of the edge `side` of the block's quad at the vertex `block`.
+    //
+    // Safety: a live tessellator that no other code writes, with both quads in it.
+    unsafe fn shape(
+        section: &mut TintSection,
+        list: *mut TessellatorLayout,
+        pos: [i32; 3],
+        (block, copy): (usize, usize),
         side: usize,
-        edges: &[u8],
         (solid, color): ([f32; 2], u32),
     ) {
         // SAFETY: the function's contract.
         let data = unsafe { &mut (*list).mesh_data };
         let end = data.positions.len();
-        if end != from + (last - first) || data.colors.len() != end || data.texture_uvs[0].len() != end {
-            // SAFETY: the function's contract.
-            unsafe { Self::hide(list, first, from) };
+        let positions = BlockMesher::slice(&mut data.positions);
+        let Some(face) = positions[block..].first_chunk::<4>().and_then(|quad| BlockFace::of(quad, pos)) else {
+            let at = positions[block];
+            positions[copy..copy + Self::QUAD].fill(at);
             return;
+        };
+        positions[copy..copy + Self::QUAD].copy_from_slice(&TintPainter::strip(&face, side));
+        BlockMesher::slice(&mut data.colors)[copy..copy + Self::QUAD].fill(color);
+        let [texture, light, other] = &mut data.texture_uvs;
+        BlockMesher::slice(texture)[copy..copy + Self::QUAD].fill(solid);
+        if light.len() == end {
+            BlockMesher::slice(light)[copy..copy + Self::QUAD].fill(Self::LINE_LIGHT);
         }
-        for (quad, edge) in edges.iter().enumerate().take((last - first) / Self::QUAD) {
-            let (block, copy) = (first + quad * Self::QUAD, from + quad * Self::QUAD);
-            let positions = BlockMesher::slice(&mut data.positions);
-            let face = (edge >> side & 1 == 1)
-                .then(|| positions[block..].first_chunk::<4>().and_then(|quad| BlockFace::of(quad, pos)))
-                .flatten();
-            let Some(face) = face else {
-                let at = positions[block];
-                positions[copy..copy + Self::QUAD].fill(at);
-                continue;
-            };
-            positions[copy..copy + Self::QUAD].copy_from_slice(&TintPainter::strip(&face, side));
-            BlockMesher::slice(&mut data.colors)[copy..copy + Self::QUAD].fill(color);
-            let [texture, light, other] = &mut data.texture_uvs;
-            BlockMesher::slice(texture)[copy..copy + Self::QUAD].fill(solid);
-            if light.len() == end {
-                BlockMesher::slice(light)[copy..copy + Self::QUAD].fill(Self::LINE_LIGHT);
-            }
-            // The strip starts at corner `side`, so a value the corners differ in turns with it.
-            if other.len() == end {
-                BlockMesher::slice(other)[copy..copy + Self::QUAD].rotate_left(side);
-            }
+        // The strip starts at corner `side`, so a value the corners differ in turns with it.
+        if other.len() == end {
+            BlockMesher::slice(other)[copy..copy + Self::QUAD].rotate_left(side);
         }
+        section.strips().note(TintStripBook::key(pos, face.normal(), face.step(side)), copy);
     }
 
     // Gives every vertex from `from` on the position of the block's first vertex, so the copy has no area.

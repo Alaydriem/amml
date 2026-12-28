@@ -10,6 +10,13 @@ impl TintPainter {
     pub const LINE_WIDTH: f32 = 0.02;
     /// How far a line lies out from its face, in blocks.
     pub const LINE_LIFT: f32 = 0.004;
+    /// The lift from a face on the far side of its chunk section, in blocks. The game stores a corner in 16-bit floats:
+    /// from `SECTION` on they lie this far apart, and a smaller lift is rounded back onto the face.
+    pub const EDGE_LIFT: f32 = 1.0 / 64.0;
+    // The size of a chunk section, in blocks.
+    const SECTION: f32 = 16.0;
+    // How far apart two corners of strips that meet may be, in blocks.
+    const JOINT: f32 = 1e-3;
     /// `TintMethod::Water`.
     pub const WATER: u8 = 6;
     // `TintMethod::Size`: the game's policy table holds the methods below it.
@@ -51,6 +58,26 @@ impl TintPainter {
         !same_biome || !next_is_whole || over_is_whole
     }
 
+    /// Makes the strip `held` longer by `strip`, when one of them ends where the other starts on the same line; both are of
+    /// `strip` and lie on the same edge of the same side of their blocks. Whether it did.
+    pub fn join(held: &mut [[f32; 3]; 4], strip: &[[f32; 3]; 4]) -> bool {
+        let meets = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= Self::JOINT);
+        if meets(held[1], strip[0]) && meets(held[2], strip[3]) {
+            (held[1], held[2]) = (strip[1], strip[2]);
+            true
+        } else if meets(held[0], strip[1]) && meets(held[3], strip[2]) {
+            (held[0], held[3]) = (strip[0], strip[3]);
+            true
+        } else {
+            false
+        }
+    }
+
+    // How far a line lies out from a face at the coordinate `at` of its section.
+    fn lift(at: f32) -> f32 {
+        if at >= Self::SECTION { Self::EDGE_LIFT } else { Self::LINE_LIFT }
+    }
+
     /// The line along the edge `side` of `face`: a strip inside the face, lifted off it, that faces the way the face
     /// does. Its corners are the two ends of the edge, then the two inner corners.
     pub fn strip(face: &BlockFace, side: usize) -> [[f32; 3]; 4] {
@@ -62,6 +89,6 @@ impl TintPainter {
             std::array::from_fn(|axis| from[axis] + Self::LINE_WIDTH * (to[axis] - from[axis]))
         };
         [at(0), at(1), inner(at(1), at(2)), inner(at(0), at(3))]
-            .map(|corner| std::array::from_fn(|axis| corner[axis] + Self::LINE_LIFT * normal[axis] as f32))
+            .map(|corner| std::array::from_fn(|axis| corner[axis] + Self::lift(corner[axis]) * normal[axis] as f32))
     }
 }
