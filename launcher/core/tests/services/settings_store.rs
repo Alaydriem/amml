@@ -127,3 +127,25 @@ fn early_amml_of_a_wrong_type_is_a_named_error() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn default_instance_is_written_only_when_set() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = Roots::paths(root.path());
+    let store = SettingsStore::new(paths.clone());
+    let mut settings = LauncherSettings::new(LauncherSettings::normalised(Vec::new()), false, None);
+    assert_eq!(settings.default_instance, None);
+    let unset = format!("registries = [\"{}\"]\npreview    = false\n", LauncherSettings::OFFICIAL_REGISTRY);
+
+    store.save(&settings).unwrap();
+    assert_eq!(std::fs::read_to_string(paths.settings()).unwrap(), unset);
+
+    settings.default_instance = Some("My \"Play\" World".to_string());
+    store.save(&settings).unwrap();
+    assert!(std::fs::read_to_string(paths.settings()).unwrap().contains("default_instance = "));
+    assert_eq!(store.load().unwrap(), settings);
+
+    settings.default_instance = None;
+    store.save(&settings).unwrap();
+    assert_eq!(std::fs::read_to_string(paths.settings()).unwrap(), unset);
+}

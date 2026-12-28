@@ -12,7 +12,7 @@ import type {
     WorldSource,
 } from "../model";
 
-/** Data of artboards 07a to 07e, as Paper shows it. */
+/** Data of the settings pages, artboards 07a to 07e as Paper shows them. */
 export class SettingsFixtures {
     static readonly registries: RegistrySource[] = [
         {
@@ -83,6 +83,11 @@ export class SettingsFixtures {
         ],
         notCopied: [{ id: "@alaydriem/stratum", name: "Stratum", reason: "notInTarget" }],
     };
+
+    static readonly streamDeckUrl = "ws://127.0.0.1:28250/controls";
+    static readonly streamDeckPairing = '{"url":"ws://127.0.0.1:28250/controls","secret":"sample","launcher":"C:\\\\amml-launcher-app.exe"}';
+    static readonly streamDeckInstances = ["1.26.70.03", "1.26.65.01", "26.71-test"];
+    static readonly streamDeckDefault = "1.26.70.03";
 
     static readonly downloadsFolder = "%LOCALAPPDATA%\\amml\\launcher\\downloads";
     static readonly downloadsUsedBytes = 3_340_000_000;

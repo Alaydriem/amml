@@ -1,11 +1,12 @@
 use crate::hub::FakeLauncherPort;
 use crate::support::CryptoProvider;
-use amml_hub::{EmptyNode, HubConfig, HubGate, HubNode, HubRole, HubServer, InstanceId};
+use amml_hub::{EmptyNode, GateEntry, HubConfig, HubGate, HubNode, HubRole, HubServer, InstanceId};
 use amml_launcher_app_lib::app::HubHost;
 use amml_launcher_app_lib::hub::LauncherNode;
 use amml_launcher_core::LaunchState;
 use keyring_core::CredentialStore;
 use keyring_core::mock::Store;
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,6 +18,11 @@ fn node() -> Arc<LauncherNode<FakeLauncherPort>> {
 fn gate() -> Arc<HubGate> {
     let store: Arc<CredentialStore> = Store::new().unwrap();
     HubGate::new_shared(store, Duration::ZERO)
+}
+
+fn controls_gate() -> Arc<HubGate> {
+    let store: Arc<CredentialStore> = Store::new().unwrap();
+    Arc::new(HubGate::controls(store, Duration::ZERO))
 }
 
 fn free_port() -> u16 {
@@ -40,7 +46,7 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 fn launcher_host_takes_free_port_as_hub() {
     CryptoProvider::install();
     let port = free_port();
-    let host = HubHost::start(port, node(), gate()).unwrap();
+    let host = HubHost::start(port, node(), gate(), controls_gate()).unwrap();
 
     assert_eq!(host.role(), HubRole::Hub);
     assert_eq!(host.url(), format!("http://127.0.0.1:{port}/mcp"));
@@ -53,7 +59,7 @@ fn launcher_host_takes_free_port_as_hub() {
 fn launcher_host_stop_frees_port() {
     CryptoProvider::install();
     let port = free_port();
-    let host = HubHost::start(port, node(), gate()).unwrap();
+    let host = HubHost::start(port, node(), gate(), controls_gate()).unwrap();
     wait_for("the hub to listen", || is_open(port));
 
     host.stop();
@@ -78,11 +84,38 @@ fn launcher_host_becomes_member_when_port_is_held() {
     );
     wait_for("the first node to serve", || hub.forwarder().is_some() && is_open(port));
 
-    let host = HubHost::start(port, node(), gate()).unwrap();
+    let host = HubHost::start(port, node(), gate(), controls_gate()).unwrap();
 
     wait_for("the launcher to join", || host.role() == HubRole::Member);
     wait_for("the hub to list the launcher", || hub.members().contains(&"launcher".to_string()));
     host.stop();
     assert!(is_open(port));
     hub.stop();
+}
+
+#[test]
+fn the_controls_socket_is_guarded_by_the_gate_the_host_is_given() {
+    CryptoProvider::install();
+    let port = free_port();
+    let store: Arc<CredentialStore> = Store::new().unwrap();
+    store
+        .build(GateEntry::SERVICE, GateEntry::CONTROLS_USER, None)
+        .unwrap()
+        .set_password(r#"{"enabled":true,"secret":"the secret"}"#)
+        .unwrap();
+    let controls = Arc::new(HubGate::controls(store, Duration::ZERO));
+    let host = HubHost::start(port, node(), gate(), controls).unwrap();
+    wait_for("the hub to listen", || is_open(port));
+
+    let mut socket = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let request = format!(
+        "GET /controls HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer wrong\r\nConnection: close\r\n\r\n"
+    );
+    socket.write_all(request.as_bytes()).unwrap();
+    let mut reply = String::new();
+    socket.read_to_string(&mut reply).unwrap();
+
+    // access is on in the given store: a wrong bearer is refused as not paired, not as switched off
+    assert!(reply.starts_with("HTTP/1.1 403"), "{reply}");
+    host.stop();
 }

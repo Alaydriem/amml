@@ -14,8 +14,18 @@ import type { Navigate } from "./Navigate.ts";
 
 export type InstancesApi = Pick<
     typeof LauncherApi,
-    "instancesList" | "instanceLaunch" | "instanceDelete" | "openPath" | "dataTargets"
+    | "instancesList"
+    | "instanceLaunch"
+    | "instanceDelete"
+    | "openPath"
+    | "dataTargets"
+    | "settingsGet"
+    | "settingsSetDefaultInstance"
 >;
+
+export type LaunchedEvents = {
+    subscribeLaunched(receive: () => void): Promise<() => void>;
+};
 
 // The instance list: launch, open, open the folder and delete.
 export class InstancesStore {
@@ -24,6 +34,8 @@ export class InstancesStore {
 
     views = $state<InstanceView[]>([]);
     loaded = $state(false);
+    // the name the settings hold; it can be that of an instance that is gone
+    defaultInstance = $state<string | null>(null);
     // the instance the player asked to delete and has not confirmed yet
     pendingDelete = $state<InstanceView | null>(null);
     fault = $state<FaultView | null>(null);
@@ -43,6 +55,8 @@ export class InstancesStore {
     // `target` is the data target of the row the files were dropped on, or null for "Choose where"
     private readonly ondrop: (paths: string[], target: string | null) => Promise<void>;
     private timer: ReturnType<typeof setInterval> | undefined;
+    private unwatch: (() => void) | undefined;
+    private disposed = false;
 
     constructor(
         api: InstancesApi,
@@ -95,15 +109,26 @@ export class InstancesStore {
     instances(): Instance[] {
         const unknown = { unknownVersion: FirstRunAdoptTextSet.build().adopted.unknownVersion };
         const now = this.clock();
-        return this.views.map((view) => InstancePresenter.toInstance(view, unknown, now));
+        return this.views.map((view) => InstancePresenter.toInstance(view, unknown, now, this.defaultInstance));
+    }
+
+    // A game started from outside the window shows at once: with no game running nothing else reads the list.
+    async watch(events: LaunchedEvents): Promise<void> {
+        const unwatch = await events.subscribeLaunched(() => void this.load());
+        // the page may be gone before the listener is ready
+        if (this.disposed) unwatch();
+        else this.unwatch = unwatch;
     }
 
     async load(): Promise<void> {
+        // read with the list, so the rows show with their mark
+        const marked = this.readDefault();
         try {
             this.views = await this.api.instancesList();
         } catch (error) {
             this.fault = ApiFault.of(error);
         }
+        await marked;
         this.loaded = true;
         this.schedule();
         // the rows show first; without the targets a drop on a row still works: it asks where
@@ -145,6 +170,30 @@ export class InstancesStore {
             }
         } else if (itemId === "delete") {
             this.pendingDelete = view;
+        } else if (itemId === "set-default") {
+            await this.saveDefault(view.name);
+        } else if (itemId === "clear-default") {
+            await this.saveDefault(null);
+        }
+    }
+
+    // the mark shows what the settings then hold, so a failed save leaves it where it was
+    private async saveDefault(name: string | null): Promise<void> {
+        try {
+            this.fault = null;
+            await this.api.settingsSetDefaultInstance(name);
+        } catch (error) {
+            this.fault = ApiFault.of(error);
+        }
+        await this.readDefault();
+    }
+
+    // the list is of use without the mark, so a failed read keeps the last one
+    private async readDefault(): Promise<void> {
+        try {
+            this.defaultInstance = (await this.api.settingsGet()).defaultInstance;
+        } catch {
+            return;
         }
     }
 
@@ -166,6 +215,8 @@ export class InstancesStore {
     }
 
     dispose(): void {
+        this.disposed = true;
+        this.unwatch?.();
         this.stopPolling();
     }
 

@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod analytics;
 pub mod catalog;
+pub mod controls;
 pub mod hub;
 pub mod i18n;
 pub mod import;

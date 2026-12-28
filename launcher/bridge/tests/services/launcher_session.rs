@@ -883,3 +883,46 @@ fn a_world_export_check_refuses_before_the_dialog() {
     assert!(running.check(&target, ExportItem::Pack).is_ok());
     assert!(stopped.check(&target, ExportItem::World).is_ok());
 }
+
+#[test]
+fn the_default_instance_is_saved_and_a_blank_name_clears_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+
+    session.set_default_instance(Some("My World".to_string())).unwrap();
+    assert_eq!(session.settings().unwrap().default_instance.as_deref(), Some("My World"));
+    assert_eq!(session.default_instance().unwrap(), "My World");
+
+    session.set_default_instance(Some(String::new())).unwrap();
+    assert_eq!(session.settings().unwrap().default_instance, None);
+    assert!(matches!(session.default_instance(), Err(BridgeError::Unavailable(_))));
+}
+
+#[test]
+fn a_failed_command_line_launch_is_held_for_the_window_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    assert_eq!(session.take_launch_fault(), None);
+
+    let error = session.launch("nobody").unwrap_err();
+    session.hold_launch_fault(&error);
+
+    assert_eq!(session.take_launch_fault().map(|fault| fault.kind), Some(FaultKindView::OperationFailed));
+    assert_eq!(session.take_launch_fault(), None);
+}
+
+#[test]
+fn a_name_typed_in_another_case_is_the_listed_folder_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("instances").join("MyWorld");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("version.json"), "{}").unwrap();
+    std::fs::write(folder.join("Minecraft.Windows.exe.bak"), b"x").unwrap();
+    std::fs::create_dir_all(dir.path().join("instances").join("empty")).unwrap();
+    let session = session(dir.path());
+
+    assert_eq!(session.listed_name("myworld"), "MyWorld");
+    assert_eq!(session.listed_name("missing"), "missing");
+    let listed: Vec<String> = session.instance_runs().unwrap().runs.into_iter().map(|(name, _)| name).collect();
+    assert_eq!(listed, ["MyWorld"]);
+}

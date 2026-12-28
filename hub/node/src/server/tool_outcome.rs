@@ -36,6 +36,7 @@ impl ToolOutcome {
             CallReply::Tool(reply) => reply,
             CallReply::Failed(failure) => Self::failed(Self::reason(&failure)),
             CallReply::Route(_) => Self::failed("the instance answered with a route reply to a tool call".to_owned()),
+            CallReply::Done => Self::failed("the instance answered with a control reply to a tool call".to_owned()),
         }
     }
 

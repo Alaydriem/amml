@@ -3,6 +3,7 @@
     import { ConfirmDialog, InstancesScreen } from "@amml/launcher-kit";
     import { getCurrentWebview } from "@tauri-apps/api/webview";
     import { getContext, onDestroy, onMount } from "svelte";
+    import { LaunchEvents } from "#lib/api/LaunchEvents.ts";
     import { LauncherApi } from "#lib/api/LauncherApi.ts";
     import AppShell from "#lib/components/AppShell.svelte";
     import { FaultPresenter } from "#lib/present/FaultPresenter.ts";
@@ -31,11 +32,14 @@
     let stopDrops: (() => void) | undefined;
     let gone = false;
     const actions = new FaultActions(shell, LauncherApi, (path) => void goto(path), (text) => navigator.clipboard.writeText(text));
-    // a launch the launcher refused comes first; the cut-off install it finished at start comes after
-    const shown = $derived(store.fault ?? shell.startupFault);
+    // a launch the launcher refused comes first, the button's before the command line's; the cut-off install it
+    // finished at start comes after
+    const shown = $derived(store.fault ?? shell.launchFault ?? shell.startupFault);
     const fault = $derived(shown ? FaultPresenter.present(shown) : null);
 
     onMount(async () => {
+        // listened for before the first read, so a launch between the two is not missed
+        await store.watch(LaunchEvents);
         // the list is read first: the drag listener takes several calls and must not hold the rows back
         const loading = store.load();
         const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
@@ -64,7 +68,15 @@
     });
 </script>
 
-<AppShell {shell} {fault} onfault={() => shown && actions.run(shown, () => store.load())}>
+<AppShell
+    {shell}
+    {fault}
+    onfault={() => {
+        if (!shown) return;
+        void actions.run(shown, () => store.load());
+        if (shown === shell.launchFault) shell.dismissLaunchFault();
+    }}
+>
     <InstancesScreen
         instances={store.instances()}
         loaded={store.loaded}
@@ -76,7 +88,10 @@
         dropChoose={ImportTextSet.dropOnList().choose}
         onnew={() => store.newInstance()}
         onreview={() => store.review()}
-        onlaunch={(id) => store.launch(id)}
+        onlaunch={(id) => {
+            shell.dismissLaunchFault();
+            void store.launch(id);
+        }}
         onopen={(id) => store.open(id)}
         onmenu={(id, item) => store.menuAction(id, item)}
     />

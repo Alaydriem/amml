@@ -67,4 +67,16 @@ describe("ShellStore", () => {
         expect(store.message).toBeUndefined();
         vi.useRealTimers();
     });
+
+    it("keeps a command line launch failure after the launcher has given it", async () => {
+        const fault = { kind: "instance-running" as const, code: null, values: { name: "play" }, restored: false };
+        const launchFaultTake = vi.fn().mockResolvedValueOnce(fault).mockResolvedValue(null);
+        const store = new ShellStore({ launchFaultTake } as unknown as ShellApi, new FakeRegistryEvents());
+
+        await store.loadLaunchFault();
+        await store.loadLaunchFault();
+        expect(store.launchFault).toEqual(fault);
+        store.dismissLaunchFault();
+        expect(store.launchFault).toBeNull();
+    });
 });

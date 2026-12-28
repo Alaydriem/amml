@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { en } from "@amml/launcher-kit";
 import { I18n, type LanguagePack } from "#lib/i18n/index.ts";
 import { AgentsSettingsTextSet } from "#lib/text/AgentsSettingsTextSet.ts";
+import { StreamDeckSettingsTextSet } from "#lib/text/StreamDeckSettingsTextSet.ts";
 import { AboutSettingsTextSet } from "#lib/text/AboutSettingsTextSet.ts";
 import { ActivityTextSet } from "#lib/text/ActivityTextSet.ts";
 import { AddModBrowseTextSet } from "#lib/text/AddModBrowseTextSet.ts";
@@ -44,6 +45,7 @@ const BUILT: Record<string, () => unknown> = {
     downloadsSettings: () => DownloadsSettingsTextSet.build(),
     aboutSettings: () => AboutSettingsTextSet.build(),
     agentsSettings: () => AgentsSettingsTextSet.build(),
+    streamDeckSettings: () => StreamDeckSettingsTextSet.build(),
     dialogs: () => DialogsTextSet.build(),
 };
 

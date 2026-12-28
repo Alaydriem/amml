@@ -5,6 +5,7 @@
     import { onDestroy, onMount, setContext, type Snippet } from "svelte";
     import { ImportEvents } from "#lib/api/ImportEvents.ts";
     import { JobEvents } from "#lib/api/JobEvents.ts";
+    import { LaunchEvents } from "#lib/api/LaunchEvents.ts";
     import { LauncherApi } from "#lib/api/LauncherApi.ts";
     import ImportLayer from "#lib/components/ImportLayer.svelte";
     import { ExplorerImport } from "#lib/stores/ExplorerImport.ts";
@@ -31,6 +32,7 @@
     const explorer = new ExplorerImport(LauncherApi, importer, (path) => void goto(path));
     setContext(ExplorerImport, explorer);
     let stopImports: (() => void) | undefined;
+    let stopLaunchFaults: (() => void) | undefined;
 
     const landing = new ImportLanding(LauncherApi, (path) => void goto(path));
 
@@ -41,6 +43,8 @@
         } catch {
             I18n.adopt(null);
         }
+        // listened for before the first look, so a failure between the two is not missed
+        stopLaunchFaults = await LaunchEvents.subscribe(() => void shell.loadLaunchFault());
         await shell.start();
         stopImports = await ImportEvents.subscribe(() => void explorer.check());
         await explorer.check();
@@ -54,6 +58,7 @@
     onDestroy(() => {
         shell.dispose();
         stopImports?.();
+        stopLaunchFaults?.();
     });
 </script>
 

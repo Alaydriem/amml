@@ -9,4 +9,5 @@ pub struct SettingsView {
     pub data_dir: String,
     pub logs_dir: String,
     pub early_amml: bool,
+    pub default_instance: Option<String>,
 }

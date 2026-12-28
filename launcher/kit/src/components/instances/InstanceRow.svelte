@@ -23,7 +23,12 @@
     <button class="amml-instance-row__open" type="button" onclick={() => onopen?.(instance.id)}>
         <Tile size="rail" swatch={instance.swatch} />
         <span class="amml-instance-row__text">
-            <span class="amml-instance-row__name">{instance.name}</span>
+            <span class="amml-instance-row__title">
+                <span class="amml-instance-row__name">{instance.name}</span>
+                {#if instance.isDefault}
+                    <span class="amml-instance-row__default"><Tag tone="brand">{text.defaultTag}</Tag></span>
+                {/if}
+            </span>
             <span class="amml-instance-row__activity">{InstanceRowRules.activityLine(instance, text)}</span>
         </span>
     </button>
@@ -61,7 +66,7 @@
         {/if}
     </div>
     <div class="amml-instance-row__menu">
-        <Menu items={menuItems} label={text.menuLabel} onselect={(itemId) => onmenu?.(instance.id, itemId)} />
+        <Menu items={InstanceRowRules.menu(instance, menuItems)} label={text.menuLabel} onselect={(itemId) => onmenu?.(instance.id, itemId)} />
     </div>
     {#if dropLabel}
         <div class="amml-instance-row__drop" role="status">
@@ -153,7 +158,20 @@
         min-width: 0;
     }
 
+    .amml-instance-row__title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    /* the name is cut, the tag keeps its width */
+    .amml-instance-row__default {
+        flex-shrink: 0;
+    }
+
     .amml-instance-row__name {
+        min-width: 0;
         overflow: hidden;
         color: var(--color-rad-tx);
         font-size: var(--text-rad-title-sm);

@@ -18,4 +18,6 @@ export interface Instance {
     activity: string;
     running: boolean;
     updateCount: number;
+    /** The instance that a launch with no name starts. */
+    isDefault?: boolean;
 }

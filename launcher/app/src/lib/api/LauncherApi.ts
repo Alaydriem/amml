@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AgentAccessView } from "#lib/api/AgentAccessView.ts";
+import type { ControlsAccessView } from "#lib/api/ControlsAccessView.ts";
 import type { HubStatus } from "#lib/api/HubStatus.ts";
 import type { AboutView } from "#lib/bindings/AboutView.ts";
 import type { LauncherUpdateView } from "#lib/bindings/LauncherUpdateView.ts";
@@ -256,6 +257,11 @@ export class LauncherApi {
         return LauncherApi.call("settings_set_early_amml", { on });
     }
 
+    // `null` clears the default instance
+    static settingsSetDefaultInstance(name: string | null): Promise<void> {
+        return LauncherApi.call("settings_set_default_instance", { name });
+    }
+
     static analyticsGet(): Promise<boolean> {
         return LauncherApi.call("analytics_get");
     }
@@ -300,12 +306,28 @@ export class LauncherApi {
         return LauncherApi.call("agents_rotate");
     }
 
+    static controlsStatus(): Promise<ControlsAccessView> {
+        return LauncherApi.call("controls_status");
+    }
+
+    static controlsSetEnabled(on: boolean): Promise<ControlsAccessView> {
+        return LauncherApi.call("controls_set_enabled", { on });
+    }
+
+    static controlsRotate(): Promise<ControlsAccessView> {
+        return LauncherApi.call("controls_rotate");
+    }
+
     static hubStatus(): Promise<HubStatus> {
         return LauncherApi.call("hub_status");
     }
 
     static nameProblem(name: string): Promise<NameProblemView | null> {
         return LauncherApi.call("name_problem", { name });
+    }
+
+    static launchFaultTake(): Promise<FaultView | null> {
+        return LauncherApi.call("launch_fault_take");
     }
 
     static startupFault(): Promise<FaultView | null> {

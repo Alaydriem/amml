@@ -42,7 +42,7 @@ msgid_plural "{count} instances"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:358
+#: src/lib/stores/SettingsStore.svelte.ts:390
 #: src/lib/text/FirstRunAdoptTextSet.ts:17
 #: src/lib/text/FirstRunAdoptTextSet.ts:18
 msgid "{count} mod"
@@ -136,7 +136,7 @@ msgstr ""
 msgid "{id} · {registry}"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:345
+#: src/lib/stores/SettingsStore.svelte.ts:377
 msgid "{instance} (own folder)"
 msgstr ""
 
@@ -176,7 +176,7 @@ msgstr ""
 msgid "{n} min"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:563
+#: src/lib/stores/SettingsStore.svelte.ts:619
 #: src/lib/text/ActivityTextSet.ts:25
 msgid "{n} min ago"
 msgstr ""
@@ -195,6 +195,10 @@ msgstr ""
 
 #: src/lib/stores/NewInstanceStore.svelte.ts:63
 msgid "{name} · running, close it first"
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:24
+msgid "{name} (missing)"
 msgstr ""
 
 #: src/lib/text/SharedDataSettingsTextSet.ts:45
@@ -364,7 +368,15 @@ msgstr ""
 msgid "A registry is a list of mods and AMML versions, with a checksum for each download. The launcher reads them at start and when you press refresh. Mods from other registries show where they came from."
 msgstr ""
 
-#: src/lib/text/ShellTextSet.ts:46
+#: src/lib/text/StreamDeckSettingsTextSet.ts:11
+msgid "A Stream Deck cannot reach your games while this is off."
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:16
+msgid "A Stream Deck that is paired now stops working until you pair it again."
+msgstr ""
+
+#: src/lib/text/ShellTextSet.ts:50
 msgid "About"
 msgstr ""
 
@@ -645,6 +657,10 @@ msgstr ""
 msgid "Clear"
 msgstr ""
 
+#: src/lib/text/InstancesTextSet.ts:62
+msgid "Clear default"
+msgstr ""
+
 #: src/lib/text/AddModBrowseTextSet.ts:97
 msgid "Clear search"
 msgstr ""
@@ -714,6 +730,10 @@ msgstr ""
 
 #: src/lib/text/AgentsSettingsTextSet.ts:12
 msgid "Copy pairing command"
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:12
+msgid "Copy pairing text"
 msgstr ""
 
 #: src/lib/text/SetupProgressTextSet.ts:18
@@ -828,8 +848,18 @@ msgstr ""
 msgid "Data folder"
 msgstr ""
 
-#: src/lib/text/InstancesTextSet.ts:60
-#: src/lib/text/InstancesTextSet.ts:69
+#: src/lib/text/InstancesTextSet.ts:49
+#: src/lib/text/InstancesTextSet.ts:92
+msgid "Default"
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:20
+#: src/lib/text/StreamDeckSettingsTextSet.ts:21
+msgid "Default instance"
+msgstr ""
+
+#: src/lib/text/InstancesTextSet.ts:76
+#: src/lib/text/InstancesTextSet.ts:85
 msgid "Delete"
 msgstr ""
 
@@ -1026,7 +1056,7 @@ msgstr ""
 msgid "Game"
 msgstr ""
 
-#: src/lib/text/InstancesTextSet.ts:73
+#: src/lib/text/InstancesTextSet.ts:89
 msgid "Game {game} · {data} · {folder}"
 msgstr ""
 
@@ -1085,6 +1115,7 @@ msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:49
 #: src/lib/text/AgentsSettingsTextSet.ts:10
+#: src/lib/text/StreamDeckSettingsTextSet.ts:10
 msgid "Hub address"
 msgstr ""
 
@@ -1210,7 +1241,7 @@ msgstr ""
 
 #: src/lib/text/InstallProgressTextSet.ts:45
 #: src/lib/text/InstancesTextSet.ts:23
-#: src/lib/text/InstancesTextSet.ts:68
+#: src/lib/text/InstancesTextSet.ts:84
 #: src/lib/text/NewInstanceTextSet.ts:8
 #: src/lib/text/ShellTextSet.ts:20
 msgid "Instances"
@@ -1236,13 +1267,14 @@ msgstr ""
 msgid "It was not installed:"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:563
+#: src/lib/stores/SettingsStore.svelte.ts:619
 msgid "just now"
 msgstr ""
 
 #: src/lib/text/AgentsSettingsTextSet.ts:18
 #: src/lib/text/DialogsTextSet.ts:20
 #: src/lib/text/DialogsTextSet.ts:48
+#: src/lib/text/StreamDeckSettingsTextSet.ts:17
 msgid "Keep it"
 msgstr ""
 
@@ -1271,7 +1303,7 @@ msgid "Later release needs AMML {version}"
 msgstr ""
 
 #: src/lib/text/InstancesTextSet.ts:37
-#: src/lib/text/InstancesTextSet.ts:71
+#: src/lib/text/InstancesTextSet.ts:87
 msgid "Launch"
 msgstr ""
 
@@ -1336,7 +1368,7 @@ msgstr ""
 msgid "Measure the worlds"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:345
+#: src/lib/stores/SettingsStore.svelte.ts:377
 msgid "Minecraft (without AMML)"
 msgstr ""
 
@@ -1375,6 +1407,7 @@ msgid "Mods in this instance"
 msgstr ""
 
 #: src/lib/text/InstancesTextSet.ts:48
+#: src/lib/text/InstancesTextSet.ts:93
 msgid "More actions"
 msgstr ""
 
@@ -1408,7 +1441,7 @@ msgstr ""
 msgid "Needs your OK"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:297
+#: src/lib/stores/SettingsStore.svelte.ts:329
 msgid "never"
 msgstr ""
 
@@ -1478,6 +1511,10 @@ msgstr ""
 
 #: src/lib/text/InstanceDetailTextSet.ts:94
 msgid "No worlds match “{query}”."
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:23
+msgid "None"
 msgstr ""
 
 #: src/lib/text/AboutSettingsTextSet.ts:55
@@ -1586,8 +1623,8 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
-#: src/lib/text/InstancesTextSet.ts:56
-#: src/lib/text/InstancesTextSet.ts:70
+#: src/lib/text/InstancesTextSet.ts:71
+#: src/lib/text/InstancesTextSet.ts:86
 msgid "Open folder"
 msgstr ""
 
@@ -1622,7 +1659,7 @@ msgstr ""
 msgid "Own data"
 msgstr ""
 
-#: src/lib/text/InstancesTextSet.ts:75
+#: src/lib/text/InstancesTextSet.ts:91
 msgid "own data folder"
 msgstr ""
 
@@ -1660,7 +1697,7 @@ msgstr ""
 msgid "Packs tab"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:481
+#: src/lib/stores/SettingsStore.svelte.ts:537
 msgid "Pairing text copied"
 msgstr ""
 
@@ -1786,7 +1823,7 @@ msgstr ""
 msgid "Report a problem"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:545
+#: src/lib/stores/SettingsStore.svelte.ts:601
 msgid "Report copied"
 msgstr ""
 
@@ -1809,20 +1846,23 @@ msgid "Review"
 msgstr ""
 
 #: src/lib/text/AgentsSettingsTextSet.ts:19
+#: src/lib/text/StreamDeckSettingsTextSet.ts:18
 msgid "Rotate now"
 msgstr ""
 
 #: src/lib/text/AgentsSettingsTextSet.ts:14
+#: src/lib/text/StreamDeckSettingsTextSet.ts:13
 msgid "Rotate secret"
 msgstr ""
 
 #: src/lib/text/AgentsSettingsTextSet.ts:16
+#: src/lib/text/StreamDeckSettingsTextSet.ts:15
 msgid "Rotate the secret?"
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:360
+#: src/lib/stores/SettingsStore.svelte.ts:392
 #: src/lib/text/InstancesTextSet.ts:38
-#: src/lib/text/InstancesTextSet.ts:72
+#: src/lib/text/InstancesTextSet.ts:88
 msgid "Running"
 msgstr ""
 
@@ -1890,6 +1930,10 @@ msgstr ""
 msgid "Sends anonymous usage data to help find problems in AMML. No names, paths or worlds are sent."
 msgstr ""
 
+#: src/lib/text/InstancesTextSet.ts:58
+msgid "Set as default"
+msgstr ""
+
 #: src/lib/text/SetupProgressTextSet.ts:13
 msgid "Setting up shared data"
 msgstr ""
@@ -1924,7 +1968,7 @@ msgid "Shared"
 msgstr ""
 
 #: src/lib/text/InstallProgressTextSet.ts:39
-#: src/lib/text/InstancesTextSet.ts:74
+#: src/lib/text/InstancesTextSet.ts:90
 msgid "shared data"
 msgstr ""
 
@@ -2041,6 +2085,15 @@ msgstr ""
 msgid "Store Minecraft"
 msgstr ""
 
+#: src/lib/text/ShellTextSet.ts:46
+#: src/lib/text/StreamDeckSettingsTextSet.ts:8
+msgid "Stream Deck"
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:9
+msgid "Stream Deck access"
+msgstr ""
+
 #: src/lib/text/AboutSettingsTextSet.ts:35
 msgid "Tauri, Svelte, fonts"
 msgstr ""
@@ -2055,6 +2108,14 @@ msgstr ""
 
 #: src/lib/text/FirstRunChecksTextSet.ts:17
 msgid "The install button may ask for admin permissions to apply and install AMML"
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:25
+msgid "The instance \"{name}\" no longer exists. Choose another instance or None."
+msgstr ""
+
+#: src/lib/text/StreamDeckSettingsTextSet.ts:22
+msgid "The instance that the Default key starts."
 msgstr ""
 
 #: src/lib/text/FaultTextSet.ts:70
@@ -2288,7 +2349,7 @@ msgstr ""
 msgid "Windows would not let the launcher copy **{file}** for {version}. With Developer Mode on, it can. Windows asks for admin rights once."
 msgstr ""
 
-#: src/lib/stores/SettingsStore.svelte.ts:504
+#: src/lib/stores/SettingsStore.svelte.ts:560
 msgid "Windows x64"
 msgstr ""
 
@@ -2354,7 +2415,7 @@ msgctxt "separator"
 msgid ", "
 msgstr ""
 
-#: src/lib/text/ShellTextSet.ts:50
+#: src/lib/text/ShellTextSet.ts:54
 msgctxt "separator"
 msgid "·"
 msgstr ""

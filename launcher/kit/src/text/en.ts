@@ -17,6 +17,7 @@ import { newInstanceModsEn } from "./en/newInstanceMods";
 import { registriesSettingsEn } from "./en/registriesSettings";
 import { sharedDataSettingsEn } from "./en/sharedDataSettings";
 import { shellEn } from "./en/shell";
+import { streamDeckSettingsEn } from "./en/streamDeckSettings";
 import { unitsEn } from "./en/units";
 
 /**
@@ -48,6 +49,7 @@ export const en = {
     downloadsSettings: downloadsSettingsEn,
     aboutSettings: aboutSettingsEn,
     agentsSettings: agentsSettingsEn,
+    streamDeckSettings: streamDeckSettingsEn,
     dialogs: dialogsEn,
     faults: faultsEn,
 };

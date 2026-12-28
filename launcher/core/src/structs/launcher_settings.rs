@@ -9,13 +9,15 @@ pub struct LauncherSettings {
     pub data_dir: Option<PathBuf>,
     // read the official registry's copy that also lists releases still in testing
     pub early_amml: bool,
+    // the instance a launch with no name starts; the instance may no longer exist
+    pub default_instance: Option<String>,
 }
 
 impl LauncherSettings {
     pub const OFFICIAL_REGISTRY: &'static str = "https://alaydriem.github.io/amml-registry/";
 
     pub fn new(registries: Vec<RegistryRef>, preview: bool, data_dir: Option<PathBuf>) -> LauncherSettings {
-        LauncherSettings { registries, preview, data_dir, early_amml: false }
+        LauncherSettings { registries, preview, data_dir, early_amml: false, default_instance: None }
     }
 
     pub fn official() -> RegistryRef {

@@ -15,7 +15,7 @@ impl InstanceReader {
 
     pub fn read(folder: &Path) -> Result<InstanceState, LauncherError> {
         let version_path = folder.join(Self::VERSION_JSON);
-        if !version_path.is_file() || !folder.join(Self::BACKUP_NAME).is_file() {
+        if !Self::is_instance(folder) {
             return Err(LauncherError::NotAnInstance(folder.to_path_buf()));
         }
         let version_json = VersionJsonFile::read(&version_path)?;
@@ -46,6 +46,28 @@ impl InstanceReader {
             .collect();
         folders.sort();
         folders.iter().map(|folder| Self::read(folder)).collect()
+    }
+
+    // The name and folder of every instance, in the order of `list`, from the names and two files of each folder
+    // alone: nothing of an instance is read.
+    pub fn folders(paths: &LauncherPaths) -> Result<Vec<(String, PathBuf)>, LauncherError> {
+        let entries = match std::fs::read_dir(paths.gdk().instances()) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut folders: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+            .map(|entry| (entry.file_name().to_string_lossy().to_string(), entry.path()))
+            .filter(|(name, folder)| !name.starts_with('.') && Self::is_instance(folder))
+            .collect();
+        folders.sort_by(|left, right| left.1.cmp(&right.1));
+        Ok(folders)
+    }
+
+    fn is_instance(folder: &Path) -> bool {
+        folder.join(Self::VERSION_JSON).is_file() && folder.join(Self::BACKUP_NAME).is_file()
     }
 
     pub fn instance_hcl(folder: &Path) -> PathBuf {

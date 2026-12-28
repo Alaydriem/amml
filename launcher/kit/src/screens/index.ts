@@ -14,6 +14,7 @@ export { default as NewInstanceModsScreen } from "./NewInstanceModsScreen.svelte
 export { default as NewInstanceScreen } from "./NewInstanceScreen.svelte";
 export { default as RegistriesSettingsScreen } from "./RegistriesSettingsScreen.svelte";
 export { default as SharedDataSettingsScreen } from "./SharedDataSettingsScreen.svelte";
+export { default as StreamDeckSettingsScreen } from "./StreamDeckSettingsScreen.svelte";
 
 export type { AboutSettingsScreenProps, AboutSettingsScreenText } from "./AboutSettingsScreen";
 export type { AgentsSettingsScreenProps, AgentsSettingsScreenText } from "./AgentsSettingsScreen";
@@ -31,6 +32,7 @@ export type { NewInstanceModsScreenProps, NewInstanceModsScreenText } from "./Ne
 export type { NewInstanceScreenProps, NewInstanceScreenText } from "./NewInstanceScreen";
 export type { RegistriesSettingsScreenProps, RegistriesSettingsScreenText } from "./RegistriesSettingsScreen";
 export type { SharedDataSettingsScreenProps, SharedDataSettingsScreenText } from "./SharedDataSettingsScreen";
+export type { StreamDeckSettingsScreenProps, StreamDeckSettingsScreenText } from "./StreamDeckSettingsScreen";
 export { AboutSettingsScreenRules } from "./AboutSettingsScreen";
 export { AddModBrowseScreenRules } from "./AddModBrowseScreen";
 export { AddModUrlScreenRules } from "./AddModUrlScreen";
@@ -43,3 +45,4 @@ export { NewInstanceModsScreenRules } from "./NewInstanceModsScreen";
 export { NewInstanceScreenRules } from "./NewInstanceScreen";
 export { RegistriesSettingsScreenRules } from "./RegistriesSettingsScreen";
 export { SharedDataSettingsScreenRules } from "./SharedDataSettingsScreen";
+export { StreamDeckSettingsScreenRules } from "./StreamDeckSettingsScreen";

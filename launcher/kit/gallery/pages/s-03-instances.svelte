@@ -11,7 +11,10 @@
     import { InstanceFixtures } from "../../src/fixtures/instances";
     import { instanceMenuEn, instancesEn } from "../../src/text/en/instances";
 
-    let instances = $state(InstanceFixtures.instances);
+    // the last instance is the default, so its row has the tag and the filled button
+    let instances = $state(
+        InstanceFixtures.instances.map((instance, index, all) => ({ ...instance, isDefault: index === all.length - 1 })),
+    );
 
     function launch(id: string) {
         instances = instances.map((instance) =>

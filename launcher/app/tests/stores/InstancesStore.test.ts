@@ -10,6 +10,8 @@ function api(list: () => ReturnType<InstancesApi["instancesList"]>, overrides: P
         instanceDelete: vi.fn(async () => {}),
         openPath: vi.fn(async () => {}),
         dataTargets: vi.fn(async () => []),
+        settingsGet: vi.fn(async () => Samples.settings(null)),
+        settingsSetDefaultInstance: vi.fn(async () => {}),
         ...overrides,
     };
 }
@@ -40,6 +42,31 @@ describe("InstancesStore", () => {
         await vi.advanceTimersByTimeAsync(InstancesStore.POLL_MILLIS * 5);
         expect(calls).toHaveBeenCalledTimes(stopped);
         store.dispose();
+    });
+
+    it("reads the list again after a launch from outside the window, until it is disposed", async () => {
+        let running = false;
+        let launched: () => void = () => {};
+        const stop = vi.fn();
+        const store = new InstancesStore(
+            api(async () => [Samples.instance("play", { runningSince: running ? 1 : null })]),
+            vi.fn(),
+        );
+        await store.watch({
+            subscribeLaunched: async (receive) => {
+                launched = receive;
+                return stop;
+            },
+        });
+        await store.load();
+
+        running = true;
+        launched();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(store.views[0]?.runningSince).toBe(1);
+        store.dispose();
+        expect(stop).toHaveBeenCalled();
     });
 
     it("shows the rows before the data folders are read", async () => {
@@ -225,3 +252,53 @@ describe("InstancesStore drop targets", () => {
     });
 });
 
+
+describe("InstancesStore default instance", () => {
+    const list = async () => [Samples.instance("play"), Samples.instance("other")];
+    const marked = (store: InstancesStore) => store.instances().filter((instance) => instance.isDefault).map((instance) => instance.id);
+
+    function held(start: string | null) {
+        let name = start;
+        const set = vi.fn(async (next: string | null) => {
+            name = next;
+        });
+        return { set, overrides: { settingsGet: vi.fn(async () => Samples.settings(name)), settingsSetDefaultInstance: set } };
+    }
+
+    it("marks the instance the settings name, and none for a name that no instance has", async () => {
+        for (const [name, expected] of [["other", ["other"]], ["gone", []], [null, []]] as const) {
+            const store = new InstancesStore(api(list, held(name).overrides), vi.fn());
+            await store.load();
+            expect(marked(store)).toEqual(expected);
+        }
+    });
+
+    it("sets and clears the default from the row menu and shows it at once", async () => {
+        const { set, overrides } = held(null);
+        const store = new InstancesStore(api(list, overrides), vi.fn());
+        await store.load();
+
+        await store.menuAction("other", "set-default");
+        expect(set).toHaveBeenLastCalledWith("other");
+        expect(marked(store)).toEqual(["other"]);
+
+        await store.menuAction("other", "clear-default");
+        expect(set).toHaveBeenLastCalledWith(null);
+        expect(marked(store)).toEqual([]);
+    });
+
+    it("shows the fault of a save that fails and keeps the old default", async () => {
+        const { overrides } = held("play");
+        const failure = { kind: "other", message: "no" };
+        const store = new InstancesStore(
+            api(list, { ...overrides, settingsSetDefaultInstance: vi.fn(async () => Promise.reject(failure)) }),
+            vi.fn(),
+        );
+        await store.load();
+
+        await store.menuAction("other", "set-default");
+
+        expect(store.fault).toEqual(ApiFault.of(failure));
+        expect(marked(store)).toEqual(["play"]);
+    });
+});

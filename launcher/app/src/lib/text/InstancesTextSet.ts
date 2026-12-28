@@ -46,7 +46,22 @@ export class InstancesTextSet {
             dataShared: I18n.t("Shared data"),
             dataOwn: I18n.t("Own data folder"),
             menuLabel: I18n.t("More actions"),
+            defaultTag: I18n.t("Default"),
         };
+    }
+
+    // the row menu and the menu of the instance page offer the same choice
+    static defaultMenu(): LauncherText["instanceMenu"] {
+        return [
+            {
+                id: "set-default",
+                label: I18n.t("Set as default"),
+            },
+            {
+                id: "clear-default",
+                label: I18n.t("Clear default"),
+            },
+        ];
     }
 
     static instanceMenu(): LauncherText["instanceMenu"] {
@@ -55,6 +70,7 @@ export class InstancesTextSet {
                 id: "open-folder",
                 label: I18n.t("Open folder"),
             },
+            ...InstancesTextSet.defaultMenu(),
             {
                 id: "delete",
                 label: I18n.t("Delete"),
@@ -73,6 +89,8 @@ export class InstancesTextSet {
             detail: I18n.t("Game {game} · {data} · {folder}"),
             dataShared: I18n.t("shared data"),
             dataOwn: I18n.t("own data folder"),
+            defaultTag: I18n.t("Default"),
+            menuLabel: I18n.t("More actions"),
         };
     }
 }

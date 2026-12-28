@@ -3,10 +3,15 @@ import type { InstanceView } from "#lib/bindings/InstanceView.ts";
 import type { JobSnapshot } from "#lib/bindings/JobSnapshot.ts";
 import type { NeedsAmmlView } from "#lib/bindings/NeedsAmmlView.ts";
 import type { NewInstanceModView } from "#lib/bindings/NewInstanceModView.ts";
+import type { SettingsView } from "#lib/bindings/SettingsView.ts";
 import type { VersionView } from "#lib/bindings/VersionView.ts";
 
 // Small facts for the store tests.
 export class Samples {
+    static settings(defaultInstance: string | null): SettingsView {
+        return { preview: false, dataDir: "d", logsDir: "l", earlyAmml: false, defaultInstance };
+    }
+
     static instance(name: string, overrides: Partial<InstanceView> = {}): InstanceView {
         return {
             name,

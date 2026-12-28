@@ -223,6 +223,10 @@ impl ModRoutes {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "the mod answered a route with a tool reply",
             ),
+            CallReply::Done => ProblemReply::with_status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the mod answered a route with a control reply",
+            ),
         }
     }
 

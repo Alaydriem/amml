@@ -1,5 +1,5 @@
 use crate::hub::{LauncherNode, LauncherPort};
-use amml_hub::{HubConfig, HubGate, HubNode, HubRole, HubServer, InstanceId};
+use amml_hub::{ControlsRoute, HubConfig, HubGate, HubNode, HubRole, HubServer, InstanceId};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::{Builder, Runtime};
@@ -22,6 +22,7 @@ impl HubHost {
         port: u16,
         node: Arc<LauncherNode<P>>,
         gate: Arc<HubGate>,
+        controls_gate: Arc<HubGate>,
     ) -> std::io::Result<HubHost> {
         let runtime = Builder::new_multi_thread().worker_threads(1).thread_name("launcher-hub").enable_all().build()?;
         let config = HubConfig::new(port);
@@ -30,7 +31,7 @@ impl HubHost {
             config,
             node,
             InstanceId::new(Self::ID),
-            HubServer::serve_fn(config, gate),
+            HubServer::serve_fn_with_controls(config, gate, controls_gate),
         );
         Ok(HubHost { node, runtime })
     }
@@ -51,6 +52,11 @@ impl HubHost {
     // the address of the MCP endpoint of a hub on the given port
     pub fn url_for(port: u16) -> String {
         format!("http://127.0.0.1:{port}/mcp")
+    }
+
+    // the address of the controls socket of a hub on the given port
+    pub fn controls_url_for(port: u16) -> String {
+        format!("ws://127.0.0.1:{port}{}", ControlsRoute::PATH)
     }
 
     // frees the port when this node was the hub

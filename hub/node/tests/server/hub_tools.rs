@@ -232,6 +232,7 @@ async fn a_tool_that_owns_an_instance_argument_is_left_out_and_refused_on_call()
             ],
             routes: Vec::new(),
         }],
+        controls: Vec::new(),
     };
     let hub = Harness::start(FakeNode::with_catalog(catalog)).await;
 
@@ -303,6 +304,7 @@ async fn list_instances_gives_input_schemas() {
             }],
             routes: Vec::new(),
         }],
+        controls: Vec::new(),
     };
     let hub = Harness::start(FakeNode::with_catalog(catalog)).await;
 

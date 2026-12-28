@@ -8,7 +8,12 @@ export class InstancePresenter {
     private static readonly LOCAL_APP_DATA = /^[A-Za-z]:\\Users\\[^\\]+\\AppData\\Local/i;
 
     // `text.unknownVersion` is shown when the instance's AMML version cannot be read
-    static toInstance(view: InstanceView, text: { unknownVersion: string }, now: number): Instance {
+    static toInstance(
+        view: InstanceView,
+        text: { unknownVersion: string },
+        now: number,
+        defaultInstance: string | null = null,
+    ): Instance {
         return {
             id: view.name,
             name: view.name,
@@ -22,6 +27,7 @@ export class InstancePresenter {
             activity: ActivityTextSet.line(view, now),
             running: view.runningSince !== null,
             updateCount: view.updateCount,
+            isDefault: view.name === defaultInstance,
         };
     }
 

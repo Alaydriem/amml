@@ -171,6 +171,8 @@
                         ondelete={() => store.askDelete()}
                         onopenfolder={() => store.openFolder()}
                         onlaunch={() => store.launch()}
+                        menuItems={store.headerMenu}
+                        onmenu={(_, item) => store.headerAction(item)}
                     />
                 {/snippet}
             </InstanceDetailScreen>

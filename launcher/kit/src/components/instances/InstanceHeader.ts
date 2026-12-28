@@ -1,4 +1,5 @@
 import type { Instance } from "../../model";
+import type { MenuItem } from "../primitives/Menu";
 import { Template } from "../../text/Template";
 
 export interface InstanceHeaderText {
@@ -12,6 +13,10 @@ export interface InstanceHeaderText {
     detail: string;
     dataShared: string;
     dataOwn: string;
+    /** Tag beside the name of the default instance. */
+    defaultTag: string;
+    /** Accessible name of the menu button. */
+    menuLabel: string;
 }
 
 export interface InstanceHeaderProps {
@@ -22,6 +27,9 @@ export interface InstanceHeaderProps {
     onopenfolder?: (id: string) => void;
     /** Not called for a running instance: the header shows a status in place of the Launch button. */
     onlaunch?: (id: string) => void;
+    /** Items of the header's menu; without them there is no menu. The default choices show as in a row menu. */
+    menuItems?: MenuItem[];
+    onmenu?: (id: string, itemId: string) => void;
 }
 
 export class InstanceHeaderRules {

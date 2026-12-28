@@ -1,18 +1,59 @@
 use amml_launcher_app_lib::hub::LauncherPort;
-use amml_launcher_bridge::{BridgeError, DataModeView, InstanceView};
+use amml_launcher_bridge::{BridgeError, DataModeView, InstanceRuns, InstanceView};
 use amml_launcher_core::LaunchState;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 // A launcher port that lists fixed instances, answers each launch with one set result and records the names launched.
+// A launch from a control can be held until the test lets it end.
 pub struct FakeLauncherPort {
     instances: Vec<InstanceView>,
     result: Mutex<Option<Result<LaunchState, BridgeError>>>,
     launched: Mutex<Vec<String>>,
+    default: Mutex<Option<String>>,
+    held: Mutex<Option<Receiver<()>>>,
+    wanted: AtomicBool,
+    listed: AtomicUsize,
 }
 
 impl FakeLauncherPort {
     pub fn new(instances: Vec<InstanceView>, result: Result<LaunchState, BridgeError>) -> Self {
-        Self { instances, result: Mutex::new(Some(result)), launched: Mutex::new(Vec::new()) }
+        Self {
+            instances,
+            result: Mutex::new(Some(result)),
+            launched: Mutex::new(Vec::new()),
+            default: Mutex::new(None),
+            held: Mutex::new(None),
+            wanted: AtomicBool::new(true),
+            listed: AtomicUsize::new(0),
+        }
+    }
+
+    // whether a client of the controls can be there
+    pub fn want_controls(&self, wanted: bool) {
+        self.wanted.store(wanted, Ordering::SeqCst);
+    }
+
+    // how often the controls listed the instances
+    pub fn listed(&self) -> usize {
+        self.listed.load(Ordering::SeqCst)
+    }
+
+    pub fn with_default(self, name: &str) -> Self {
+        self.set_default(Some(name));
+        self
+    }
+
+    pub fn set_default(&self, name: Option<&str>) {
+        *self.default.lock().unwrap() = name.map(str::to_owned);
+    }
+
+    // each launch from a control waits until the sender sends or is dropped
+    pub fn hold(&self) -> Sender<()> {
+        let (release, held) = channel();
+        *self.held.lock().unwrap() = Some(held);
+        release
     }
 
     pub fn view(name: &str, folder: &str, running: bool) -> InstanceView {
@@ -47,5 +88,27 @@ impl LauncherPort for FakeLauncherPort {
     fn launch(&self, name: &str) -> Result<LaunchState, BridgeError> {
         self.launched.lock().unwrap().push(name.to_owned());
         self.result.lock().unwrap().take().unwrap_or(Err(BridgeError::Busy))
+    }
+
+    fn runs(&self) -> Result<InstanceRuns, BridgeError> {
+        self.listed.fetch_add(1, Ordering::SeqCst);
+        let runs = self.instances.iter().map(|view| (view.name.clone(), view.running_since.is_some())).collect();
+        Ok(InstanceRuns { runs, fault: None })
+    }
+
+    fn controls_wanted(&self) -> bool {
+        self.wanted.load(Ordering::SeqCst)
+    }
+
+    fn default_instance(&self) -> Result<String, BridgeError> {
+        self.default.lock().unwrap().clone().ok_or_else(|| BridgeError::Unavailable("a default instance".to_owned()))
+    }
+
+    fn launch_from_control(&self, name: &str) {
+        self.launched.lock().unwrap().push(name.to_owned());
+        let held = self.held.lock().unwrap().take();
+        if let Some(held) = held {
+            let _ = held.recv();
+        }
     }
 }
