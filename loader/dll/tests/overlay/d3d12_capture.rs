@@ -7,7 +7,7 @@ use amml::{
     CaptureImage, CaptureJob, CaptureRead, D3d12Capture, D3d12Frame, FrameRing, GpuProgress, OverlayService, PixelRows,
     ReadbackImage,
 };
-use amml_abi::{AmmlCaptureRequest, AmmlShotLayers};
+use amml_abi::{AmmlCaptureRequest, AmmlShotLayers, AmmlStatus};
 use amml_runtime::{CapturePoint, ShotRequest};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Dxgi::IDXGISwapChain;
@@ -324,5 +324,42 @@ fn a_stream_closed_while_the_worker_reads_frees_the_buffer() {
     }
     rig.ring.submit(frame).unwrap();
     rig.window.wait();
+    rig.assert_no_errors();
+}
+
+#[test]
+fn the_copy_of_a_closed_stream_is_not_read() {
+    let mut rig = Rig::new();
+    let (harness, _bound) = bound();
+    let service = harness.state.capture();
+    let stream = service.open_capture(0, &stream_request()).unwrap();
+    let due = service.due(CapturePoint::AfterNormalBand, 1);
+    rig.copy(&RED, due);
+    let reads = rig.poll();
+    let Some(CaptureImage::Mapped(image)) = reads[0].image.clone() else { panic!("{reads:?}") };
+
+    assert_eq!(service.close(stream), Ok(()));
+    for read in reads {
+        service.deliver(read);
+    }
+    assert_eq!(service.wait_written(Duration::from_secs(10)), 0);
+
+    assert_eq!(image.reads_elsewhere(), 0);
+    assert_eq!(service.give_back(stream, 1), Err(AmmlStatus::STALE));
+    rig.assert_no_errors();
+}
+
+// Three streams of three slots, each slot with the copy of a present of its own, wait for the worker.
+#[test]
+fn copies_that_wait_for_the_worker_leave_a_free_buffer() {
+    let mut rig = Rig::new();
+    let mut held = Vec::new();
+    for id in 0..9 {
+        assert!(rig.capture.has_free(), "copy {id} found no buffer");
+        rig.copy(&RED, jobs(id));
+        held.push(rig.image());
+    }
+
+    assert!(rig.capture.has_free());
     rig.assert_no_errors();
 }

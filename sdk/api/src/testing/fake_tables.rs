@@ -2,6 +2,7 @@
 
 use std::ffi::c_void;
 
+use crate::TintLines;
 use amml_abi::{
     AMML_API_VERSION, AmmlActorTable, AmmlAmount, AmmlApi, AmmlApplyStats, AmmlBand, AmmlBlockHandle, AmmlCameraTable,
     AmmlCaptureFrame, AmmlCaptureRequest, AmmlClientFlag, AmmlClientTable, AmmlColor, AmmlContainerAction,
@@ -16,8 +17,8 @@ use amml_abi::{
     AmmlWindowTable, AmmlWorldInfo, AmmlWorldTable, AmmlWorldText, EventCallbackFn,
 };
 use amml_abi::{AmmlAabb, AmmlActorTarget, AmmlCameraKind, AmmlGameType, AmmlPermissionLevel};
+use amml_abi::{AmmlBiomeTint, AmmlBlockGrid, AmmlMeshBuilt, AmmlMeshGroup, AmmlMesherOptions};
 use amml_abi::{AmmlBlockEntityGhost, AmmlGhostEntityOptions};
-use amml_abi::{AmmlBlockGrid, AmmlMeshBuilt, AmmlMeshGroup, AmmlMesherOptions};
 use amml_abi::{AmmlBlockInfo, AmmlBlockMatch, AmmlBlockPos, AmmlKindsResult, AmmlStateEntry, AmmlStateValue};
 use amml_abi::{AmmlChatField, AmmlImageView, AmmlInlineIcon};
 use amml_abi::{AmmlChunkLoad, AmmlColumnReadStats, AmmlColumnRequest, AmmlColumnSample, AmmlSurfaceSample};
@@ -79,7 +80,7 @@ impl FakeTables {
     /// `new` with an inventory table of `inventory_size`: `SIZE_V4` has no `request_moves`, `SIZE_V5` no
     /// `item_change_stamp` and `SIZE_V6` no `request_pick`, as a loader before them.
     pub(crate) fn with_inventory(services_size: u32, inventory_size: u32) -> Self {
-        Self::with_sizes(services_size, inventory_size, AmmlRenderTable::SIZE_V7)
+        Self::with_sizes(services_size, inventory_size, AmmlRenderTable::SIZE_V8)
     }
 
     fn with_sizes(services_size: u32, inventory_size: u32, render_size: u32) -> Self {
@@ -305,7 +306,11 @@ impl FakeTables {
         });
         let render = Box::new(AmmlRenderTable {
             size: render_size,
-            version: if render_size >= AmmlRenderTable::SIZE_V7 { 7 } else { 6 },
+            version: match render_size {
+                size if size >= AmmlRenderTable::SIZE_V8 => 8,
+                size if size >= AmmlRenderTable::SIZE_V7 => 7,
+                _ => 6,
+            },
             canvas_camera_position: Self::render_canvas_camera_position,
             mesh_free: Self::render_mesh_free,
             mesh_build: Some(Self::render_mesh_build),
@@ -320,6 +325,7 @@ impl FakeTables {
             block_entity_draw: Some(Self::render_block_entity_draw),
             mesher_group_discard: Some(Self::render_mesher_group_discard),
             mesher_build_states: (render_size >= AmmlRenderTable::SIZE_V7).then_some(Self::render_mesher_build_states),
+            set_biome_tint: (render_size >= AmmlRenderTable::SIZE_V8).then_some(Self::render_set_biome_tint),
         });
         let camera = Box::new(AmmlCameraTable {
             size: AmmlCameraTable::SIZE_V5,
@@ -815,6 +821,48 @@ impl FakeTables {
             Some(light)
         };
         state.lighting().set_light(light);
+        AmmlStatus::OK
+    }
+
+    // Takes the biome tint of the fake mod with the loader's checks (area `render.biome_tint`, the gate, the name and
+    // the line style).
+    unsafe extern "C" fn render_set_biome_tint(module: AmmlStr, tint: *const AmmlBiomeTint) -> AmmlStatus {
+        let Some(state) = FakeState::current() else {
+            return AmmlStatus::FAILED;
+        };
+        // SAFETY: the caller promises `module` is valid for the call.
+        if unsafe { module.as_str() }.is_err() {
+            return AmmlStatus::INVALID_ARGUMENT;
+        }
+        if !state.area_offered(Area::RENDER_BIOME_TINT.id, Area::RENDER_BIOME_TINT.version) {
+            return AmmlStatus::NOT_AVAILABLE;
+        }
+        if !state.gate().get() {
+            return AmmlStatus::NOT_READY;
+        }
+        if state.biome_tint().refused() {
+            return AmmlStatus::REFUSED;
+        }
+        let tint = if tint.is_null() {
+            None
+        } else {
+            // SAFETY: a non-null `tint` is a live biome tint for the call, as the caller promises.
+            let tint = unsafe { tint.read() };
+            // SAFETY: the caller promises the name is valid for the call.
+            let Ok(biome) = (unsafe { tint.biome.as_str() }) else {
+                return AmmlStatus::INVALID_ARGUMENT;
+            };
+            let lines = match tint.lines {
+                AmmlBiomeTint::LINES_FLAT => TintLines::Flat,
+                AmmlBiomeTint::LINES_GRID => TintLines::Grid,
+                _ => return AmmlStatus::INVALID_ARGUMENT,
+            };
+            if tint.size < AmmlBiomeTint::SIZE_V1 || biome.is_empty() || biome.len() > AmmlBiomeTint::MAX_NAME {
+                return AmmlStatus::INVALID_ARGUMENT;
+            }
+            Some((biome.to_string(), tint.color, tint.line_color, lines))
+        };
+        state.biome_tint().set(tint);
         AmmlStatus::OK
     }
 

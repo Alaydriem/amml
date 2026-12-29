@@ -1435,3 +1435,32 @@ fn the_server_list_row_needs_no_entries() {
     assert_eq!(row.shape, Some("loader"));
     assert_eq!(AdapterCatalog::served_version(NeedKind::Area, "network.server_list"), Some(1));
 }
+
+#[test]
+fn biome_tint_needs_every_entry() {
+    let need = AdapterCatalog::needs().iter().find(|need| need.id == "render.biome_tint").unwrap();
+    let entries = need.shapes[0].entries;
+    for named in [
+        "RenderChunkBuilder.build",
+        "BlockTessellator.tessellateOpaqueCube",
+        "BlockTessellator.mRegion",
+        "Block.mIsOpaqueCube",
+        "BlockTessellator.tessellateInWorld",
+        "RenderChunkCoordinator._setDirty",
+        "LevelChunk.getBiome",
+        "Biome.mHash",
+        "BlockType.mTintMethod",
+        "BlockType.mNameInfo.mFullName",
+    ] {
+        assert!(entries.contains(&named), "{named}");
+    }
+    // Without the render layer of leaves the tint is still offered.
+    assert_eq!(need.shapes[0].optional, ["LeafBlock.getRenderLayer"]);
+    assert_eq!(availability_of(entries, "render.biome_tint").shape, Some("default"));
+    for missing in entries {
+        let resolved: Vec<&str> = entries.iter().copied().filter(|entry| entry != missing).collect();
+        let row = availability_of(&resolved, "render.biome_tint");
+        assert_eq!(row.shape, None, "{missing}");
+        assert_eq!(row.missing, vec![*missing]);
+    }
+}

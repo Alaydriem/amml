@@ -185,6 +185,15 @@ impl FakeGame {
         Self::with_tables(FakeTables::with_render(AmmlServices::SIZE_V13, amml_abi::AmmlRenderTable::SIZE_V6))
     }
 
+    /// A fake whose render table is v7: no `set_biome_tint`, as a loader before `render.biome_tint`. Its
+    /// `BiomeTints::set` gives `NotAvailable`.
+    ///
+    /// # Panics
+    /// When this thread already holds a live `FakeGame`.
+    pub fn with_v7_render() -> Self {
+        Self::with_tables(FakeTables::with_render(AmmlServices::SIZE_V13, amml_abi::AmmlRenderTable::SIZE_V7))
+    }
+
     fn with_services(size: u32) -> Self {
         Self::with_tables(FakeTables::new(size))
     }
@@ -619,6 +628,23 @@ impl FakeGame {
     /// mod) while `refused`.
     pub fn refuse_lighting(&self, refused: bool) {
         self.state.lighting().set_refused(refused);
+    }
+
+    /// The biome tint the mod holds through `BiomeTints::set`: the biome, the colour, the line colour and the lines;
+    /// `None` before the first set or after a clear.
+    pub fn biome_tint(&self) -> Option<(String, [u8; 3], [u8; 3], crate::TintLines)> {
+        self.state.biome_tint().tint()
+    }
+
+    /// How many `BiomeTints::set` calls the loader accepted.
+    pub fn biome_tint_calls(&self) -> usize {
+        self.state.biome_tint().calls()
+    }
+
+    /// Makes every `BiomeTints::set` call give `Refused` (as the loader does off the game thread or while another mod
+    /// holds the tint) while `refused`.
+    pub fn refuse_biome_tint(&self, refused: bool) {
+        self.state.biome_tint().set_refused(refused);
     }
 
     /// Raises `ScreenRender` for `view` of `screen`, as the loader does after the game drew the view: the ui table

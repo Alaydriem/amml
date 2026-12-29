@@ -11,11 +11,11 @@ use amml_abi::{
 use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
 
 use crate::{
-    BlockEntityAdapter, BlockListener, BodyHideAdapter, CameraAdapter, ClientAdapter, EventHub, FreeCameraAdapter,
-    InlineIconAdapter, InventoryAdapter, ItemDrawAdapter, JoinEvents, JoinNames, LevelRendererAdapter, LightingAdapter,
-    LoaderState, ModLoader, PlayerMovedAdapter, RequestAdapter, RouterAdapter, ScreenAdapter, SessionActions,
-    SessionDetours, SessionHook, ShapesAdapter, TestWorld, TextureAdapter, TextureReloadAdapter, TimeAdapter,
-    WireAdapter, WorldRenderAdapter,
+    BiomeTintAdapter, BlockEntityAdapter, BlockListener, BodyHideAdapter, CameraAdapter, ClientAdapter, EventHub,
+    FreeCameraAdapter, InlineIconAdapter, InventoryAdapter, ItemDrawAdapter, JoinEvents, JoinNames,
+    LevelRendererAdapter, LightingAdapter, LoaderState, ModLoader, PlayerMovedAdapter, RequestAdapter, RouterAdapter,
+    ScreenAdapter, SessionActions, SessionDetours, SessionHook, ShapesAdapter, TestWorld, TextureAdapter,
+    TextureReloadAdapter, TimeAdapter, WireAdapter, WorldRenderAdapter,
 };
 
 static ADAPTER: OnceLock<SessionAdapter> = OnceLock::new();
@@ -341,6 +341,7 @@ impl SessionAdapter {
         self.hub().raise(&mut event, &self.context(client));
         BlockListener::with((), BlockListener::world_left);
         LightingAdapter::with((), LightingAdapter::world_left);
+        BiomeTintAdapter::with((), BiomeTintAdapter::drop_world);
         WorldRenderAdapter::with((), WorldRenderAdapter::world_left);
         BlockEntityAdapter::with((), BlockEntityAdapter::world_left);
         CameraAdapter::with((), CameraAdapter::world_left);

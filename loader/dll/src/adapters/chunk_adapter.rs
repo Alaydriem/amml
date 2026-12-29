@@ -161,12 +161,15 @@ impl ChunkAdapter {
     }
 
     // The address of the chunk at chunk position (`x`, `z`) of the live block source `source`; 0 when the game has none.
+    //
+    // Safety: `source` is the block source of the local player of the primary client, on the game thread, or the block
+    // source of a running chunk build, on the thread of that build.
     unsafe fn chunk_address(&self, source: usize, x: i32, z: i32) -> Result<usize, AmmlStatus> {
         // SAFETY: `source` is live and starts with its vtable; the entry is the slot of `getChunk` in it.
         let function = unsafe { Self::virtual_fn(source, self.get_chunk_slot) }.ok_or(AmmlStatus::NOT_AVAILABLE)?;
         // SAFETY: the slot holds `LevelChunk* BlockSource::getChunk(int, int) const`.
         let function = unsafe { std::mem::transmute::<usize, GetChunkFn>(function) };
-        // SAFETY: called on the live block source, on the game thread.
+        // SAFETY: called on the live block source, on a thread that may read it (the function's contract).
         Ok(unsafe { function(std::ptr::with_exposed_provenance_mut(source), x, z) }.expose_provenance())
     }
 
@@ -476,11 +479,15 @@ impl ChunkAdapter {
     }
 
     // The biome at `pos` of the live chunk; 0 for none.
+    //
+    // Safety: `chunk` is a live chunk of the block source of the local player, on the game thread, or of the block source
+    // of a running chunk build, on the thread of that build.
     unsafe fn biome_at(&self, chunk: usize, pos: ChunkBlockPos) -> usize {
         let Some(function) = self.get_biome else { return 0 };
         // SAFETY: the entry is `Biome const& LevelChunk::getBiome(ChunkBlockPos const&) const`.
         let function = unsafe { std::mem::transmute::<usize, GetBiomeFn>(function) };
-        // SAFETY: called on the live chunk with a position that lives for the call, on the game thread.
+        // SAFETY: called on the live chunk with a position that lives for the call, on a thread that may read it (the
+        // function's contract).
         unsafe { function(std::ptr::with_exposed_provenance_mut(chunk), &raw const pos) }.expose_provenance()
     }
 
@@ -536,16 +543,35 @@ impl ChunkAdapter {
     /// `source` is the live block source of the local player of the primary client, called on the game thread.
     pub(crate) unsafe fn biome_at_world(&self, source: usize, pos: [i32; 3]) -> usize {
         // SAFETY: as the function's contract; the arithmetic shift floors a negative position to its chunk.
-        let Ok(chunk) = (unsafe { self.chunk_address(source, pos[0] >> 4, pos[2] >> 4) }) else { return 0 };
-        if chunk == 0 {
-            return 0;
-        }
-        // SAFETY: `chunk` is the live chunk the game just gave, on the game thread.
-        let Some((min_y, end_y)) = (unsafe { self.height_range(chunk) }) else { return 0 };
+        let Some(column) = (unsafe { self.column(source, pos[0] >> 4, pos[2] >> 4) }) else { return 0 };
+        // SAFETY: the column of a live chunk the game just gave.
+        unsafe { self.biome_in(column, pos) }
+    }
+
+    /// The chunk at chunk position (`x`, `z`) of the block source `source` with the lowest block y and the end of its
+    /// block range: what `biome_in` reads a biome from. `None` for no chunk or a reversed height range.
+    ///
+    /// # Safety
+    /// `source` is a live block source that the calling thread may read.
+    pub(crate) unsafe fn column(&self, source: usize, x: i32, z: i32) -> Option<(usize, i32, i32)> {
+        // SAFETY: as the function's contract.
+        let chunk = unsafe { self.chunk_address(source, x, z) }.ok().filter(|chunk| *chunk != 0)?;
+        // SAFETY: `chunk` is the live chunk the game just gave.
+        let (min_y, end_y) = unsafe { self.height_range(chunk) }?;
+        Some((chunk, min_y, end_y))
+    }
+
+    /// The biome at the world block position `pos` (a position in the chunk of `column`, its y clamped into the chunk);
+    /// 0 for none.
+    ///
+    /// # Safety
+    /// `column` is what `column` gave for a chunk that is still live, on a thread that may read it.
+    pub(crate) unsafe fn biome_in(&self, column: (usize, i32, i32), pos: [i32; 3]) -> usize {
+        let (chunk, min_y, end_y) = column;
         let y = pos[1].clamp(min_y, end_y - 1) - min_y;
-        let column = ChunkBlockPos { x: (pos[0] & 15) as u8, z: (pos[2] & 15) as u8, y: Self::clamp_y(y) };
-        // SAFETY: the live chunk, on the game thread.
-        unsafe { self.biome_at(chunk, column) }
+        let at = ChunkBlockPos { x: (pos[0] & 15) as u8, z: (pos[2] & 15) as u8, y: Self::clamp_y(y) };
+        // SAFETY: as the function's contract.
+        unsafe { self.biome_at(chunk, at) }
     }
 
     /// The biome id at the world block position `pos` of the live block source `source`, as `sample_column` reads it, and

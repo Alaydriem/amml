@@ -114,6 +114,58 @@ entry "BlockTessellator.tessellateInWorld" {
   check "function_start" {}
 }
 
+entry "BlockTessellator.tessellateOpaqueCube" {
+  kind   = "function"
+  hooked = true
+  notes  = "BlockTessellator::tessellateOpaqueCube(..): the fast path for a whole opaque cube. rcx = this, rdx = tessellator, r8 = block, r9 = block position, [rsp+28h] at entry = a pointer to a scratch buffer in the frame of the caller. RenderChunkBuilder.build is its one caller and does not read rax after the call. Recipe 0 is the body head (`mov rdi,r9; mov r14,r8; mov rbx,rdx; mov rsi,rcx; <stack cookie with a disp8 store>; movzx eax,byte ptr [rcx+..]; xorps xmm6,xmm6; cmp al,..`), then function_start_of; the head of BlockTessellator.tessellateInWorld differs in the store of the cookie (disp32). Recipe 1 is the call in RenderChunkBuilder.build: `mov rcx,[r15+..]; mov r8,[rdi+..]; mov rdx,[r15+..]; lea rax,[rbp+..]; mov [rsp+..],rax; mov r9,rdi; call`, read as a branch target. Every displacement, immediate and branch byte is a wildcard. Check function_start. Values: 0x603a160 on 6b1c57c1-68a616ef3d913448 (1.26.71.1), 0x6014cb0 on 6aff85c6-40f68c25bd19613b (1.26.70.3)."
+
+  recipe {
+    step "pattern" { bytes = "4C 89 CF 4D 89 C6 48 89 D3 48 89 CE 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 ?? 0F B6 41 ?? 0F 57 F6 3C ??" }
+    step "function_start_of" {}
+  }
+
+  recipe {
+    step "ref" { entry = "RenderChunkBuilder.build" }
+    step "pattern" {
+      bytes  = "49 8B 4F ?? 4C 8B 47 ?? 49 8B 97 ?? ?? ?? ?? 48 8D 45 ?? 48 89 44 24 ?? 49 89 F9 E8"
+      offset = 27
+    }
+    step "operand" {
+      index = 0
+      kind  = "branch_target"
+    }
+  }
+
+  check "function_start" {}
+}
+
+entry "BlockTessellator.mRegion" {
+  kind  = "field"
+  notes = "Offset of BlockSource* BlockTessellator::mRegion: 8. Recipe 0 is BlockTessellator.setRegion, the first store of the region (`mov [rcx+8],rdx; mov [rcx+..],rdx`), the first displacement. Recipe 1 is the LevelRenderer function that rebuilds its tessellator, which compares the region before it calls setRegion (`cmp [rcx+8],rdi; je; mov rdx,rdi; call`), the displacement of the compare. Range window 0..40h. Values: 8 on 6b1c57c1-68a616ef3d913448 (1.26.71.1) and 6aff85c6-40f68c25bd19613b (1.26.70.3)."
+
+  recipe {
+    step "ref" { entry = "BlockTessellator.setRegion" }
+    step "pattern" { bytes = "48 89 51 ?? 48 89 91 ?? ?? ?? ??" }
+    step "operand" {
+      index = 0
+      kind  = "displacement"
+    }
+  }
+
+  recipe {
+    step "pattern" { bytes = "48 39 79 ?? 0F 84 ?? ?? ?? ?? 48 89 FA E8" }
+    step "operand" {
+      index = 0
+      kind  = "displacement"
+    }
+  }
+
+  check "range" {
+    min = 0
+    max = 64
+  }
+}
+
 entry "BlockTessellator.mBlockCache" {
   kind     = "field"
   notes    = "Offset of BlockTessellatorCache BlockTessellator::mBlockCache: 6B0h on 26.51 (header 1712), the anchor of BlockTessellatorLayout. Recipe 0 is the constructor memset of the cache (`lea rcx,[r15+6B0h]; mov qword ptr [r15+..],0; lea rax,[r15+..]; mov [rbp+..],rax; mov r8d,426A0h; xor edx,edx; call`), the lea displacement. Recipe 1 is BlockTessellator.setRegion, which stores the region into the cache mRegion (cache+18h, header): `mov [rcx+8],rdx; mov [rcx+6C8h],rdx`, the second displacement minus 18h. Range window 6A0h..6C0h."

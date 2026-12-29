@@ -5,6 +5,7 @@ mod actor_adapter;
 mod api_table;
 mod area_book;
 mod background_guard;
+mod biome_tint_adapter;
 mod block_entity_adapter;
 mod block_listener;
 mod block_mesher;

@@ -2,7 +2,10 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
-use crate::{BlockEntityAdapter, Boundary, LightingAdapter, LoaderState, RenderCall, SessionHook, WorldRenderAdapter};
+use crate::{
+    BiomeTintAdapter, BlockEntityAdapter, Boundary, LightingAdapter, LoaderState, RenderCall, SessionHook,
+    WorldRenderAdapter,
+};
 
 /// `void LevelRenderer::renderLevel(ScreenContext&, FrameRenderObject const&)`.
 type RenderLevelFn = unsafe extern "C" fn(*mut c_void, usize, usize);
@@ -14,12 +17,14 @@ static WANTED: AtomicU32 = AtomicU32::new(0);
 static INSTALLED: OnceLock<bool> = OnceLock::new();
 
 /// The loader's one detour on `LevelRenderer::renderLevel`, shared by the held light (`lighting.terrain`), the world
-/// render (`render.world_rendered`, `render.world_canvas`) and the block entity ghosts (`render.block_entities`).
+/// render (`render.world_rendered`, `render.world_canvas`), the block entity ghosts (`render.block_entities`) and the
+/// rebuild of the biome tint (`render.biome_tint`).
 ///
 /// The detour reads one flags word. With no flag set it calls the original and does nothing else: no lock, no
 /// allocation, no log. With a flag set, the work runs in this order: the lighting rebuild (before the game's frame
 /// update reads the marks), the destruction of the meshes and the release of the ghost actors that wait for the render thread, the restore of the world
-/// material while it is patched, the game's `renderLevel` with its own arguments, then the `WorldRendered` event. A panic inside any step is caught at the boundary and the
+/// material while it is patched, the game's `renderLevel` with its own arguments, the biome tint's frame step,
+/// then the `WorldRendered` event. A panic inside any step is caught at the boundary and the
 /// game's own call still runs.
 pub struct RenderLevelDetours;
 
@@ -35,6 +40,8 @@ impl RenderLevelDetours {
     pub const MATERIAL: u32 = 8;
     /// A block entity ghost's game actor waits for the render thread to release it.
     pub const GHOST_DUE: u32 = 16;
+    /// A biome tint is set, or the world is being built again after a change of it.
+    pub const BIOME_TINT: u32 = 32;
     // Loader hooks run before every mod hook on the same function.
     const PRIORITY: i32 = i32::MAX;
 
@@ -103,8 +110,11 @@ impl RenderLevelDetours {
         }
         // SAFETY: the game's own arguments, passed on unchanged.
         unsafe { original(this, screen, frame) };
+        let call = RenderCall { renderer: this.expose_provenance(), screen, frame_object: frame };
+        if wanted & Self::BIOME_TINT != 0 {
+            Boundary::run((), || BiomeTintAdapter::with((), |adapter| adapter.render_level(call)));
+        }
         if wanted & Self::LISTENER != 0 {
-            let call = RenderCall { renderer: this.expose_provenance(), screen, frame_object: frame };
             Boundary::run((), || WorldRenderAdapter::with((), |adapter| adapter.rendered(call)));
         }
     }

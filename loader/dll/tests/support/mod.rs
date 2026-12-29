@@ -50,6 +50,7 @@ mod swap_window;
 mod test_heap;
 mod test_window;
 mod time_game;
+mod tint_game;
 mod wire_game;
 mod world_game;
 
@@ -105,5 +106,6 @@ pub use swap_window::SwapWindow;
 pub use test_heap::TestHeap;
 pub use test_window::TestWindow;
 pub use time_game::TimeGame;
+pub use tint_game::{Quad, Step, TintGame};
 pub use wire_game::WireGame;
 pub use world_game::WorldGame;

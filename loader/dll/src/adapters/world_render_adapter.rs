@@ -437,6 +437,21 @@ impl WorldRenderAdapter {
         CALL.with(|cell| cell.set(previous));
     }
 
+    /// The position of the solid texture in the terrain atlas (`BlockMesher::solid_uv`), read on the `renderLevel` call
+    /// whose screen context is `screen`. `None` off the game thread, without the block mesher or with no local player.
+    pub(crate) fn solid_uv(&self, screen: usize) -> Option<[f32; 2]> {
+        let gate = self.state.events().gate();
+        if !gate.on_game_thread() {
+            return None;
+        }
+        let (parts, mesher) = (self.mesh.as_ref()?, self.mesher.as_ref()?);
+        let source = ActorAdapter::get()?.primary_block_source().ok()?;
+        let heap = MsvcHeap::new(ClientAdapter::heap_new, ClientAdapter::heap_delete);
+        // SAFETY: the caller is inside the `renderLevel` call of `screen`, on the game thread (checked); `source` is the
+        // live block source of the local player of this world; the heap is the game's allocator.
+        unsafe { mesher.solid_uv(&parts.builder, screen, source, gate.epoch().0, &heap) }
+    }
+
     /// The camera position of the world view of `frame`. `NOT_AVAILABLE` without the area, `REFUSED` outside the
     /// dispatch of `frame` on this thread, `FAILED` when no view of the frame is at the camera of the running renderer
     /// or at a pose position the loader wrote in this camera frame or the one before.

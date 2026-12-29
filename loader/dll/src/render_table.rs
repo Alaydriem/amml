@@ -1,15 +1,17 @@
 use amml_abi::{
-    AmmlBlockEntityGhost, AmmlBlockGrid, AmmlBlockHandle, AmmlBlockPos, AmmlColorQuad, AmmlGhostEntityOptions,
-    AmmlMeshBuilt, AmmlMeshGroup, AmmlMeshId, AmmlMeshStyle, AmmlMesherOptions, AmmlRenderTable, AmmlStatus, AmmlStr,
-    AmmlTransform, AmmlVec3,
+    AmmlBiomeTint, AmmlBlockEntityGhost, AmmlBlockGrid, AmmlBlockHandle, AmmlBlockPos, AmmlColorQuad,
+    AmmlGhostEntityOptions, AmmlMeshBuilt, AmmlMeshGroup, AmmlMeshId, AmmlMeshStyle, AmmlMesherOptions,
+    AmmlRenderTable, AmmlStatus, AmmlStr, AmmlTransform, AmmlVec3,
 };
 
-use crate::{BlockEntityAdapter, Boundary, LoaderState, WorldRenderAdapter};
+use amml_runtime::{BiomeTint, TintLines};
 
-const TABLE_VERSION: u32 = 7;
+use crate::{BiomeTintAdapter, BlockEntityAdapter, Boundary, LoaderState, WorldRenderAdapter};
+
+const TABLE_VERSION: u32 = 8;
 
 pub(crate) static RENDER: AmmlRenderTable = AmmlRenderTable {
-    size: AmmlRenderTable::SIZE_V7,
+    size: AmmlRenderTable::SIZE_V8,
     version: TABLE_VERSION,
     canvas_camera_position: RenderTable::canvas_camera_position,
     mesh_free: RenderTable::mesh_free,
@@ -25,15 +27,82 @@ pub(crate) static RENDER: AmmlRenderTable = AmmlRenderTable {
     block_entity_draw: Some(RenderTable::block_entity_draw),
     mesher_group_discard: Some(RenderTable::mesher_group_discard),
     mesher_build_states: Some(RenderTable::mesher_build_states),
+    set_biome_tint: Some(RenderTable::set_biome_tint),
 };
 
 /// The render table behind `AmmlServices::render`, and its `extern "C"` functions. Each function checks its pointers
 /// and delegates to `WorldRenderAdapter` inside the boundary, so a panic never crosses it. With no world render
 /// adapter installed (a host without one) every call gives `NOT_AVAILABLE`. The block entity calls delegate to
-/// `BlockEntityAdapter` in the same way.
+/// `BlockEntityAdapter` in the same way, and `set_biome_tint`, after its checks, to `BiomeTintAdapter`.
 pub struct RenderTable;
 
 impl RenderTable {
+    unsafe extern "C" fn set_biome_tint(module: AmmlStr, tint: *const AmmlBiomeTint) -> AmmlStatus {
+        Boundary::guard(|| {
+            let Some(state) = LoaderState::get() else {
+                return AmmlStatus::FAILED;
+            };
+            // SAFETY: the caller promises `module` is valid for the call.
+            let module = match unsafe { module.as_str() } {
+                Ok(module) => module,
+                Err(status) => return status,
+            };
+            let owner = match state.live_mod(module) {
+                Ok(owner) => owner,
+                Err(status) => return status,
+            };
+            if !state.areas().is_available(BiomeTintAdapter::AREA, 1) {
+                return AmmlStatus::NOT_AVAILABLE;
+            }
+            let gate = state.events().gate();
+            if let Err(status) = gate.require_open() {
+                return status;
+            }
+            if !gate.on_game_thread() {
+                return AmmlStatus::REFUSED;
+            }
+            let tint = if tint.is_null() {
+                None
+            } else {
+                // SAFETY: a non-null `tint` holds at least its leading `size` field, as the caller promises.
+                let size = unsafe { tint.cast::<u32>().read() };
+                if size < AmmlBiomeTint::SIZE_V1 {
+                    return AmmlStatus::INVALID_ARGUMENT;
+                }
+                // SAFETY: `size` covers every v1 field.
+                let tint = unsafe { tint.read() };
+                // SAFETY: the caller promises the name is valid for the call.
+                match unsafe { Self::biome_tint(&tint) } {
+                    Ok(tint) => Some(tint),
+                    Err(status) => return status,
+                }
+            };
+            let result = BiomeTintAdapter::with(Err(AmmlStatus::NOT_AVAILABLE), |adapter| adapter.set(owner, tint));
+            match result {
+                Ok(()) => AmmlStatus::OK,
+                Err(status) => status,
+            }
+        })
+    }
+
+    // The tint a mod gave: `INVALID_ARGUMENT` for a name that is empty, too long or not UTF-8, or an unknown line style.
+    //
+    // Safety: the name of `tint` is valid for the call.
+    unsafe fn biome_tint(tint: &AmmlBiomeTint) -> Result<BiomeTint, AmmlStatus> {
+        // The length is checked before the name is read.
+        if tint.biome.len == 0 || tint.biome.len > AmmlBiomeTint::MAX_NAME {
+            return Err(AmmlStatus::INVALID_ARGUMENT);
+        }
+        // SAFETY: the function's contract.
+        let biome = unsafe { tint.biome.as_str() }?;
+        let lines = match tint.lines {
+            AmmlBiomeTint::LINES_FLAT => TintLines::Flat,
+            AmmlBiomeTint::LINES_GRID => TintLines::Grid,
+            _ => return Err(AmmlStatus::INVALID_ARGUMENT),
+        };
+        Ok(BiomeTint { biome: biome.to_string(), color: tint.color, line_color: tint.line_color, lines })
+    }
+
     unsafe extern "C" fn canvas_camera_position(frame: u64, out: *mut AmmlVec3) -> AmmlStatus {
         Boundary::guard(|| {
             if out.is_null() {

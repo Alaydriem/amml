@@ -305,3 +305,33 @@ entry "Block.mSerializationId" {
     max = 384
   }
 }
+
+entry "Block.mIsOpaqueCube" {
+  kind  = "field"
+  notes = "Offset in Block of the 1-byte flag that is 1 for a whole opaque cube. The mesh code tests it against 1. Recipe 0 is the test in RenderChunkBuilder.build that decides whether a block is left out of the mesh (`xor r15d,r15d; cmp byte ptr [r11+..],..; jne`), the displacement of operand 0. Recipe 1 is a BlockTessellator function that tests the same byte and then the byte at +28h of the BlockType (`cmp byte ptr [r13+..],..; mov esi,..; jne; mov rax,[r13+..]; cmp byte ptr [rax+..],..`), the displacement of operand 0. The two recipes are in two functions and share no bytes. Every displacement, immediate and branch byte is a wildcard. Range window 90h..0C0h. Values: A3h on 6b1c57c1-68a616ef3d913448 (1.26.71.1) and 6aff85c6-40f68c25bd19613b (1.26.70.3)."
+
+  recipe {
+    step "ref" { entry = "RenderChunkBuilder.build" }
+    step "pattern" {
+      bytes  = "45 31 FF 41 80 ?? ?? ?? ?? ?? ?? 0F 85"
+      offset = 3
+    }
+    step "operand" {
+      index = 0
+      kind  = "displacement"
+    }
+  }
+
+  recipe {
+    step "pattern" { bytes = "41 80 ?? ?? ?? ?? ?? ?? BE ?? ?? ?? ?? 75 ?? 49 8B ?? ?? 80 78 ?? ??" }
+    step "operand" {
+      index = 0
+      kind  = "displacement"
+    }
+  }
+
+  check "range" {
+    min = 144
+    max = 192
+  }
+}

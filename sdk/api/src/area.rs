@@ -141,6 +141,8 @@ impl Area {
     /// `GhostEntityOptions::skull`: a skull ghost drawn with a face and a turn. Offered only with
     /// `RENDER_BLOCK_ENTITIES`.
     pub const RENDER_SKULL_POSE: Self = Self::v1("render.skull_pose");
+    /// `Ctx::biome_tint()`: the blocks of one biome drawn with a colour and lines.
+    pub const RENDER_BIOME_TINT: Self = Self::v1("render.biome_tint");
     /// `Camera::set_pose` and `Camera::rendered_position` of a `CameraSetup` camera.
     pub const CAMERA_POSE: Self = Self::v1("camera.pose");
     /// `Camera::projection` of a `CameraSetup` camera.

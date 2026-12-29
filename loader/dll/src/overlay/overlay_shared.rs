@@ -17,7 +17,7 @@ use super::{
     BackBufferCopy, CaptureJob, D3d12Frame, DemandFrame, DrawSurface, DrawWindow, DropCount, FrameFlow, GpuWait,
     MadeSurface, OverlayPath, PresentCost, QueueSlot, StateBackup, SurfaceDemand, SurfaceEnd,
 };
-use crate::{BlockEntityAdapter, EventHub, LoaderState, TextureAdapter, WorldRenderAdapter};
+use crate::{BiomeTintAdapter, BlockEntityAdapter, EventHub, LoaderState, TextureAdapter, WorldRenderAdapter};
 
 static SHARED: OverlayShared = OverlayShared::new();
 
@@ -509,6 +509,7 @@ impl OverlayShared {
                 TextureAdapter::with((), TextureAdapter::device_reset);
                 WorldRenderAdapter::with((), WorldRenderAdapter::device_reset);
                 BlockEntityAdapter::with((), BlockEntityAdapter::device_reset);
+                BiomeTintAdapter::with((), BiomeTintAdapter::device_reset);
             }
         }
         apply(&mut self.lock_flow());

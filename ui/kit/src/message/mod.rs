@@ -23,6 +23,8 @@ pub enum AmmlUiMessage {
     PlaceHere,
     Taken,
     Unplace,
+    FilterOptions,
+    NoMatch,
 }
 
 impl Message for AmmlUiMessage {
@@ -47,6 +49,8 @@ impl Message for AmmlUiMessage {
         Self::PlaceHere,
         Self::Taken,
         Self::Unplace,
+        Self::FilterOptions,
+        Self::NoMatch,
     ];
 
     fn index(self) -> usize {
@@ -74,6 +78,8 @@ impl Message for AmmlUiMessage {
             Self::PlaceHere => "Place here",
             Self::Taken => "Taken",
             Self::Unplace => "Back to the tray",
+            Self::FilterOptions => "Filter",
+            Self::NoMatch => "No match",
         }
     }
 
@@ -105,6 +111,10 @@ impl Message for AmmlUiMessage {
             Self::Taken => {
                 Some("On a filled grid cell while another piece is dragged over it; the cell refuses the drop")
             }
+            Self::FilterOptions => {
+                Some("The hint in the empty field over a long list of options; typing narrows the list")
+            }
+            Self::NoMatch => Some("In a list of options when none holds the typed text"),
             Self::Unplace => Some("The tooltip of the button that takes a piece off a grid cell"),
             _ => None,
         }

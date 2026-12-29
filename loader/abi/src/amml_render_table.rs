@@ -1,7 +1,7 @@
 use crate::{
     AmmlBlockEntityGhost, AmmlBlockGrid, AmmlBlockHandle, AmmlBlockPos, AmmlColorQuad, AmmlGhostEntityOptions,
     AmmlMeshBuilt, AmmlMeshGroup, AmmlMeshId, AmmlMeshStyle, AmmlMesherOptions, AmmlStatus, AmmlStr, AmmlTransform,
-    AmmlVec3,
+    AmmlVec3, RenderSetBiomeTintFn,
 };
 
 /// Gives the camera position of the world view of frame `frame` in `out`, in world coordinates. `frame` is the
@@ -183,6 +183,7 @@ pub struct AmmlRenderTable {
     pub block_entity_draw: Option<RenderBlockEntityDrawFn>,
     pub mesher_group_discard: Option<RenderMesherGroupDiscardFn>,
     pub mesher_build_states: Option<RenderMesherBuildStatesFn>,
+    pub set_biome_tint: Option<RenderSetBiomeTintFn>,
 }
 
 impl AmmlRenderTable {
@@ -200,6 +201,8 @@ impl AmmlRenderTable {
     pub const SIZE_V6: u32 = 112;
     /// `size` of a v7 render table: v6 plus `mesher_build_states`.
     pub const SIZE_V7: u32 = 120;
+    /// `size` of a v8 render table: v7 plus `set_biome_tint`.
+    pub const SIZE_V8: u32 = 128;
 
     /// A copy of the table at `table`, read as far as its own `size` covers; a later field is `None`. A null table, or
     /// one shorter than v1, gives `None`.
@@ -227,4 +230,4 @@ impl AmmlRenderTable {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<AmmlRenderTable>() == AmmlRenderTable::SIZE_V7 as usize);
+const _: () = assert!(core::mem::size_of::<AmmlRenderTable>() == AmmlRenderTable::SIZE_V8 as usize);
