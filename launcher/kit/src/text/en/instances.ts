@@ -16,10 +16,13 @@ export const instanceRowEn: InstanceRowText = {
     dataShared: "Shared data",
     dataOwn: "Own data folder",
     menuLabel: "More actions",
+    defaultTag: "Default",
 };
 
 export const instanceMenuEn: MenuItem[] = [
     { id: "open-folder", label: "Open folder" },
+    { id: "set-default", label: "Set as default" },
+    { id: "clear-default", label: "Clear default" },
     { id: "delete", label: "Delete", tone: "fault" },
 ];
 
@@ -32,6 +35,8 @@ export const instanceHeaderEn: InstanceHeaderText = {
     detail: "Game {game} · {data} · {folder}",
     dataShared: "shared data",
     dataOwn: "own data folder",
+    defaultTag: "Default",
+    menuLabel: "More actions",
 };
 
 export const instancesEn: InstancesScreenText = {

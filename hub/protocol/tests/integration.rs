@@ -1,1 +1,2 @@
+mod controls;
 mod rules;

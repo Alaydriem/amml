@@ -27,6 +27,7 @@ impl Harness {
     pub const HUB_ID: &'static str = "alpha";
     pub const WAIT: Duration = Duration::from_secs(10);
     pub const SECRET: &'static str = "test-secret";
+    pub const CONTROLS_SECRET: &'static str = "controls-secret";
 
     // must be called inside a multi-thread tokio runtime
     pub async fn start(fake: FakeNode) -> Self {
@@ -50,6 +51,22 @@ impl Harness {
     pub fn gate(store: &Arc<Store>) -> Arc<HubGate> {
         let store: Arc<CredentialStore> = store.clone();
         HubGate::new_shared(store, Duration::ZERO)
+    }
+
+    // a controls gate over `store` that reads the entry on every request
+    pub fn controls_gate(store: &Arc<Store>) -> Arc<HubGate> {
+        let store: Arc<CredentialStore> = store.clone();
+        Arc::new(HubGate::controls(store, Duration::ZERO))
+    }
+
+    // switches controls access on or off and sets the secret of the hub node that `start` made
+    pub fn set_controls(&self, enabled: bool, secret: &str) {
+        Self::write_controls(&self.store, enabled, secret);
+    }
+
+    pub fn write_controls(store: &Arc<Store>, enabled: bool, secret: &str) {
+        let entry = store.build(GateEntry::SERVICE, GateEntry::CONTROLS_USER, None).expect("controls entry");
+        entry.set_password(&format!(r#"{{"enabled": {enabled}, "secret": "{secret}"}}"#)).expect("write entry");
     }
 
     fn write_entry(store: &Arc<Store>, enabled: bool, secret: &str) {
@@ -81,7 +98,7 @@ impl Harness {
             config,
             fake,
             InstanceId::new(id),
-            HubServer::serve_fn(config, Self::gate(store)),
+            HubServer::serve_fn_with_controls(config, Self::gate(store), Self::controls_gate(store)),
         )
     }
 

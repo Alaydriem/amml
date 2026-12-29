@@ -8,9 +8,10 @@ use super::{GateEntry, GateState, GateVerdict};
 
 type Cached = Option<(Instant, Option<GateState>)>;
 
-/// Decides each agent request from the keyring entry. It fails closed.
+/// Decides each request from one keyring entry: the agent entry, or the controls entry. It fails closed.
 pub struct HubGate {
     store: Option<Arc<CredentialStore>>,
+    user: &'static str,
     cache_for: Duration,
     cache: Mutex<Cached>,
 }
@@ -19,7 +20,12 @@ impl HubGate {
     pub const CACHE_FOR: Duration = Duration::from_secs(2);
 
     pub fn new(store: Arc<CredentialStore>, cache_for: Duration) -> HubGate {
-        HubGate { store: Some(store), cache_for, cache: Mutex::new(None) }
+        HubGate { store: Some(store), user: GateEntry::USER, cache_for, cache: Mutex::new(None) }
+    }
+
+    /// The gate of `/controls`, on the controls entry of `store`.
+    pub fn controls(store: Arc<CredentialStore>, cache_for: Duration) -> HubGate {
+        HubGate { store: Some(store), user: GateEntry::CONTROLS_USER, cache_for, cache: Mutex::new(None) }
     }
 
     pub fn new_shared(store: Arc<CredentialStore>, cache_for: Duration) -> Arc<HubGate> {
@@ -28,7 +34,16 @@ impl HubGate {
 
     /// The gate on the Windows credential store. When the store cannot open, the gate reads as off.
     pub fn windows_shared() -> Arc<HubGate> {
-        Arc::new(HubGate { store: Self::open_windows_store(), cache_for: Self::CACHE_FOR, cache: Mutex::new(None) })
+        Arc::new(Self::on_windows_store(GateEntry::USER))
+    }
+
+    /// The controls gate on the Windows credential store. When the store cannot open, the gate reads as off.
+    pub fn controls_shared() -> Arc<HubGate> {
+        Arc::new(Self::on_windows_store(GateEntry::CONTROLS_USER))
+    }
+
+    fn on_windows_store(user: &'static str) -> HubGate {
+        HubGate { store: Self::open_windows_store(), user, cache_for: Self::CACHE_FOR, cache: Mutex::new(None) }
     }
 
     #[cfg(windows)]
@@ -55,7 +70,7 @@ impl HubGate {
         }
     }
 
-    /// True when agent access is on, by the same rule as `verdict`. Used by the pages that run nothing.
+    /// True when this gate's access is on, by the same rule as `verdict`. Used by the pages that run nothing.
     pub fn docs_open(&self) -> bool {
         self.state().is_some_and(|state| state.enabled && !state.secret.is_empty())
     }
@@ -65,7 +80,7 @@ impl HubGate {
         if let Some(hit) = self.cached() {
             return hit;
         }
-        let state = self.store.as_ref().and_then(GateEntry::read);
+        let state = self.store.as_ref().and_then(|store| GateEntry::read_user(store, self.user));
         if let Ok(mut cache) = self.cache.lock() {
             *cache = Some((Instant::now(), state.clone()));
         }

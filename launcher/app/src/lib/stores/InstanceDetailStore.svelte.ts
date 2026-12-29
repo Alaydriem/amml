@@ -33,6 +33,8 @@ export type InstanceDetailApi = Pick<
     | "instanceWorlds"
     | "instancePacks"
     | "dataTargets"
+    | "settingsGet"
+    | "settingsSetDefaultInstance"
 >;
 
 // The page of one instance: its mods and the actions on them.
@@ -42,6 +44,7 @@ export class InstanceDetailStore {
     instance = $state<InstanceView | null>(null);
     mods = $state<ModView[]>([]);
     loaded = $state(false);
+    defaultInstance = $state<string | null>(null);
     fault = $state<FaultView | null>(null);
     // the mod the player asked to remove and has not confirmed yet
     pendingRemove = $state<ModView | null>(null);
@@ -56,6 +59,7 @@ export class InstanceDetailStore {
 
     readonly text = $derived(InstanceDetailTextSet.build());
     readonly headerText = $derived(InstancesTextSet.instanceHeader());
+    readonly headerMenu = $derived(InstancesTextSet.defaultMenu());
     readonly removeText = $derived(DialogsTextSet.removeMod());
     readonly deleteText = $derived(DialogsTextSet.build().deleteInstance);
 
@@ -81,15 +85,38 @@ export class InstanceDetailStore {
 
     async load(): Promise<void> {
         this.fault = null;
+        const marked = this.readDefault();
         try {
             this.instance = await this.api.instanceGet(this.name);
             this.mods = await this.api.modsList(this.name);
         } catch (error) {
             this.fault = ApiFault.of(error);
         }
+        await marked;
         this.loaded = true;
         // the tab counts need the lists; a big data folder takes a moment, so the page does not wait for it
         void this.loadData();
+    }
+
+    // the choices of the header menu
+    async headerAction(itemId: string): Promise<void> {
+        if (itemId !== "set-default" && itemId !== "clear-default") return;
+        try {
+            this.fault = null;
+            await this.api.settingsSetDefaultInstance(itemId === "set-default" ? this.name : null);
+        } catch (error) {
+            this.fault = ApiFault.of(error);
+        }
+        await this.readDefault();
+    }
+
+    // the page is of use without the mark, so a failed read keeps the last one
+    private async readDefault(): Promise<void> {
+        try {
+            this.defaultInstance = (await this.api.settingsGet()).defaultInstance;
+        } catch {
+            return;
+        }
     }
 
     // the worlds, the packs and the data folder; read on load, on a tab change and after an import
@@ -184,7 +211,7 @@ export class InstanceDetailStore {
     header(): Instance | null {
         if (this.instance === null) return null;
         const unknown = { unknownVersion: FirstRunAdoptTextSet.build().adopted.unknownVersion };
-        return InstancePresenter.toInstance(this.instance, unknown, this.clock());
+        return InstancePresenter.toInstance(this.instance, unknown, this.clock(), this.defaultInstance);
     }
 
     async toggle(id: string, enabled: boolean): Promise<void> {

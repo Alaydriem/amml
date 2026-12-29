@@ -27,6 +27,12 @@ const about: AboutView = {
     logsDir: "C:\\Users\\me\\AppData\\Local\\amml\\launcher\\logs",
 };
 
+const deck = (enabled: boolean, pairing = "deck-pairing") => ({
+    enabled,
+    url: "ws://127.0.0.1:28250/controls",
+    pairing: enabled ? pairing : null,
+});
+
 function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
     return {
         settingsGet: vi.fn(async () => ({
@@ -34,6 +40,7 @@ function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
                         dataDir: "C:\\d",
             logsDir: "C:\\Users\\me\\AppData\\Local\\amml\\launcher\\logs",
             earlyAmml: false,
+            defaultInstance: null,
         })),
         settingsSetPreview: vi.fn(async () => {}),
         settingsSetEarlyAmml: vi.fn(async () => {}),
@@ -77,6 +84,10 @@ function api(overrides: Partial<SettingsApi> = {}): SettingsApi {
             pairingCommand: "rotated-command",
             pairingJson: "rotated-json",
         })),
+        controlsStatus: vi.fn(async () => deck(false)),
+        controlsSetEnabled: vi.fn(async (on: boolean) => deck(on)),
+        controlsRotate: vi.fn(async () => deck(true, "rotated")),
+        settingsSetDefaultInstance: vi.fn(async () => {}),
         updateCheck: vi.fn(async () => null),
         updateInstall: vi.fn(async () => {}),
         openPath: vi.fn(async () => {}),
@@ -219,6 +230,7 @@ describe("SettingsStore", () => {
             dataDir: "d",
             logsDir: "C:\\l\\launcher\\logs",
             earlyAmml: false,
+            defaultInstance: null,
         }));
         const settings = store({ settingsSetPreview, settingsGet });
         await settings.open("versions");
@@ -234,7 +246,7 @@ describe("SettingsStore", () => {
         const settingsSetEarlyAmml = vi.fn(async (on: boolean) => {
             stored = on;
         });
-        const settingsGet = vi.fn(async () => ({ preview: false, dataDir: "d", logsDir: "l", earlyAmml: stored }));
+        const settingsGet = vi.fn(async () => ({ preview: false, dataDir: "d", logsDir: "l", earlyAmml: stored, defaultInstance: null }));
         const registriesRefresh = vi.fn(async () => [registry("official", true)]);
         const settings = store({ settingsSetEarlyAmml, settingsGet, registriesRefresh });
         await settings.open("registries");
@@ -462,6 +474,48 @@ describe("SettingsStore", () => {
 
         expect(copy).toHaveBeenCalledExactlyOnceWith("pair-command");
         expect(say).toHaveBeenCalledExactlyOnceWith("Pairing text copied");
+    });
+
+    it("reads access, the instances and the default when the Stream Deck page opens", async () => {
+        const settings = store({ instancesList: vi.fn(async () => [Samples.instance("play")]) });
+
+        await settings.open("streamdeck");
+        expect(settings.streamDeck?.enabled).toBe(false);
+        expect(settings.instanceNames).toEqual(["play"]);
+
+        await settings.setStreamDeckEnabled(true);
+        expect(settings.streamDeck?.pairing).toBe("deck-pairing");
+        await settings.rotateStreamDeck();
+        expect(settings.streamDeck?.pairing).toBe("rotated");
+    });
+
+    it("saves the default instance and shows what the settings then say", async () => {
+        let saved: string | null = null;
+        const settingsSetDefaultInstance = vi.fn(async (name: string | null) => {
+            saved = name;
+        });
+        const settingsGet = vi.fn(async () => ({
+            preview: false,
+            dataDir: "d",
+            logsDir: "l",
+            earlyAmml: false,
+            defaultInstance: saved,
+        }));
+        const settings = store({ settingsSetDefaultInstance, settingsGet });
+        await settings.open("streamdeck");
+
+        await settings.setDefaultInstance("play");
+        expect(settings.settings?.defaultInstance).toBe("play");
+        await settings.setDefaultInstance(null);
+        expect(settings.settings?.defaultInstance).toBeNull();
+    });
+
+    it("draws the Stream Deck switch as off when the status cannot be read", async () => {
+        const settings = store({ controlsStatus: vi.fn(async () => Promise.reject(new Error("unreadable"))) });
+
+        await settings.open("streamdeck");
+
+        expect(settings.streamDeck?.enabled).toBe(false);
     });
 
     it("opens the agents page from the hub line of the report", async () => {

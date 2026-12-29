@@ -20,14 +20,16 @@ export interface InstanceRowText {
     dataOwn: string;
     /** Accessible name of the row menu button. */
     menuLabel: string;
+    /** Tag beside the name of the default instance. */
+    defaultTag: string;
 }
 
 export interface InstanceRowProps {
     instance: Instance;
     text: InstanceRowText;
-    /** Items of the row menu. */
+    /** Items of the row menu. Of `set-default` and `clear-default` only the one that fits the instance shows. */
     menuItems: MenuItem[];
-    /** Draws the Launch button filled. The list sets it on its first row. */
+    /** Draws the Launch button filled. The list sets it on the default instance's row, else on its first row. */
     emphasis?: boolean;
     /** Not called for a running instance: the row shows a status in place of the Launch button. */
     onlaunch?: (id: string) => void;
@@ -41,6 +43,12 @@ export interface InstanceRowProps {
 }
 
 export class InstanceRowRules {
+    /** The items without the default choice that does not fit: the default instance can only be cleared. */
+    static menu(instance: Instance, items: MenuItem[]): MenuItem[] {
+        const hidden = instance.isDefault ? "set-default" : "clear-default";
+        return items.filter((item) => item.id !== hidden);
+    }
+
     /** "Shared data · last played 2 h ago". */
     static activityLine(instance: Instance, text: InstanceRowText): string {
         return Template.fill(text.activityLine, {

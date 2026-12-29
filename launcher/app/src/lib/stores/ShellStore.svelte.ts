@@ -7,7 +7,15 @@ import { ShellTextSet } from "#lib/text/ShellTextSet.ts";
 
 export type ShellApi = Pick<
     typeof LauncherApi,
-    "registriesGet" | "registriesRefresh" | "settingsGet" | "aboutGet" | "checksRun" | "startupFault" | "setupGet" | "openPath"
+    | "registriesGet"
+    | "registriesRefresh"
+    | "settingsGet"
+    | "aboutGet"
+    | "checksRun"
+    | "startupFault"
+    | "launchFaultTake"
+    | "setupGet"
+    | "openPath"
 >;
 
 // What the title bar, the status bar and the start-up banner show, for every route.
@@ -25,6 +33,8 @@ export class ShellStore {
     storeVersion = $state<string | undefined>(undefined);
     // a cut-off install the launcher finished at start; shown on the instance list until the player presses its action
     startupFault = $state<FaultView | null>(null);
+    // why a launch from the command line or a control failed; shown on the instance list until the player presses its action
+    launchFault = $state<FaultView | null>(null);
     message = $state<string | undefined>(undefined);
     refreshing = $state(false);
 
@@ -50,7 +60,13 @@ export class ShellStore {
     // Loads what the bars show. A part that fails stays empty; the routes still work. The registries come from
     // the launcher's stored list and its events; the background refresh does the asking.
     async start(): Promise<void> {
-        await Promise.all([this.loadSettings(), this.loadVersions(), this.loadStartupFault(), this.loadRegistries()]);
+        await Promise.all([
+            this.loadSettings(),
+            this.loadVersions(),
+            this.loadStartupFault(),
+            this.loadLaunchFault(),
+            this.loadRegistries(),
+        ]);
     }
 
     // asks every registry again; the title bar shows how long ago the official one answered
@@ -73,6 +89,10 @@ export class ShellStore {
 
     dismissStartupFault(): void {
         this.startupFault = null;
+    }
+
+    dismissLaunchFault(): void {
+        this.launchFault = null;
     }
 
     async showLog(): Promise<void> {
@@ -124,6 +144,15 @@ export class ShellStore {
             this.storeVersion = store?.state === "ok" ? (store.version ?? undefined) : undefined;
         } catch {
             // the bar stays empty
+        }
+    }
+
+    // The launcher gives a fault once, so an empty answer keeps the one already shown.
+    async loadLaunchFault(): Promise<void> {
+        try {
+            this.launchFault = (await this.api.launchFaultTake()) ?? this.launchFault;
+        } catch {
+            // the log has the reason
         }
     }
 

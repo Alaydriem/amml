@@ -33,6 +33,8 @@ function api(mods: ModView[], overrides: Partial<InstanceDetailApi> = {}): Insta
         instanceDelete: vi.fn(async () => {}),
         instanceWorlds: vi.fn(async () => []),
         instancePacks: vi.fn(async () => []),
+        settingsGet: vi.fn(async () => Samples.settings(null)),
+        settingsSetDefaultInstance: vi.fn(async () => {}),
         dataTargets: vi.fn(async () => [
             { id: "shared", folder: "C:\\amml\\data", shared: true, instances: ["play"], running: [] },
         ]),
@@ -250,5 +252,33 @@ describe("InstanceDetailStore folders", () => {
         await detail.openDataFolder("packs");
 
         expect(openPath).toHaveBeenCalledWith("C:\\amml\\data\\Minecraft Bedrock\\Users\\Shared\\games\\com.mojang");
+    });
+});
+
+describe("InstanceDetailStore default instance", () => {
+    it("sets and clears this instance as the default, and shows the fault of a failed save", async () => {
+        let name: string | null = null;
+        const failure = { kind: "other", message: "no" };
+        let fails = false;
+        const set = vi.fn(async (next: string | null) => {
+            if (fails) throw failure;
+            name = next;
+        });
+        const detail = store([], { settingsGet: vi.fn(async () => Samples.settings(name)), settingsSetDefaultInstance: set });
+        await detail.load();
+        expect(detail.header()?.isDefault).toBe(false);
+
+        await detail.headerAction("set-default");
+        expect(set).toHaveBeenLastCalledWith("play");
+        expect(detail.header()?.isDefault).toBe(true);
+
+        await detail.headerAction("clear-default");
+        expect(set).toHaveBeenLastCalledWith(null);
+        expect(detail.header()?.isDefault).toBe(false);
+
+        fails = true;
+        await detail.headerAction("set-default");
+        expect(detail.fault).not.toBeNull();
+        expect(detail.header()?.isDefault).toBe(false);
     });
 });

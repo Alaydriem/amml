@@ -23,6 +23,8 @@ pub(crate) struct SessionState<S: JobSink> {
     // one registry refresh at a time, on its own catalogue; it never takes the manager
     pub(crate) refresher: RegistryRefresher,
     pub(crate) startup: Mutex<Option<FaultView>>,
+    // the last failed launch from the command line or a control, until the window takes it
+    pub(crate) launch_fault: Mutex<Option<FaultView>>,
     // the last job that started, for a retry
     pub(crate) last_job: Mutex<Option<JobKind>>,
 }

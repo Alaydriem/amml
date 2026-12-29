@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use amml_hub::{Forwarder, LocalNode};
 use amml_hub_protocol::{
-    BodyEncoding, CallBody, CallReply, CallRequest, ModCatalog, NodeCatalog, RouteMethod, RouteReply, RouteRequest,
-    RouteSpec, ToolContent, ToolReply, ToolSpec,
+    BodyEncoding, CallBody, CallFailure, CallReply, CallRequest, ControlGroup, ControlKind, ControlPress, ControlSpec,
+    ControlState, ModCatalog, NodeCatalog, RouteMethod, RouteReply, RouteRequest, RouteSpec, ToolContent, ToolReply,
+    ToolSpec,
 };
 use serde_json::{Value, json};
 
@@ -14,10 +15,13 @@ use serde_json::{Value, json};
 pub struct FakeNode {
     catalog: Mutex<NodeCatalog>,
     version: AtomicU64,
+    states: Mutex<Vec<ControlState>>,
+    state_version: AtomicU64,
     calls: Mutex<Vec<String>>,
     bodies: Mutex<Vec<Value>>,
     deadlines: Mutex<Vec<u64>>,
     received: Mutex<Vec<RouteRequest>>,
+    presses: Mutex<Vec<(String, String, ControlPress)>>,
     reply: Option<RouteReply>,
     delay: Duration,
     panics: bool,
@@ -65,6 +69,7 @@ impl FakeNode {
         };
         let catalog = NodeCatalog {
             mods: vec![ModCatalog { module: "fake".to_owned(), tools: Vec::new(), routes: vec![route] }],
+            controls: Vec::new(),
         };
         let mut node = Self::build(catalog, delay, false);
         node.reply = reply;
@@ -89,7 +94,31 @@ impl FakeNode {
             })
             .collect();
         let routes: Vec<RouteSpec> = Vec::new();
-        NodeCatalog { mods: vec![ModCatalog { module: "fake".to_owned(), tools, routes }] }
+        NodeCatalog { mods: vec![ModCatalog { module: "fake".to_owned(), tools, routes }], controls: Vec::new() }
+    }
+
+    // the mod `fake` with the controls `ids`, each of the given kind, and no tools
+    pub fn controls(controls: &[(&str, ControlKind)]) -> NodeCatalog {
+        let controls = controls.iter().map(|(id, kind)| Self::spec(id, *kind)).collect();
+        let group = ControlGroup { mod_id: "fake".to_owned(), name: "Fake".to_owned(), icon_png: None, controls };
+        NodeCatalog { mods: Vec::new(), controls: vec![group] }
+    }
+
+    pub fn spec(id: &str, kind: ControlKind) -> ControlSpec {
+        ControlSpec {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            kind,
+            icon: None,
+            icon_on: None,
+            accent: None,
+            target: None,
+        }
+    }
+
+    // each press the node got, in order: the module and name of the call, and its body
+    pub fn presses(&self) -> Vec<(String, String, ControlPress)> {
+        self.presses.lock().unwrap().clone()
     }
 
     // a tool call of `name` that is due `wait_ms` from now
@@ -122,6 +151,23 @@ impl FakeNode {
         self.version.fetch_add(1, Ordering::SeqCst);
     }
 
+    // one state of the mod `fake`: the control `control`, switched on, with `text`
+    pub fn state(control: &str, text: &str) -> ControlState {
+        ControlState {
+            mod_id: "fake".to_owned(),
+            control: control.to_owned(),
+            on: true,
+            text: Some(text.to_owned()),
+            available: true,
+        }
+    }
+
+    // swaps the control states and moves their version
+    pub fn change_states(&self, states: Vec<ControlState>) {
+        *self.states.lock().unwrap() = states;
+        self.state_version.fetch_add(1, Ordering::SeqCst);
+    }
+
     // each route request the node got, in order
     pub fn route_requests(&self) -> Vec<RouteRequest> {
         self.received.lock().unwrap().clone()
@@ -149,7 +195,10 @@ impl FakeNode {
         };
         let tools =
             vec![tool("fake_wait", 5_000, 10_000, Some("wait_ms")), tool("fake_long", 2_000_000, 2_000_000, None)];
-        let catalog = NodeCatalog { mods: vec![ModCatalog { module: "fake".to_owned(), tools, routes: Vec::new() }] };
+        let catalog = NodeCatalog {
+            mods: vec![ModCatalog { module: "fake".to_owned(), tools, routes: Vec::new() }],
+            controls: Vec::new(),
+        };
         Self::build(catalog, Duration::ZERO, false)
     }
 
@@ -162,10 +211,13 @@ impl FakeNode {
         Self {
             catalog: Mutex::new(catalog),
             version: AtomicU64::new(1),
+            states: Mutex::new(Vec::new()),
+            state_version: AtomicU64::new(0),
             calls: Mutex::new(Vec::new()),
             bodies: Mutex::new(Vec::new()),
             deadlines: Mutex::new(Vec::new()),
             received: Mutex::new(Vec::new()),
+            presses: Mutex::new(Vec::new()),
             reply: None,
             delay,
             panics,
@@ -182,6 +234,14 @@ impl LocalNode for FakeNode {
         self.version.load(Ordering::SeqCst)
     }
 
+    fn control_states(&self) -> Vec<ControlState> {
+        self.states.lock().unwrap().clone()
+    }
+
+    fn control_version(&self) -> u64 {
+        self.state_version.load(Ordering::SeqCst)
+    }
+
     fn call(&self, request: CallRequest) -> CallReply {
         assert!(!self.panics, "the fake node panics on purpose");
         self.calls.lock().unwrap().push(request.name.clone());
@@ -189,7 +249,17 @@ impl LocalNode for FakeNode {
         if let CallBody::Tool(args) = &request.body {
             self.bodies.lock().unwrap().push(args.clone());
         }
+        if let CallBody::Control(press) = &request.body {
+            self.presses.lock().unwrap().push((request.module.clone(), request.name.clone(), press.clone()));
+        }
         std::thread::sleep(self.delay);
+        if let CallBody::Control(press) = &request.body {
+            // the control `broken` is one the node does not take
+            return match press.control.as_str() {
+                "broken" => CallReply::Failed(CallFailure::NotFound),
+                _ => CallReply::Done,
+            };
+        }
         if let CallBody::Route(route) = &request.body {
             self.received.lock().unwrap().push(route.clone());
             if let Some(reply) = &self.reply {

@@ -34,6 +34,10 @@ impl<P: ProcessInspector> InstanceGuard<P> {
     // The names of `instances` (name, folder) whose folder runs the game, in the given order, from one process read.
     pub fn running_in(&self, instances: &[(String, PathBuf)]) -> Result<Vec<String>, LauncherError> {
         let images = self.images()?;
+        // no game runs: no folder has to be resolved
+        if images.is_empty() {
+            return Ok(Vec::new());
+        }
         Ok(instances
             .iter()
             .filter(|(_, folder)| Self::keys(folder).iter().any(|key| images.contains(key)))

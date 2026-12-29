@@ -8,4 +8,5 @@ pub enum CallReply {
     Tool(ToolReply),
     Route(RouteReply),
     Failed(CallFailure),
+    Done,
 }

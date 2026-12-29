@@ -1,9 +1,19 @@
+pub mod app_launcher_port;
+pub mod instance_controls;
 pub mod instance_entry;
+pub mod instance_listing;
+pub mod launch_flight;
 pub mod launch_reply;
+pub mod launch_start;
 pub mod launcher_node;
 pub mod launcher_port;
 
+pub use app_launcher_port::AppLauncherPort;
+pub use instance_controls::InstanceControls;
 pub use instance_entry::InstanceEntry;
+pub use instance_listing::InstanceListing;
+pub use launch_flight::LaunchFlight;
 pub use launch_reply::LaunchReply;
+pub use launch_start::LaunchStart;
 pub use launcher_node::LauncherNode;
 pub use launcher_port::LauncherPort;

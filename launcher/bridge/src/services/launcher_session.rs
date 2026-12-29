@@ -8,8 +8,8 @@ use super::{
 use crate::{
     AboutView, AdoptCandidatesView, AdoptView, BridgeError, CardView, CatalogLayoutView, CatalogSortView, ChannelView,
     CheckView, DataModeView, DataOverviewView, DataTargetView, DownloadsView, ExportDefaultView, FaultKindView,
-    FaultView, ImportReviewView, InstanceView, JobKind, JobSnapshot, JobStateView, ModDetailView, ModView,
-    NameProblemView, NewInstanceModView, PackView, RegistryView, SearchGroupView, SettingsCopyPreviewView,
+    FaultView, ImportReviewView, InstanceRuns, InstanceView, JobKind, JobSnapshot, JobStateView, ModDetailView,
+    ModView, NameProblemView, NewInstanceModView, PackView, RegistryView, SearchGroupView, SettingsCopyPreviewView,
     SettingsView, SetupView, UrlCheckView, VersionView, WorldLocationView, WorldSourceView, WorldView,
 };
 use amml_gdk::{
@@ -50,6 +50,7 @@ impl<S: JobSink> LauncherSession<S> {
             updates: std::sync::Mutex::new(BTreeMap::new()),
             refresher: super::RegistryRefresher::new(),
             startup: std::sync::Mutex::new(None),
+            launch_fault: std::sync::Mutex::new(None),
             last_job: std::sync::Mutex::new(None),
             services,
         };
@@ -86,6 +87,23 @@ impl<S: JobSink> LauncherSession<S> {
         Ok(views)
     }
 
+    // Which instances there are and which of their games run, whoever started them. It reads far less than
+    // `instances`: it is read over and over.
+    pub fn instance_runs(&self) -> Result<InstanceRuns, BridgeError> {
+        let folders = InstanceReader::folders(self.state.services.paths())?;
+        let guard = InstanceGuard::new(Arc::new(WindowsProcessInspector::new()));
+        let targets = RunningTargets::new(guard, self.services().paths().clone());
+        Ok(targets.runs(folders, &self.state.gate.running()))
+    }
+
+    // the name of the instance folder that `name` means, whatever its case; `name` itself when none does
+    pub fn listed_name(&self, name: &str) -> String {
+        InstanceReader::folders(self.state.services.paths())
+            .ok()
+            .and_then(|folders| folders.into_iter().find(|(listed, _)| listed.eq_ignore_ascii_case(name)))
+            .map_or_else(|| name.to_string(), |(listed, _)| listed)
+    }
+
     pub fn instance(&self, name: &str) -> Result<InstanceView, BridgeError> {
         let services = &self.state.services;
         let state = InstanceReader::read(&services.paths().checked_instance(name)?)?;
@@ -103,7 +121,14 @@ impl<S: JobSink> LauncherSession<S> {
             data_dir: settings.data_dir(services.paths()).display().to_string(),
             logs_dir: services.paths().gdk().root().join("launcher").join("logs").display().to_string(),
             early_amml: settings.early_amml,
+            default_instance: settings.default_instance,
         })
+    }
+
+    // the instance a launch with no name starts; `Unavailable` when none is set
+    pub fn default_instance(&self) -> Result<String, BridgeError> {
+        let settings = SettingsStore::new(self.state.services.paths().clone()).load()?;
+        settings.default_instance.ok_or_else(|| BridgeError::Unavailable("a default instance".to_string()))
     }
 
     // Where the app starts. A PC that has AMML needs no first run; if it has no settings file yet, the defaults are
@@ -368,6 +393,16 @@ impl<S: JobSink> LauncherSession<S> {
 
     pub fn startup_fault(&self) -> Option<FaultView> {
         Locked::of(&self.state.startup).clone()
+    }
+
+    // Keeps why a launch the window did not ask for failed, so the window can show it. A later failure replaces it.
+    pub fn hold_launch_fault(&self, error: &BridgeError) {
+        *Locked::of(&self.state.launch_fault) = Some(FaultView::from(error));
+    }
+
+    // gives the held fault once
+    pub fn take_launch_fault(&self) -> Option<FaultView> {
+        Locked::of(&self.state.launch_fault).take()
     }
 
     // Finishes an install that was cut off. Call it once at start, off the window thread.
@@ -709,6 +744,16 @@ impl<S: JobSink> LauncherSession<S> {
                 self.state.refresher.settings_changed();
             }
             Ok(())
+        })
+    }
+
+    // a blank name clears the default; the name is kept when its instance is renamed or deleted
+    pub fn set_default_instance(&self, name: Option<String>) -> Result<(), BridgeError> {
+        self.state.unless_busy(|| {
+            let store = SettingsStore::new(self.state.services.paths().clone());
+            let mut settings = store.load()?;
+            settings.default_instance = name.filter(|name| !name.is_empty());
+            Ok(store.save(&settings)?)
         })
     }
 

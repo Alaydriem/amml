@@ -6,6 +6,7 @@
         $props();
 
     const ids = $derived(instances.map((instance) => instance.id));
+    const emphasised = $derived((instances.find((instance) => instance.isDefault) ?? instances[0])?.id);
     const labelled = $derived(ids.find((id) => dropping && (dropTarget?.ids.includes(id) ?? false)));
 </script>
 
@@ -23,7 +24,7 @@
                 {instance}
                 {text}
                 {menuItems}
-                emphasis={index === 0}
+                emphasis={instance.id === emphasised}
                 {onlaunch}
                 {onopen}
                 {onmenu}

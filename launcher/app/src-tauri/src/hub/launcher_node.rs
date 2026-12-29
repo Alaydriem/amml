@@ -1,8 +1,8 @@
-use super::{InstanceEntry, LaunchReply, LauncherPort};
+use super::{InstanceControls, InstanceEntry, LaunchReply, LauncherPort};
 use amml_hub::LocalNode;
 use amml_hub_protocol::{
-    BodyEncoding, CallBody, CallFailure, CallReply, CallRequest, ModCatalog, NodeCatalog, RouteMethod, RouteReply,
-    RouteSpec, ToolContent, ToolReply, ToolSpec,
+    BodyEncoding, CallBody, CallFailure, CallReply, CallRequest, ControlState, ModCatalog, NodeCatalog, RouteMethod,
+    RouteReply, RouteSpec, ToolContent, ToolReply, ToolSpec,
 };
 use amml_launcher_bridge::BridgeError;
 use amml_launcher_core::{LaunchState, LauncherError};
@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-// The launcher's module in the hub: it lists the instances and launches one, as tools and as routes.
+// The launcher's module in the hub: it lists the instances and launches one, as tools, as routes and as controls.
 pub struct LauncherNode<P: LauncherPort> {
     port: Arc<P>,
+    controls: Arc<InstanceControls<P>>,
 }
 
 impl<P: LauncherPort> LauncherNode<P> {
@@ -27,7 +28,8 @@ impl<P: LauncherPort> LauncherNode<P> {
     const LIST_WAIT_MS: u64 = 10_000;
 
     pub fn new(port: Arc<P>) -> LauncherNode<P> {
-        LauncherNode { port }
+        let controls = InstanceControls::new_shared(Arc::clone(&port));
+        LauncherNode { port, controls }
     }
 
     pub fn new_shared(port: Arc<P>) -> Arc<LauncherNode<P>> {
@@ -243,11 +245,23 @@ impl<P: LauncherPort> LocalNode for LauncherNode<P> {
                 Self::launch_schema(),
             ),
         ];
-        NodeCatalog { mods: vec![ModCatalog { module: Self::MODULE.to_owned(), tools, routes }] }
+        NodeCatalog {
+            mods: vec![ModCatalog { module: Self::MODULE.to_owned(), tools, routes }],
+            controls: vec![self.controls.group(Self::MODULE)],
+        }
     }
 
+    // the tools and routes never change, so the version is that of the controls
     fn catalog_version(&self) -> u64 {
-        1
+        self.controls.catalog_version()
+    }
+
+    fn control_states(&self) -> Vec<ControlState> {
+        self.controls.states(Self::MODULE)
+    }
+
+    fn control_version(&self) -> u64 {
+        self.controls.state_version()
     }
 
     fn call(&self, request: CallRequest) -> CallReply {
@@ -257,6 +271,8 @@ impl<P: LauncherPort> LocalNode for LauncherNode<P> {
         match request.body {
             CallBody::Tool(arguments) => self.call_tool(&request.name, &arguments),
             CallBody::Route(route) => self.call_route(route.method, &route.path),
+            CallBody::Control(press) if press.mod_id == Self::MODULE => self.controls.press(&press.control),
+            CallBody::Control(_) => CallReply::Failed(CallFailure::NotFound),
         }
     }
 }

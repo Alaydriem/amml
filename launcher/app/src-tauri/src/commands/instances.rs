@@ -1,4 +1,4 @@
-use crate::app::{AppUsage, Blocking, Session};
+use crate::app::{AppUsage, Blocking, LauncherApp, Session};
 use amml_launcher_bridge::{
     DataTargetView, ExportDefaultView, FaultView, ImportReviewView, InstanceView, NewInstanceModView, PackView,
     SettingsCopyPreviewView, WorldView,
@@ -117,11 +117,10 @@ pub async fn instance_launch(
     name: String,
 ) -> Result<(), FaultView> {
     let usage = Arc::clone(usage.inner());
-    Blocking::run(&session, move |s| {
-        let before = usage.instance(&name);
-        let result = s.launch(&name).map(|_| ());
-        usage.launch_done(before.as_ref(), &result);
-        result
-    })
-    .await
+    Blocking::run(&session, move |s| LauncherApp::launch_instance(s, &usage, &name)).await
+}
+
+#[tauri::command]
+pub async fn launch_fault_take(session: State<'_, Arc<Session>>) -> Result<Option<FaultView>, FaultView> {
+    Blocking::run(&session, |s| Ok(s.take_launch_fault())).await
 }

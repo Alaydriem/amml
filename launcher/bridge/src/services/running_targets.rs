@@ -1,3 +1,4 @@
+use crate::InstanceRuns;
 use amml_gdk::ProcessInspector;
 use amml_launcher_core::{DataTarget, InstanceGuard, LauncherPaths, RunningGame};
 
@@ -11,6 +12,24 @@ pub struct RunningTargets<P: ProcessInspector> {
 impl<P: ProcessInspector> RunningTargets<P> {
     pub fn new(guard: InstanceGuard<P>, paths: LauncherPaths) -> RunningTargets<P> {
         RunningTargets { guard, paths }
+    }
+
+    // Each instance of `folders` (name, folder), in their order, by the same rule as `names`.
+    pub fn runs(&self, folders: Vec<(String, std::path::PathBuf)>, launched: &[RunningGame]) -> InstanceRuns {
+        let (found, fault) = match self.guard.running_in(&folders) {
+            Ok(found) => (found, None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        };
+        let found: std::collections::HashSet<String> =
+            launched.iter().map(|game| game.instance.clone()).chain(found).collect();
+        let runs = folders
+            .into_iter()
+            .map(|(name, _)| {
+                let running = found.contains(&name);
+                (name, running)
+            })
+            .collect();
+        InstanceRuns { runs, fault }
     }
 
     // Sorted, each name once. When the process list cannot be read, the launched games still count.

@@ -6,6 +6,7 @@ export class SettingsPages {
         shared: "s-07c-shared-data",
         downloads: "s-07d-downloads",
         about: "s-07e-about",
+        streamdeck: "s-07f-stream-deck",
     };
 
     static open(id: string): void {

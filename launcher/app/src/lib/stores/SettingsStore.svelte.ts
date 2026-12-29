@@ -1,6 +1,7 @@
 import { ApiFault } from "#lib/api/ApiFault.ts";
 import type { LauncherApi } from "#lib/api/LauncherApi.ts";
 import type { AgentAccessView } from "#lib/api/AgentAccessView.ts";
+import type { ControlsAccessView } from "#lib/api/ControlsAccessView.ts";
 import type { AboutView } from "#lib/bindings/AboutView.ts";
 import type { DataOverviewView } from "#lib/bindings/DataOverviewView.ts";
 import type { DownloadsView } from "#lib/bindings/DownloadsView.ts";
@@ -17,6 +18,7 @@ import { InstancePresenter } from "#lib/present/InstancePresenter.ts";
 import { RegistryPresenter } from "#lib/present/RegistryPresenter.ts";
 import { VersionPresenter } from "#lib/present/VersionPresenter.ts";
 import { AgentsSettingsTextSet } from "#lib/text/AgentsSettingsTextSet.ts";
+import { StreamDeckSettingsTextSet } from "#lib/text/StreamDeckSettingsTextSet.ts";
 import { AboutSettingsTextSet } from "#lib/text/AboutSettingsTextSet.ts";
 import { DialogsTextSet } from "#lib/text/DialogsTextSet.ts";
 import { DownloadsSettingsTextSet } from "#lib/text/DownloadsSettingsTextSet.ts";
@@ -51,6 +53,7 @@ export type SettingsApi = Pick<
     | "settingsGet"
     | "settingsSetPreview"
     | "settingsSetEarlyAmml"
+    | "settingsSetDefaultInstance"
     | "analyticsGet"
     | "analyticsSet"
     | "registriesGet"
@@ -73,17 +76,28 @@ export type SettingsApi = Pick<
     | "agentsStatus"
     | "agentsSetEnabled"
     | "agentsRotate"
+    | "controlsStatus"
+    | "controlsSetEnabled"
+    | "controlsRotate"
     | "updateCheck"
     | "updateInstall"
     | "openPath"
     | "openUrl"
 >;
 
-export type SettingsSection = "registries" | "versions" | "shared" | "downloads" | "agents" | "about";
+export type SettingsSection = "registries" | "versions" | "shared" | "downloads" | "agents" | "streamdeck" | "about";
 
-// The five settings pages and what they do.
+// The settings pages and what they do.
 export class SettingsStore {
-    static readonly SECTIONS: readonly SettingsSection[] = ["registries", "versions", "shared", "downloads", "agents", "about"];
+    static readonly SECTIONS: readonly SettingsSection[] = [
+        "registries",
+        "versions",
+        "shared",
+        "downloads",
+        "agents",
+        "streamdeck",
+        "about",
+    ];
     static readonly VERSION_SOURCE = "github.com/MinecraftBedrockArchiver/GdkLinks";
     static readonly AUTHOR: AboutAuthor = {
         name: "Alaydriem",
@@ -117,6 +131,9 @@ export class SettingsStore {
     analytics = $state(true);
     hub = $state<HubStatus | null>(null);
     agents = $state<AgentAccessView | null>(null);
+    streamDeck = $state<ControlsAccessView | null>(null);
+    // the choices of the default instance; `null` until they are read
+    instanceNames = $state<string[] | null>(null);
     fault = $state<FaultView | null>(null);
     // the wizard that copies mod settings from one instance into another
     copyOpen = $state(false);
@@ -133,6 +150,7 @@ export class SettingsStore {
         shared: SharedDataSettingsTextSet.build(),
         downloads: DownloadsSettingsTextSet.build(),
         agents: AgentsSettingsTextSet.build(),
+        streamDeck: StreamDeckSettingsTextSet.build(),
         about: AboutSettingsTextSet.build(),
         addRegistry: DialogsTextSet.build().addRegistry,
         removeVersion: DialogsTextSet.removeVersion(),
@@ -199,6 +217,12 @@ export class SettingsStore {
                 case "agents":
                     this.agents = await this.agentsOrOff();
                     break;
+                case "streamdeck":
+                    this.streamDeck = await this.streamDeckOrOff();
+                    // the default can change outside this page, so it is read at each visit
+                    this.settings = await this.api.settingsGet();
+                    this.instanceNames = (await this.api.instancesList()).map((instance) => instance.name);
+                    break;
                 case "about":
                     this.about = await this.api.aboutGet();
                     this.update = await this.checkUpdate();
@@ -215,6 +239,14 @@ export class SettingsStore {
             return await this.api.agentsStatus();
         } catch {
             return { enabled: false, hubUrl: "", pairingCommand: null, pairingJson: null };
+        }
+    }
+
+    private async streamDeckOrOff(): Promise<ControlsAccessView> {
+        try {
+            return await this.api.controlsStatus();
+        } catch {
+            return { enabled: false, url: "", pairing: null };
         }
     }
 
@@ -473,6 +505,30 @@ export class SettingsStore {
             this.agents = await this.api.agentsRotate();
         });
     }
+
+    // ---- stream deck ----
+
+    async setStreamDeckEnabled(on: boolean): Promise<void> {
+        await this.guard(async () => {
+            this.streamDeck = await this.api.controlsSetEnabled(on);
+        });
+    }
+
+    async rotateStreamDeck(): Promise<void> {
+        await this.guard(async () => {
+            this.streamDeck = await this.api.controlsRotate();
+        });
+    }
+
+    // the list shows what the settings then hold, so a refused change leaves it where it was
+    async setDefaultInstance(name: string | null): Promise<void> {
+        await this.guard(async () => {
+            await this.api.settingsSetDefaultInstance(name);
+            this.settings = await this.api.settingsGet();
+        });
+    }
+
+    // ---- pairing ----
 
     // The pairing text goes to the clipboard and nowhere else.
     async copyPairing(text: string): Promise<void> {

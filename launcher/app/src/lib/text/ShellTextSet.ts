@@ -42,6 +42,10 @@ export class ShellTextSet {
                     label: I18n.t("Agents"),
                 },
                 {
+                    id: "streamdeck",
+                    label: I18n.t("Stream Deck"),
+                },
+                {
                     id: "about",
                     label: I18n.t("About"),
                 },

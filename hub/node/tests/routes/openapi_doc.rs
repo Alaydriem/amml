@@ -57,7 +57,10 @@ impl Doc {
     }
 
     fn build(routes: Vec<RouteSpec>) -> Value {
-        let catalog = NodeCatalog { mods: vec![ModCatalog { module: "fake".to_owned(), tools: Vec::new(), routes }] };
+        let catalog = NodeCatalog {
+            mods: vec![ModCatalog { module: "fake".to_owned(), tools: Vec::new(), routes }],
+            controls: Vec::new(),
+        };
         OpenApiDoc::build(&[(InstanceId::new("alpha"), catalog)])
     }
 

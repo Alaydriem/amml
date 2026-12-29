@@ -12,6 +12,7 @@
         SettingsLayout,
         SettingsNav,
         SharedDataSettingsScreen,
+        StreamDeckSettingsScreen,
     } from "@amml/launcher-kit";
     import { getContext, onDestroy, untrack } from "svelte";
     import { LauncherApi } from "#lib/api/LauncherApi.ts";
@@ -109,6 +110,19 @@
                 oncopycommand={(text) => store.copyPairing(text)}
                 oncopyjson={(text) => store.copyPairing(text)}
                 onrotate={() => store.rotateAgents()}
+            />
+        {:else if store.section === "streamdeck" && store.streamDeck}
+            <StreamDeckSettingsScreen
+                enabled={store.streamDeck.enabled}
+                url={store.streamDeck.url}
+                pairing={store.streamDeck.pairing ?? undefined}
+                instances={store.instanceNames}
+                defaultInstance={store.settings?.defaultInstance ?? null}
+                text={store.texts.streamDeck}
+                onenabledchange={(on) => store.setStreamDeckEnabled(on)}
+                oncopypairing={(text) => store.copyPairing(text)}
+                onrotate={() => store.rotateStreamDeck()}
+                ondefaultchange={(name) => store.setDefaultInstance(name)}
             />
         {:else if store.section === "about" && store.about}
             <AboutSettingsScreen

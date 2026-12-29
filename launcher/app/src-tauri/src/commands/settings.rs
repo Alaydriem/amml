@@ -19,6 +19,14 @@ pub async fn settings_set_early_amml(session: State<'_, Arc<Session>>, on: bool)
 }
 
 #[tauri::command]
+pub async fn settings_set_default_instance(
+    session: State<'_, Arc<Session>>,
+    name: Option<String>,
+) -> Result<(), FaultView> {
+    Blocking::run(&session, move |s| s.set_default_instance(name)).await
+}
+
+#[tauri::command]
 pub async fn downloads_get(session: State<'_, Arc<Session>>) -> Result<DownloadsView, FaultView> {
     Blocking::run(&session, |s| s.downloads()).await
 }

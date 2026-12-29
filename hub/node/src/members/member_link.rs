@@ -1,15 +1,17 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use amml_hub_protocol::{Forwarded, HubHello, MemberRef, RegisterRequest, ReplyPost};
+use amml_hub_protocol::{ControlState, Forwarded, HubHello, MemberRef, RegisterRequest, ReplyPost, StatePost};
 use reqwest::StatusCode;
 use tokio_util::sync::CancellationToken;
 
-use super::{CallPool, MemberRoute};
+use super::{CallPool, MemberRoute, PostOutcome, StateLoop};
 use crate::node::{ExclusiveListener, HubRole, InstanceId, LinkEnd, LocalNode, NodeRunner, RoleCell};
 
 // A member's connection to the hub: the handshake, the registration, the long poll for calls and the heartbeat.
-// The heartbeat also notices a new catalog version of the local node and registers again with the new catalog.
+// The heartbeat also notices a new catalog version of the local node and registers again with the new catalog. The
+// control states go to the hub in a `StateLoop`.
 // A hub that does not answer a heartbeat for `STALL_AFTER` is stalled; while stalled the link tries the bind each
 // heartbeat and takes the port when the stalled process lets it go.
 pub struct MemberLink<L: LocalNode> {
@@ -21,6 +23,7 @@ pub struct MemberLink<L: LocalNode> {
     role: Arc<RoleCell>,
     cancel: CancellationToken,
     pool: CallPool,
+    registrations: AtomicU64,
 }
 
 impl<L: LocalNode> MemberLink<L> {
@@ -42,7 +45,8 @@ impl<L: LocalNode> MemberLink<L> {
         cancel: CancellationToken,
     ) -> Self {
         let base = format!("http://127.0.0.1:{hub_port}");
-        Self { client, base, hub_port, runner, id, role, cancel, pool: CallPool::new() }
+        let (pool, registrations) = (CallPool::new(), AtomicU64::new(0));
+        Self { client, base, hub_port, runner, id, role, cancel, pool, registrations }
     }
 
     // the client the links use: no proxy, the hub is on loopback. reqwest panics instead of failing when the build
@@ -65,9 +69,11 @@ impl<L: LocalNode> MemberLink<L> {
             Err(end) => return end,
         };
         self.role.set(HubRole::Member);
+        let states = StateLoop::new(Arc::clone(&self.runner));
         let end = tokio::select! {
             end = self.poll_loop() => end,
             end = self.heartbeat_loop(version) => end,
+            never = states.run(&self.registrations, |states| self.post_states(states)) => match never {},
             _ = self.cancel.cancelled() => {
                 self.unregister().await;
                 LinkEnd::Stopped
@@ -105,7 +111,10 @@ impl<L: LocalNode> MemberLink<L> {
             RegisterRequest { id: self.id.to_string(), pid: std::process::id(), catalog: self.runner.catalog().await };
         let sent = self.post(MemberRoute::REGISTER, &request, Self::CALL_WAIT).await;
         match sent {
-            Ok(response) if response.status() == StatusCode::OK => Ok(version),
+            Ok(response) if response.status() == StatusCode::OK => {
+                self.registrations.fetch_add(1, Ordering::Relaxed);
+                Ok(version)
+            }
             Ok(response) if response.status() == StatusCode::CONFLICT => Err(LinkEnd::Taken),
             Ok(response) => {
                 curia::warn!("the hub refused the registration", { status: response.status().as_u16() });
@@ -184,6 +193,17 @@ impl<L: LocalNode> MemberLink<L> {
                     return LinkEnd::TakeOver(listener);
                 }
             }
+        }
+    }
+
+    // `404` is a hub without the state route, or one that does not know this member
+    async fn post_states(&self, states: Vec<ControlState>) -> PostOutcome {
+        let post = StatePost { id: self.id.to_string(), states };
+        match self.post(MemberRoute::STATE, &post, Self::CALL_WAIT).await {
+            Ok(response) if response.status() == StatusCode::NO_CONTENT => PostOutcome::Sent,
+            Ok(response) if response.status() == StatusCode::NOT_FOUND => PostOutcome::NoRoute,
+            Ok(response) if response.status().is_client_error() => PostOutcome::Refused(response.status().as_u16()),
+            Ok(_) | Err(_) => PostOutcome::Failed,
         }
     }
 
