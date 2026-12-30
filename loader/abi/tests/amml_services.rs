@@ -155,6 +155,8 @@ fn actor_table() -> AmmlActorTable {
         build_delay: None,
         max_pick_range: None,
         hit_result: None,
+        locator_bar: None,
+        unique_id: None,
     }
 }
 

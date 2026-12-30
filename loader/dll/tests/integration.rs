@@ -54,6 +54,7 @@ mod lighting_table;
 mod loader_log;
 mod loader_settings;
 mod locator_bar_adapter;
+mod locator_bar_reader;
 mod look_move_adapter;
 mod map_color;
 mod mesh_layouts;

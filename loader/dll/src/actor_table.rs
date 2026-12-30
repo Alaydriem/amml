@@ -1,16 +1,16 @@
 use std::ffi::c_void;
 
 use amml_abi::{
-    AmmlAabb, AmmlActorTable, AmmlBlockPos, AmmlFace, AmmlGameType, AmmlHitResult, AmmlPermissionLevel, AmmlRotation,
-    AmmlStatus, AmmlStr, AmmlVec3,
+    AmmlAabb, AmmlActorTable, AmmlBlockPos, AmmlFace, AmmlGameType, AmmlHitResult, AmmlLocatorEntry,
+    AmmlPermissionLevel, AmmlRotation, AmmlStatus, AmmlStr, AmmlVec3,
 };
 
-use crate::{ActorAdapter, Boundary, GameModeAdapter, LoaderState};
+use crate::{ActorAdapter, Boundary, GameModeAdapter, LoaderState, LocatorBarReader};
 
-const TABLE_VERSION: u32 = 6;
+const TABLE_VERSION: u32 = 7;
 
 pub(crate) static ACTOR: AmmlActorTable = AmmlActorTable {
-    size: AmmlActorTable::SIZE_V6,
+    size: AmmlActorTable::SIZE_V7,
     version: TABLE_VERSION,
     is_alive: ActorTable::is_alive,
     position: Some(ActorTable::position),
@@ -30,6 +30,8 @@ pub(crate) static ACTOR: AmmlActorTable = AmmlActorTable {
     build_delay: Some(ActorTable::build_delay),
     max_pick_range: Some(ActorTable::max_pick_range),
     hit_result: Some(ActorTable::hit_result),
+    locator_bar: Some(ActorTable::locator_bar),
+    unique_id: Some(ActorTable::unique_id),
 };
 
 /// The actor table behind `AmmlServices::actor`, and its `extern "C"` functions. Each function checks its
@@ -143,6 +145,39 @@ impl ActorTable {
 
     unsafe extern "C" fn hit_result(player: *const c_void, out: *mut AmmlHitResult) -> AmmlStatus {
         Self::game_mode_read(out, |adapter| adapter.hit_result(player))
+    }
+
+    unsafe extern "C" fn locator_bar(
+        player: *const c_void,
+        out: *mut AmmlLocatorEntry,
+        capacity: u32,
+        count: *mut u32,
+    ) -> AmmlStatus {
+        Boundary::guard(|| {
+            if out.is_null() || count.is_null() {
+                return AmmlStatus::INVALID_ARGUMENT;
+            }
+            let room = (capacity as usize).min(LocatorBarReader::CAPACITY);
+            // SAFETY: `out` is non-null and aligned for `AmmlLocatorEntry`, and the caller promises `capacity` entries
+            // are writable; `room` is not more.
+            unsafe { out.write_bytes(0, room) };
+            // SAFETY: as above, and the `room` entries are initialised: all zero bytes are a valid entry.
+            let entries = unsafe { std::slice::from_raw_parts_mut(out, room) };
+            let adapter = ActorAdapter::get().ok_or(AmmlStatus::NOT_AVAILABLE);
+            match adapter.and_then(|adapter| adapter.locator_bar(player, entries)) {
+                Ok(written) => {
+                    // SAFETY: `count` is non-null and the caller promises it is writable. `written` is at most
+                    // `room`, so it fits.
+                    unsafe { count.write(written as u32) };
+                    AmmlStatus::OK
+                }
+                Err(status) => status,
+            }
+        })
+    }
+
+    unsafe extern "C" fn unique_id(player: *const c_void, out: *mut i64) -> AmmlStatus {
+        Self::read(out, |adapter| adapter.unique_id(player))
     }
 
     // The index of the live mod `module`.

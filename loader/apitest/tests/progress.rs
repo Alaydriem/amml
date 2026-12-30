@@ -80,3 +80,19 @@ fn a_reset_forgets_every_step() {
     assert_eq!(progress.missing().len(), Step::ALL.len());
     assert_eq!(progress.tick(), 1);
 }
+
+#[test]
+fn apitest_ok_needs_the_player_reads() {
+    let progress = Progress::new();
+    for step in Step::ALL.into_iter().filter(|step| *step != Step::PlayerReads) {
+        progress.set(step);
+    }
+    ticks(&progress);
+
+    assert!(!progress.try_pass());
+    assert_eq!(progress.missing(), vec!["player_reads"]);
+
+    progress.set(Step::PlayerReads);
+
+    assert!(progress.try_pass());
+}

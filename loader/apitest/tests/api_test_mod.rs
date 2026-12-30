@@ -6,7 +6,7 @@ use amml_api::amml_abi::{
     WorldJoined, WorldLeft,
 };
 use amml_api::testing::{FakeClient, FakeGame, FakeWindow};
-use amml_api::{AmmlMod, Area, HookOrder, Screen};
+use amml_api::{ActorUniqueId, AmmlMod, Area, HookOrder, Screen};
 use amml_apitest::{ApiTestMod, OverlayChecks, amml_mod_disable, amml_mod_enable, amml_mod_load};
 
 use crate::support::{WarpD3d12Surface, WarpSurface};
@@ -193,6 +193,7 @@ fn in_world() -> FakeClient {
         mouse_captured: Some(true),
         pause_on_focus_lost: true,
         player_alive: Some(true),
+        unique_id: Some(ActorUniqueId(77)),
         ..FakeClient::default()
     }
 }
@@ -297,6 +298,8 @@ fn a_full_session_logs_every_step_then_apitest_ok() {
     let logs = fake.logs();
     assert_eq!(kept(&logs, &expected), expected.map(String::from).to_vec(), "{logs:#?}");
     let ok = logs.iter().position(|line| line.starts_with("info apitest ok")).expect("apitest ok");
+    let reads = logs.iter().position(|line| line == "info player reads ok own=77 samples=10").expect("player reads");
+    assert!(reads < ok, "{logs:#?}");
     let pause = logs.iter().position(|line| line == "info pause opened top_screen=Pause").unwrap();
     assert!(ok > pause, "{logs:#?}");
     assert!(logs.iter().any(|line| line.starts_with("info gamepad polls skipped count=")), "{logs:#?}");

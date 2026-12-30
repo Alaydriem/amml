@@ -1464,3 +1464,33 @@ fn biome_tint_needs_every_entry() {
         assert_eq!(row.missing, vec![*missing]);
     }
 }
+
+#[test]
+fn the_locator_bar_row_needs_the_list_and_the_position() {
+    assert_eq!(
+        entries_of("actor.locator_bar"),
+        [
+            "ClientInstance.getLocalPlayer",
+            "LocalPlayer.mClientLocatorBar",
+            "ClientLocatorBar.listHead",
+            "ClientLocatorBar.nodeWaypoint",
+            "ClientWaypoint.mColor",
+            "ClientWaypoint.mColorEngaged",
+            "ClientWaypoint.mVisible",
+            "ClientEntityWaypoint.vtable",
+            "ClientEntityWaypoint.mActorId",
+            "ClientWaypoint.mPosition",
+            "ClientWaypoint.mDimension",
+            "ClientWaypoint.mPositionAuthority",
+        ]
+    );
+    let need = AdapterCatalog::needs().iter().find(|need| need.id == "actor.locator_bar").unwrap();
+    assert_eq!((need.kind, need.version), (NeedKind::Area, 1));
+}
+
+#[test]
+fn the_unique_id_row_needs_the_entity_context() {
+    assert_eq!(entries_of("actor.unique_id"), ["Actor.mEntityContext", "ActorUniqueIDComponent.typeId"]);
+    let need = AdapterCatalog::needs().iter().find(|need| need.id == "actor.unique_id").unwrap();
+    assert_eq!((need.kind, need.version), (NeedKind::Area, 1));
+}

@@ -1,8 +1,8 @@
 use core::ffi::c_void;
 
 use crate::{
-    AmmlAabb, AmmlBlockPos, AmmlFace, AmmlGameType, AmmlHitResult, AmmlPermissionLevel, AmmlRotation, AmmlStatus,
-    AmmlStr, AmmlVec3,
+    AmmlAabb, AmmlBlockPos, AmmlFace, AmmlGameType, AmmlHitResult, AmmlLocatorEntry, AmmlPermissionLevel, AmmlRotation,
+    AmmlStatus, AmmlStr, AmmlVec3,
 };
 
 /// Gives 1 in `out` while the actor `player` is alive, 0 when it is dead. `player` is a local player handle that
@@ -64,6 +64,18 @@ pub type ActorBuildDelayFn = unsafe extern "C" fn(player: *const c_void, out: *m
 /// `player.pick_range`.
 pub type ActorPickRangeFn = unsafe extern "C" fn(player: *const c_void, out: *mut f32) -> AmmlStatus;
 
+/// Writes the visible entity waypoints of the locator bar of the local player `player` to `out`, at most `capacity`
+/// (further ones are left out), and their number to `count`. `out` and `count` hold a result only for `OK`. Game
+/// thread only. Area `actor.locator_bar`.
+pub type ActorLocatorBarFn = unsafe extern "C" fn(
+    player: *const c_void,
+    out: *mut AmmlLocatorEntry,
+    capacity: u32,
+    count: *mut u32,
+) -> AmmlStatus;
+/// Gives the unique id of the actor `player` in `out`. Game thread only. Area `actor.unique_id`.
+pub type ActorUniqueIdFn = unsafe extern "C" fn(player: *const c_void, out: *mut i64) -> AmmlStatus;
+
 /// The actor functions of `AmmlServices` (area `actor.read`). The table only grows: a function added later is
 /// appended, `size` and `version` grow, and a reader calls a function only when `size` covers it.
 #[repr(C)]
@@ -90,6 +102,10 @@ pub struct AmmlActorTable {
     pub max_pick_range: Option<ActorPickRangeFn>,
     /// From v6.
     pub hit_result: Option<ActorHitResultFn>,
+    /// From v7.
+    pub locator_bar: Option<ActorLocatorBarFn>,
+    /// From v7.
+    pub unique_id: Option<ActorUniqueIdFn>,
 }
 
 impl AmmlActorTable {
@@ -105,6 +121,8 @@ impl AmmlActorTable {
     pub const SIZE_V5: u32 = 144;
     /// `size` of a v6 actor table: v5 plus `hit_result`.
     pub const SIZE_V6: u32 = 152;
+    /// `size` of a v7 actor table: v6 plus `locator_bar` and `unique_id`.
+    pub const SIZE_V7: u32 = 168;
 
     /// A copy of the table at `table`, read as far as its own `size` covers; a later field is `None`. A null
     /// table, or one shorter than v1, gives `None`.
@@ -132,4 +150,4 @@ impl AmmlActorTable {
     }
 }
 
-const _: () = assert!(core::mem::size_of::<AmmlActorTable>() == AmmlActorTable::SIZE_V6 as usize);
+const _: () = assert!(core::mem::size_of::<AmmlActorTable>() == AmmlActorTable::SIZE_V7 as usize);

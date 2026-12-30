@@ -9,12 +9,13 @@ use amml_abi::{
     AmmlContainerEntry, AmmlCoreTable, AmmlCursorClip, AmmlD3d12Surface, AmmlDirKind, AmmlDrawSurface, AmmlEventsTable,
     AmmlHand, AmmlHitResult, AmmlInputBlocks, AmmlInputMode, AmmlInputTable, AmmlInventoryMove, AmmlInventoryTable,
     AmmlItemDraw, AmmlItemDrawFlags, AmmlItemSnapshot, AmmlLeaseMode, AmmlLeaseRequest, AmmlLeaseState,
-    AmmlLightSource, AmmlLightingTable, AmmlLogLevel, AmmlMenu, AmmlMeshId, AmmlModifiers, AmmlMouseButton,
-    AmmlMoveIntent, AmmlNetworkTable, AmmlOptionKey, AmmlOptionsTable, AmmlOtherLeases, AmmlOverlayTable, AmmlPoint,
-    AmmlPose, AmmlProjection, AmmlRect, AmmlRegistryTable, AmmlRenderTable, AmmlRequestOptions, AmmlRotation,
-    AmmlScreen, AmmlScreenKind, AmmlServices, AmmlShapeOp, AmmlShotLayers, AmmlSize, AmmlSlotAt, AmmlStartWorldOutcome,
-    AmmlStatus, AmmlStr, AmmlTextAlign, AmmlTextureId, AmmlTextureSource, AmmlUiProfile, AmmlUiTable, AmmlUv, AmmlVec3,
-    AmmlWindowTable, AmmlWorldInfo, AmmlWorldTable, AmmlWorldText, EventCallbackFn,
+    AmmlLightSource, AmmlLightingTable, AmmlLocatorEntry, AmmlLogLevel, AmmlMenu, AmmlMeshId, AmmlModifiers,
+    AmmlMouseButton, AmmlMoveIntent, AmmlNetworkTable, AmmlOptionKey, AmmlOptionsTable, AmmlOtherLeases,
+    AmmlOverlayTable, AmmlPoint, AmmlPose, AmmlProjection, AmmlRect, AmmlRegistryTable, AmmlRenderTable,
+    AmmlRequestOptions, AmmlRotation, AmmlScreen, AmmlScreenKind, AmmlServices, AmmlShapeOp, AmmlShotLayers, AmmlSize,
+    AmmlSlotAt, AmmlStartWorldOutcome, AmmlStatus, AmmlStr, AmmlTextAlign, AmmlTextureId, AmmlTextureSource,
+    AmmlUiProfile, AmmlUiTable, AmmlUv, AmmlVec3, AmmlWindowTable, AmmlWorldInfo, AmmlWorldTable, AmmlWorldText,
+    EventCallbackFn,
 };
 use amml_abi::{AmmlAabb, AmmlActorTarget, AmmlCameraKind, AmmlGameType, AmmlPermissionLevel};
 use amml_abi::{AmmlBiomeTint, AmmlBlockGrid, AmmlMeshBuilt, AmmlMeshGroup, AmmlMesherOptions};
@@ -178,8 +179,8 @@ impl FakeTables {
             copy_back_buffer_d3d12: Some(Self::overlay_copy_back_buffer_d3d12),
         });
         let actor = Box::new(AmmlActorTable {
-            size: AmmlActorTable::SIZE_V6,
-            version: 6,
+            size: AmmlActorTable::SIZE_V7,
+            version: 7,
             is_alive: Self::actor_is_alive,
             position: Some(Self::actor_position),
             eye_position: Some(Self::actor_eye_position),
@@ -198,6 +199,8 @@ impl FakeTables {
             build_delay: Some(Self::actor_build_delay),
             max_pick_range: Some(Self::actor_max_pick_range),
             hit_result: Some(Self::actor_hit_result),
+            locator_bar: Some(Self::actor_locator_bar),
+            unique_id: Some(Self::actor_unique_id),
         });
         let v2 = services_size >= AmmlServices::SIZE_V2;
         let v3 = services_size >= AmmlServices::SIZE_V3;
@@ -1967,6 +1970,38 @@ impl FakeTables {
     unsafe extern "C" fn actor_hit_result(player: *const c_void, out: *mut AmmlHitResult) -> AmmlStatus {
         match Self::actor_check_in(player, Area::PLAYER_HIT_RESULT).map(|(_, fake)| fake.hit_result) {
             Ok(Some(hit)) => Self::write(out, AmmlHitResult::from(hit)),
+            Ok(None) => AmmlStatus::NOT_AVAILABLE,
+            Err(status) => status,
+        }
+    }
+
+    // The first `capacity` entries of the fake client, as the loader leaves out the ones past it.
+    unsafe extern "C" fn actor_locator_bar(
+        player: *const c_void,
+        out: *mut AmmlLocatorEntry,
+        capacity: u32,
+        count: *mut u32,
+    ) -> AmmlStatus {
+        if out.is_null() || count.is_null() {
+            return AmmlStatus::INVALID_ARGUMENT;
+        }
+        match Self::actor_check_in(player, Area::ACTOR_LOCATOR_BAR) {
+            Ok((_, fake)) => {
+                let mut written = 0u32;
+                for (entry, index) in fake.locator_bar.into_iter().zip(0..capacity) {
+                    // SAFETY: the caller promises `out` is writable for `capacity` entries, and `index < capacity`.
+                    unsafe { out.add(index as usize).write(AmmlLocatorEntry::from(entry)) };
+                    written = index + 1;
+                }
+                Self::write(count, written)
+            }
+            Err(status) => status,
+        }
+    }
+
+    unsafe extern "C" fn actor_unique_id(player: *const c_void, out: *mut i64) -> AmmlStatus {
+        match Self::actor_check_in(player, Area::ACTOR_UNIQUE_ID).map(|(_, fake)| fake.unique_id) {
+            Ok(Some(value)) => Self::write(out, value.0),
             Ok(None) => AmmlStatus::NOT_AVAILABLE,
             Err(status) => status,
         }

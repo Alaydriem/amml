@@ -476,3 +476,22 @@ fn a_listener_that_leaves_during_the_draw_leaves_no_tag_behind() {
     let plain = WaypointTags::pack([0.2, 0.4, 0.6, 1.0]);
     assert_eq!(BLITS.lock().unwrap().iter().map(|blit| blit.5).collect::<Vec<_>>(), [plain, 0xFFFF_FFFF]);
 }
+
+#[test]
+fn more_waypoints_than_a_frame_tags_change_no_colour() {
+    let harness = start();
+    ACTION.store(0, Ordering::SeqCst);
+    let specs: Vec<Spec> = (0..=WaypointTags::CAPACITY as i64)
+        .map(|actor| Spec { actor: Some(actor), visible: true, color: color_bytes([0.2, 0.4, 0.6, 1.0], 1, 0x11) })
+        .collect();
+    let waypoints = world(&specs);
+    let before = colors_of(&waypoints);
+    listen(&harness);
+
+    render();
+
+    let plain = WaypointTags::pack([0.2, 0.4, 0.6, 1.0]);
+    assert_eq!(*READ_COLORS.lock().unwrap(), vec![plain; 257]);
+    assert_eq!(colors_of(&waypoints), before);
+    assert_eq!(UiFlags::load(), UiFlags::LOCATOR);
+}

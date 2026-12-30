@@ -1383,6 +1383,30 @@ static UI_LOCATOR_BAR_ICON: [AdapterShape; 1] = AdapterShape::single(
         "ClientEntityWaypoint.mActorId",
     ],
 );
+// The waypoints of the local player's locator bar: the list, the colour, visible flag, position, dimension and
+// position authority flag of a waypoint, and the actor id of an entity waypoint with the vtable that tells it from
+// other waypoints.
+static ACTOR_LOCATOR_BAR: [AdapterShape; 1] = AdapterShape::single(
+    "default",
+    &[
+        "ClientInstance.getLocalPlayer",
+        "LocalPlayer.mClientLocatorBar",
+        "ClientLocatorBar.listHead",
+        "ClientLocatorBar.nodeWaypoint",
+        "ClientWaypoint.mColor",
+        "ClientWaypoint.mColorEngaged",
+        "ClientWaypoint.mVisible",
+        "ClientEntityWaypoint.vtable",
+        "ClientEntityWaypoint.mActorId",
+        "ClientWaypoint.mPosition",
+        "ClientWaypoint.mDimension",
+        "ClientWaypoint.mPositionAuthority",
+    ],
+);
+// The `ActorUniqueID` of an actor, read from its `ActorUniqueIDComponent` through the entt registry and entity id of
+// its entity context.
+static ACTOR_UNIQUE_ID: [AdapterShape; 1] =
+    AdapterShape::single("default", &["Actor.mEntityContext", "ActorUniqueIDComponent.typeId"]);
 // The chat line constructor and the layout of a `GuiMessage`: its size and the type, username, full string, filtered full
 // string (with its engaged byte) and author id. One shape per constructor argument list (`GuiMessage.ctorShape`): the 70.x
 // list comes first, and the first shape that resolves wins. Each constructor entry is guarded by `GuiMessage.ctorShape`:
@@ -1551,7 +1575,7 @@ static NETWORK_PACKET_WIRE: [AdapterShape; 1] = AdapterShape::single(
     ],
 );
 
-static NEEDS: [AdapterNeed; 160] = [
+static NEEDS: [AdapterNeed; 162] = [
     AdapterNeed::event("frame.update", &FRAME_UPDATE),
     AdapterNeed::event("client.tick", &CLIENT_TICK),
     AdapterNeed::event_at("client.game_tick", 2, &CLIENT_GAME_TICK),
@@ -1646,6 +1670,8 @@ static NEEDS: [AdapterNeed; 160] = [
     AdapterNeed::area("actor.game_type", &ACTOR_GAME_TYPE),
     AdapterNeed::area("actor.permission", &ACTOR_PERMISSION),
     AdapterNeed::area("actor.look_write", &ACTOR_LOOK_WRITE),
+    AdapterNeed::area("actor.locator_bar", &ACTOR_LOCATOR_BAR),
+    AdapterNeed::area("actor.unique_id", &ACTOR_UNIQUE_ID),
     AdapterNeed::area("world.sky_darken", &WORLD_SKY_DARKEN),
     AdapterNeed::area("world.chunk_read", &WORLD_CHUNK_READ),
     AdapterNeed::area("world.map_color", &WORLD_MAP_COLOR),

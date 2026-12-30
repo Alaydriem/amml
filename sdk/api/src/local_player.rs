@@ -2,13 +2,13 @@ use std::ffi::c_void;
 use std::marker::PhantomData;
 
 use amml_abi::{
-    AmmlAabb, AmmlActorTable, AmmlGameType, AmmlHitResult, AmmlInventoryTable, AmmlPermissionLevel, AmmlRotation,
-    AmmlVec3, AmmlWorldTable,
+    AmmlAabb, AmmlActorTable, AmmlGameType, AmmlHitResult, AmmlInventoryTable, AmmlLocatorEntry, AmmlPermissionLevel,
+    AmmlRotation, AmmlVec3, AmmlWorldTable,
 };
 
 use crate::{
-    Aabb, ApiError, BlockSource, Dimension, GameMode, GameType, Hand, HitResult, Inventory, ItemView, PermissionLevel,
-    Rotation, Vec3,
+    Aabb, ActorUniqueId, ApiError, BlockSource, Dimension, GameMode, GameType, Hand, HitResult, Inventory, ItemView,
+    LocatorEntry, PermissionLevel, Rotation, Vec3,
 };
 
 /// The local player of a `Client`, as an opaque handle. Two values are equal when they name the same
@@ -27,6 +27,9 @@ pub struct LocalPlayer<'f> {
 }
 
 impl<'f> LocalPlayer<'f> {
+    /// The most entries one `locator_bar` read gives.
+    pub const LOCATOR_MAX: usize = 256;
+
     pub(crate) fn new(
         handle: *const c_void,
         actor: Option<AmmlActorTable>,
@@ -204,6 +207,35 @@ impl<'f> LocalPlayer<'f> {
         #[allow(unsafe_code)]
         let status = unsafe { read(self.handle, &mut out) };
         status.is_ok().then(|| HitResult::from(out))
+    }
+
+    /// Replaces the content of `out` with the visible entity waypoints of the player's locator bar, at most
+    /// `LOCATOR_MAX`. A buffer with that capacity is never reallocated. On an error `out` is empty. Game thread.
+    /// `Err(NotAvailable)` without the area or on a loader before actor table v7. Area `actor.locator_bar`
+    /// (`Area::ACTOR_LOCATOR_BAR`).
+    pub fn locator_bar(&self, out: &mut Vec<LocatorEntry>) -> Result<(), ApiError> {
+        out.clear();
+        let read = self.actor.and_then(|table| table.locator_bar).ok_or(ApiError::NotAvailable)?;
+        let mut entries = [AmmlLocatorEntry::default(); Self::LOCATOR_MAX];
+        let mut count = 0u32;
+        // SAFETY: the loader checks the handle before it reads game memory, `entries` is a live local with room for
+        // the capacity given, and `count` is a live local.
+        #[allow(unsafe_code)]
+        let status = unsafe { read(self.handle, entries.as_mut_ptr(), Self::LOCATOR_MAX as u32, &mut count) };
+        ApiError::check(status)?;
+        out.extend(entries.iter().take(count as usize).copied().map(LocatorEntry::from));
+        Ok(())
+    }
+
+    /// The unique id of the player, the one the player list and the locator bar give. Game thread. Area
+    /// `actor.unique_id` (`Area::ACTOR_UNIQUE_ID`).
+    pub fn unique_id(&self) -> Option<ActorUniqueId> {
+        let read = self.actor?.unique_id?;
+        let mut out = 0i64;
+        // SAFETY: the loader checks the handle before it reads game memory, and `out` is a live local.
+        #[allow(unsafe_code)]
+        let status = unsafe { read(self.handle, &mut out) };
+        status.is_ok().then_some(ActorUniqueId(out))
     }
 
     /// The health of the player, in half hearts as the game counts them. Area `actor.health`

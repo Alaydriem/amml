@@ -8,6 +8,7 @@ pub enum Step {
     TitleScreen,
     WorldJoined,
     ClientReads,
+    PlayerReads,
     HudHidden,
     HudShown,
     MouseReleased,
@@ -38,7 +39,7 @@ pub enum Step {
 
 impl Step {
     /// Every step, in run order.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Listening,
         Self::ModsLoaded,
         Self::ProviderReady,
@@ -46,6 +47,7 @@ impl Step {
         Self::TitleScreen,
         Self::WorldJoined,
         Self::ClientReads,
+        Self::PlayerReads,
         Self::HudHidden,
         Self::HudShown,
         Self::MouseReleased,
@@ -101,6 +103,7 @@ impl Step {
             Self::TitleScreen => "title_screen",
             Self::WorldJoined => "world_joined",
             Self::ClientReads => "client_reads",
+            Self::PlayerReads => "player_reads",
             Self::HudHidden => "hud_hidden",
             Self::HudShown => "hud_shown",
             Self::MouseReleased => "mouse_released",

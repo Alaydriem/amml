@@ -1,6 +1,7 @@
 use crate::testing::{FakeActivity, FakeWorld};
 use crate::{
-    Aabb, CameraKind, GameType, HitResult, PermissionLevel, Rotation, Screen, StartWorldOutcome, Vec3, WorldInfo,
+    Aabb, ActorUniqueId, CameraKind, GameType, HitResult, LocatorEntry, PermissionLevel, Rotation, Screen,
+    StartWorldOutcome, Vec3, WorldInfo,
 };
 
 /// The client a `FakeGame` serves after `set_client`: what the `Client` reads give. `mouse_captured`
@@ -62,6 +63,10 @@ pub struct FakeClient {
     pub max_pick_range: Option<f32>,
     /// What `LocalPlayer::hit_result` gives (needs `Area::PLAYER_HIT_RESULT`).
     pub hit_result: Option<HitResult>,
+    /// What `LocalPlayer::locator_bar` gives, in order (needs `Area::ACTOR_LOCATOR_BAR`).
+    pub locator_bar: Vec<LocatorEntry>,
+    /// What `LocalPlayer::unique_id` gives (needs `Area::ACTOR_UNIQUE_ID`).
+    pub unique_id: Option<ActorUniqueId>,
 }
 
 impl Default for FakeClient {
@@ -99,6 +104,8 @@ impl Default for FakeClient {
             build_delay: None,
             max_pick_range: None,
             hit_result: None,
+            locator_bar: Vec::new(),
+            unique_id: None,
         }
     }
 }

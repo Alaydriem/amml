@@ -139,7 +139,7 @@ fn the_areas_are_offered_and_the_build_area_keeps_the_sim_tick() {
     assert!(harness.state.areas().is_available(GameModeAdapter::PICK_RANGE, 1));
     assert!(harness.state.areas().is_available(GameModeAdapter::HIT_RESULT, 1));
     assert_eq!(UseBuildDetours::flags() & UseBuildDetours::SIM_TICK, UseBuildDetours::SIM_TICK);
-    assert_eq!(table(&harness).size, AmmlActorTable::SIZE_V6);
+    assert_eq!(table(&harness).size, AmmlActorTable::SIZE_V7);
 }
 
 #[test]

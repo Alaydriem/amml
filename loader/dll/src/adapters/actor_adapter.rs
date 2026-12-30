@@ -2,12 +2,15 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use amml_abi::{AmmlAabb, AmmlGameType, AmmlPermissionLevel, AmmlRotation, AmmlStatus, AmmlVec3};
+use amml_abi::{AmmlAabb, AmmlGameType, AmmlLocatorEntry, AmmlPermissionLevel, AmmlRotation, AmmlStatus, AmmlVec3};
 use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
 
 use amml_msvc::MemberCall;
 
-use crate::{AabbShapeLayout, ClientAdapter, HandleStamp, LoaderState, PermissionShape, RotationComponentLayout};
+use crate::{
+    AabbShapeLayout, ActorsInAdapter, ClientAdapter, EnttLookup, HandleStamp, LoaderState, LocatorBarReader,
+    ObjectRead, PermissionShape, RotationComponentLayout,
+};
 
 static ADAPTER: OnceLock<ActorAdapter> = OnceLock::new();
 
@@ -33,8 +36,9 @@ type AbilitiesFn = unsafe extern "C" fn(*mut c_void, *mut usize) -> *mut usize;
 /// `void Actor::setYHeadRotations(float, float)`: rcx the actor, the head yaw in xmm1, the previous head yaw in xmm2.
 type HeadRotationsFn = unsafe extern "C" fn(*mut c_void, f32, f32);
 
-/// The `actor.read`, `actor.health`, `actor.game_type`, `actor.permission` and `actor.look_write` areas: reads and
-/// the look write of the local player of the primary client through its Actor vtable and component pointers.
+/// The `actor.read`, `actor.health`, `actor.game_type`, `actor.permission`, `actor.look_write`, `actor.locator_bar`
+/// and `actor.unique_id` areas: reads and the look write of the local player of the primary client through its Actor
+/// vtable and component pointers.
 ///
 /// Every call needs the game gate open (`NOT_READY`), the area offered (`NOT_AVAILABLE`), the game thread and a
 /// player handle that is the current local player of the primary client (`REFUSED`). The handle is checked again
@@ -48,6 +52,9 @@ type HeadRotationsFn = unsafe extern "C" fn(*mut c_void, f32, f32);
 ///
 /// The permission level has two shapes, picked once by which catalog shape resolved: the getter (26.63), or the byte
 /// of the abilities component (70.x). The loader logs `actor permission read` once per world with the shape and value.
+///
+/// The locator bar is read by `LocatorBarReader`. The unique id is the `ActorUniqueIDComponent` (one `int64`) of the
+/// player's entity, read with `EnttLookup` and no game call.
 pub struct ActorAdapter {
     state: &'static LoaderState,
     // Slot of the Actor vtable.
@@ -76,6 +83,9 @@ pub struct ActorAdapter {
     get_permission: Option<usize>,
     get_abilities: Option<usize>,
     permission_at: Option<usize>,
+    // The reader of the locator bar, and the entt type id of `ActorUniqueIDComponent`.
+    locator_bar: Option<LocatorBarReader>,
+    unique_id_type: Option<u32>,
     // The world epoch whose position was measured last, and whose permission was logged last.
     measured: AtomicU64,
     permission_logged: AtomicU64,
@@ -87,7 +97,20 @@ impl ActorAdapter {
     pub const GAME_TYPE: &'static str = "actor.game_type";
     pub const PERMISSION: &'static str = "actor.permission";
     pub const LOOK_WRITE: &'static str = "actor.look_write";
-    const AREAS: [&'static str; 5] = [Self::READ, Self::HEALTH, Self::GAME_TYPE, Self::PERMISSION, Self::LOOK_WRITE];
+    pub const LOCATOR_BAR: &'static str = "actor.locator_bar";
+    pub const UNIQUE_ID: &'static str = "actor.unique_id";
+    const AREAS: [&'static str; 7] = [
+        Self::READ,
+        Self::HEALTH,
+        Self::GAME_TYPE,
+        Self::PERMISSION,
+        Self::LOOK_WRITE,
+        Self::LOCATOR_BAR,
+        Self::UNIQUE_ID,
+    ];
+    // An `ActorUniqueIDComponent` is one `int64`; this value means that the id is not set.
+    const UNIQUE_ID_SIZE: usize = 8;
+    const UNIQUE_ID_UNSET: i64 = -1;
     const AREA_VERSION: u32 = 1;
     // The reads appended in version 2 of the area.
     const READS_VERSION: u32 = 2;
@@ -108,7 +131,7 @@ impl ActorAdapter {
     /// gives the catalog rows.
     pub fn install(state: &'static LoaderState) -> Vec<Availability> {
         let resolved = |name: &str| state.table().get(&EntryId(name.to_string())).is_some();
-        let rows: Vec<Availability> = AdapterCatalog::availability(&resolved)
+        let mut rows: Vec<Availability> = AdapterCatalog::availability(&resolved)
             .into_iter()
             .filter(|row| row.kind == NeedKind::Area && Self::AREAS.contains(&row.id))
             .collect();
@@ -139,9 +162,18 @@ impl ActorAdapter {
             get_permission: slot("Player.getPlayerPermissionLevel").filter(|address| *address != 0),
             get_abilities: slot("Player.getAbilitiesComponent").filter(|address| *address != 0),
             permission_at: slot("AbilitiesComponent.mPlayerPermissions"),
+            locator_bar: LocatorBarReader::from_state(state),
+            unique_id_type: state.resolve("ActorUniqueIDComponent.typeId").ok().and_then(|id| u32::try_from(id).ok()),
             measured: AtomicU64::new(0),
             permission_logged: AtomicU64::new(0),
         };
+        // The catalog row can resolve while the entries do not fit together.
+        if adapter.locator_bar.is_none() {
+            for row in rows.iter_mut().filter(|row| row.id == Self::LOCATOR_BAR && row.shape.is_some()) {
+                row.shape = None;
+                row.missing = vec!["a layout"];
+            }
+        }
         if ADAPTER.set(adapter).is_err() {
             curia::warn!("the actor adapter is already installed");
             return rows;
@@ -222,6 +254,41 @@ impl ActorAdapter {
         let [min_x, min_y, min_z, max_x, max_y, max_z] =
             unsafe { std::ptr::with_exposed_provenance::<AabbShapeLayout>(shape).read_unaligned() }.aabb;
         Ok(AmmlAabb { min: AmmlVec3 { x: min_x, y: min_y, z: min_z }, max: AmmlVec3 { x: max_x, y: max_y, z: max_z } })
+    }
+
+    /// Writes the visible entity waypoints of the locator bar of `player` to `out` and gives their number, as
+    /// `LocatorBarReader::read` does.
+    pub fn locator_bar(&self, player: *const c_void, out: &mut [AmmlLocatorEntry]) -> Result<usize, AmmlStatus> {
+        let player = self.enter_in(player, Self::LOCATOR_BAR, 1)?;
+        let reader = self.locator_bar.as_ref().ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        // SAFETY: `player` is the live local player of the primary client, on the game thread (`enter_in`).
+        unsafe { reader.read(player, out) }
+    }
+
+    /// The unique id of `player`, from the `ActorUniqueIDComponent` of its entity. `NOT_AVAILABLE` when the entity
+    /// has no such component or the id is not set.
+    pub fn unique_id(&self, player: *const c_void) -> Result<i64, AmmlStatus> {
+        let player = self.enter_in(player, Self::UNIQUE_ID, 1)?;
+        let type_id = self.unique_id_type.ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        let context_at = self.entity_context_at.ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        let context = player.checked_add(context_at).ok_or(AmmlStatus::FAILED)?;
+        // SAFETY: the live local player holds its `EntityContext` by value at the entry's offset.
+        let (registry, entity) = unsafe {
+            (
+                ObjectRead::pointer(context, ActorsInAdapter::CONTEXT_ENTT_AT),
+                ObjectRead::value::<u32>(context, ActorsInAdapter::CONTEXT_ENTITY_AT),
+            )
+        };
+        let (registry, entity) = registry.zip(entity).ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        // SAFETY: a non-null entt registry of the live player, on the game thread.
+        let storage = unsafe { EnttLookup::storage(std::ptr::with_exposed_provenance(registry), type_id) }
+            .ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        // SAFETY: the storage of `ActorUniqueIDComponent`, whose components are one `int64` each.
+        let at =
+            unsafe { EnttLookup::component(storage, entity, Self::UNIQUE_ID_SIZE) }.ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        // SAFETY: `at` is inside a payload page of the storage, the start of an 8-byte component.
+        let id = unsafe { ObjectRead::value::<i64>(at, 0) }.ok_or(AmmlStatus::NOT_AVAILABLE)?;
+        if id == Self::UNIQUE_ID_UNSET { Err(AmmlStatus::NOT_AVAILABLE) } else { Ok(id) }
     }
 
     /// The game mode of `player`: the raw value of `getPlayerGameType`.

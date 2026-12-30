@@ -70,6 +70,7 @@ pub mod amml_lease_state;
 pub mod amml_light_falloff;
 pub mod amml_light_source;
 pub mod amml_lighting_table;
+pub mod amml_locator_entry;
 pub mod amml_log_level;
 pub mod amml_lost_reason;
 pub mod amml_menu;
@@ -154,8 +155,8 @@ pub use amml_actor_box::AmmlActorBox;
 pub use amml_actor_entry::AmmlActorEntry;
 pub use amml_actor_table::{
     ActorAabbFn, ActorBlockSourceFn, ActorBuildAtFn, ActorBuildDelayFn, ActorDimensionFn, ActorGameTypeFn,
-    ActorHealthFn, ActorIsAliveFn, ActorPermissionLevelFn, ActorPickRangeFn, ActorPointFn, ActorRotationFn,
-    ActorSetRotationFn, AmmlActorTable, DimensionIdFn,
+    ActorHealthFn, ActorIsAliveFn, ActorLocatorBarFn, ActorPermissionLevelFn, ActorPickRangeFn, ActorPointFn,
+    ActorRotationFn, ActorSetRotationFn, ActorUniqueIdFn, AmmlActorTable, DimensionIdFn,
 };
 pub use amml_actor_target::AmmlActorTarget;
 pub use amml_amount::AmmlAmount;
@@ -239,6 +240,7 @@ pub use amml_lease_state::AmmlLeaseState;
 pub use amml_light_falloff::AmmlLightFalloff;
 pub use amml_light_source::AmmlLightSource;
 pub use amml_lighting_table::{AmmlLightingTable, LightingSetSourceFn};
+pub use amml_locator_entry::AmmlLocatorEntry;
 pub use amml_log_level::AmmlLogLevel;
 pub use amml_lost_reason::AmmlLostReason;
 pub use amml_menu::AmmlMenu;

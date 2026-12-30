@@ -36,6 +36,7 @@ mod options;
 mod overlay;
 mod packet_wire;
 mod player_build;
+mod player_faces;
 mod raycast;
 mod registry;
 mod scan_surfaces;

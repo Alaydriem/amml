@@ -49,8 +49,8 @@ impl ActorsInAdapter {
     // The span buffer in words: the two words of the span, and room for a build whose result grew.
     const SPAN_WORDS: usize = 8;
     // `EntityContext::mEnTTRegistry` and `EntityContext::mEntity`, as `CameraEntityLayout`.
-    const CONTEXT_ENTT_AT: usize = 0x08;
-    const CONTEXT_ENTITY_AT: usize = 0x10;
+    pub(crate) const CONTEXT_ENTT_AT: usize = 0x08;
+    pub(crate) const CONTEXT_ENTITY_AT: usize = 0x10;
     // An `ActorTypeComponent` is one `u32`.
     const TYPE_COMPONENT_SIZE: usize = 4;
 

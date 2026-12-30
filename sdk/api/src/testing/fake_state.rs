@@ -631,6 +631,14 @@ impl FakeState {
         }
     }
 
+    /// Provides a table as a second mod, at any time.
+    pub(crate) fn provide_other(&self, name: &str, major: u16, minor: u16, table: usize) -> AmmlStatus {
+        match self.providers.provide(name, major, minor, Self::OWNER + 1, table) {
+            Ok(()) => AmmlStatus::OK,
+            Err(_) => AmmlStatus::REFUSED,
+        }
+    }
+
     pub(crate) fn require(&self, name: &str, major: u16, min_minor: u16) -> Option<(usize, u16)> {
         self.providers.require(name, major, min_minor)
     }

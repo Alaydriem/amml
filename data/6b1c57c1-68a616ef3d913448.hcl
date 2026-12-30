@@ -138,6 +138,13 @@ resolved "ActorTypeComponent.typeId" {
   fingerprint = "d6824e5f031ddd94"
 }
 
+resolved "ActorUniqueIDComponent.typeId" {
+  kind        = "field"
+  value       = "0x18f957af"
+  recipes     = 2
+  fingerprint = "8cd5ffc64ba71812"
+}
+
 resolved "AnimatedImageData.mImage" {
   kind        = "field"
   value       = "0x8"
@@ -1305,6 +1312,27 @@ resolved "ClientWaypoint.mColorEngaged" {
   value       = "0x28"
   recipes     = 1
   fingerprint = "86b6e8e5eddea51f"
+}
+
+resolved "ClientWaypoint.mDimension" {
+  kind        = "field"
+  value       = "0x14"
+  recipes     = 1
+  fingerprint = "74b31421b232a665"
+}
+
+resolved "ClientWaypoint.mPosition" {
+  kind        = "field"
+  value       = "0x8"
+  recipes     = 2
+  fingerprint = "2477fa2f0ffc1e9c"
+}
+
+resolved "ClientWaypoint.mPositionAuthority" {
+  kind        = "field"
+  value       = "0x61"
+  recipes     = 2
+  fingerprint = "e92056643f74793a"
 }
 
 resolved "ClientWaypoint.mVisible" {

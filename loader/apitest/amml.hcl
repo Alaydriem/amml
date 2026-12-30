@@ -57,6 +57,16 @@ uses {
       required = false
     }
   }
+  feature "players" {
+    area "actor.unique_id" {
+      version  = 1
+      required = false
+    }
+    area "actor.locator_bar" {
+      version  = 1
+      required = false
+    }
+  }
   feature "input" {
     event "input.key" {
       version  = 1

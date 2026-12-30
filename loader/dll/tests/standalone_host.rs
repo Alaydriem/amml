@@ -33,6 +33,7 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "ActorRotationComponent.mRot",
             "ActorShaderManager.setEntityConstants",
             "ActorTypeComponent.typeId",
+            "ActorUniqueIDComponent.typeId",
             "AnimatedImageData.mImage",
             "AnimatedImageData.mType",
             "AnimatedImageData.size",
@@ -189,6 +190,9 @@ fn the_standalone_host_also_wants_the_entries_of_the_session_events() {
             "ClientNetworkHandler.handle.PrimitiveShapesPacket",
             "ClientWaypoint.mColor",
             "ClientWaypoint.mColorEngaged",
+            "ClientWaypoint.mDimension",
+            "ClientWaypoint.mPosition",
+            "ClientWaypoint.mPositionAuthority",
             "ClientWaypoint.mVisible",
             "CommandRequestPacket.mCommand",
             "CommandRequestPacket.size",
@@ -616,7 +620,7 @@ fn start_logs_coverage_defers_the_heap_check_and_works_once() {
     assert!(LoaderState::get().is_some());
     assert!(paths.mods.is_dir());
     let log = LogFile::wait_for(&paths.logs.join("loader.log"), "deferred");
-    assert!(log.contains("resolved 0/509"), "{log}");
+    assert!(log.contains("resolved 0/513"), "{log}");
     assert!(log.contains("game heap round trip deferred"), "{log}");
     assert!(!log.contains("game heap ok"), "{log}");
     assert!(StandaloneHost::start(&paths, 0x1000).is_err());
