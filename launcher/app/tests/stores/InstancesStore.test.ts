@@ -287,6 +287,23 @@ describe("InstancesStore default instance", () => {
         expect(marked(store)).toEqual([]);
     });
 
+    it("shows the default instance first and keeps the order of the others", async () => {
+        const three = async () => ["alpha", "beta", "play"].map((name) => Samples.instance(name, { updateCount: 1 }));
+        const names = (store: InstancesStore) => store.instances().map((instance) => instance.id);
+        const navigate = vi.fn();
+        const store = new InstancesStore(api(three, held("play").overrides), navigate);
+        await store.load();
+        expect(names(store)).toEqual(["play", "alpha", "beta"]);
+        store.review();
+        expect(navigate).toHaveBeenLastCalledWith("/instances/play");
+
+        await store.menuAction("beta", "set-default");
+        expect(names(store)).toEqual(["beta", "alpha", "play"]);
+
+        await store.menuAction("beta", "clear-default");
+        expect(names(store)).toEqual(["alpha", "beta", "play"]);
+    });
+
     it("shows the fault of a save that fails and keeps the old default", async () => {
         const { overrides } = held("play");
         const failure = { kind: "other", message: "no" };
