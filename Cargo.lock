@@ -88,11 +88,11 @@ checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
 name = "amml-abi"
-version = "26.71.4"
+version = "26.71.5"
 
 [[package]]
 name = "amml-api"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-abi",
  "amml-api",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "amml-apitest"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-api",
  "windows",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "amml-data"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "hcl-rs",
  "pelite",
@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "amml-derive"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-data",
  "amml-derive",
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "amml-game"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-msvc",
  "amml-sdk",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "amml-gdk"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "amml-hub"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-hub-protocol",
  "anyhow",
@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "amml-hub-protocol"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "amml-i18n"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "curia",
  "icu_locale_core",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "amml-i18n-tool"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-i18n",
  "icu_locale_core",
@@ -228,7 +228,7 @@ dependencies = [
 
 [[package]]
 name = "amml-launcher-analytics"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "curia",
  "hcl-rs",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "amml-launcher-app"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-gdk",
  "amml-hub",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "amml-launcher-bridge"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-gdk",
  "amml-launcher-analytics",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "amml-launcher-core"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-gdk",
  "amml-proof-fixture",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "amml-loader"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-abi",
  "amml-data",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "amml-msvc"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-msvc-fixture",
  "thiserror 2.0.21",
@@ -341,14 +341,14 @@ dependencies = [
 
 [[package]]
 name = "amml-msvc-fixture"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "amml-patch"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-data",
  "clap",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "amml-proof-fixture"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-registry",
  "serde_json",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "amml-registry"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "clap",
  "hcl-rs",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "amml-runtime"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-abi",
  "amml-data",
@@ -401,7 +401,7 @@ dependencies = [
 
 [[package]]
 name = "amml-sdk"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-abi",
  "thiserror 2.0.21",
@@ -409,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "amml-studio-ui"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-i18n",
  "amml-i18n-tool",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "amml-testmod"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-game",
  "amml-msvc",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "amml-ui"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "amml-i18n",
  "amml-i18n-tool",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "amml-ui-gen"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "amml-ui-rules"
-version = "26.71.4"
+version = "26.71.5"
 dependencies = [
  "tempfile",
 ]
