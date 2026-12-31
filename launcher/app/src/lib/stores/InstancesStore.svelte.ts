@@ -109,7 +109,13 @@ export class InstancesStore {
     instances(): Instance[] {
         const unknown = { unknownVersion: FirstRunAdoptTextSet.build().adopted.unknownVersion };
         const now = this.clock();
-        return this.views.map((view) => InstancePresenter.toInstance(view, unknown, now, this.defaultInstance));
+        return this.ordered().map((view) => InstancePresenter.toInstance(view, unknown, now, this.defaultInstance));
+    }
+
+    // the default instance first, then the others in the order they were read
+    private ordered(): InstanceView[] {
+        const isDefault = (view: InstanceView) => view.name === this.defaultInstance;
+        return [...this.views.filter(isDefault), ...this.views.filter((view) => !isDefault(view))];
     }
 
     // A game started from outside the window shows at once: with no game running nothing else reads the list.
@@ -155,7 +161,7 @@ export class InstancesStore {
 
     // the banner's action opens the first instance that has updates
     review(): void {
-        const first = this.views.find((view) => view.updateCount > 0);
+        const first = this.ordered().find((view) => view.updateCount > 0);
         if (first) this.open(first.name);
     }
 

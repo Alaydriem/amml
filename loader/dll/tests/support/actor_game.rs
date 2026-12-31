@@ -52,6 +52,10 @@ static PLAYER: PlayerObject = PlayerObject {
     rotation: &ROT,
     context: AtomicI32::new(17),
     level: AtomicUsize::new(0),
+    entity_pad: 0,
+    registry: AtomicUsize::new(0),
+    entity: AtomicU32::new(0),
+    locator: AtomicUsize::new(0),
 };
 static DIMENSION: DimensionObject = DimensionObject { vtable: &DIMENSION_VTABLE, sky_darken: AtomicU8::new(4) };
 // Two stand-in block sources: the one of the player's dimension, and one of another dimension.
@@ -71,7 +75,9 @@ static BLOCK_SOURCE: BlockSourceObject =
 static OTHER_BLOCK_SOURCE: [u8; 8] = [2; 8];
 
 // The stand-in player: its vtable, then the three component pointers at 8h, 10h and 18h, then the entity context
-// (a stand-in holding the health) at 20h, then the level pointer at 28h (null until `set_level`).
+// (a stand-in holding the health) at 20h, then the level pointer at 28h (null until `set_level`). A second entity
+// context at 30h holds the registry at 38h and the entity id at 40h (`set_entity`), and the list pointer of the
+// locator bar is at 48h (`set_locator_list`).
 #[repr(C)]
 struct PlayerObject {
     vtable: &'static FakeVtable<2>,
@@ -80,6 +86,10 @@ struct PlayerObject {
     rotation: &'static [AtomicU32; 4],
     context: AtomicI32,
     level: AtomicUsize,
+    entity_pad: usize,
+    registry: AtomicUsize,
+    entity: AtomicU32,
+    locator: AtomicUsize,
 }
 
 // The stand-in block source: its vtable, with `getBlock` in slot 2, `getChunk` in slot 3, the listener calls in slots 4
@@ -150,6 +160,22 @@ impl ActorGame {
     /// Makes the level of the stand-in player `level`.
     pub fn set_level(level: usize) {
         PLAYER.level.store(level, Ordering::SeqCst);
+    }
+
+    /// The offset of the entity context that `set_entity` fills (`Actor.mEntityContext` of a test that reads it).
+    pub const ENTITY_CONTEXT_AT: u64 = 0x30;
+    /// The offset of the list pointer that `set_locator_list` fills.
+    pub const LOCATOR_AT: u64 = 0x48;
+
+    /// Makes the entity context at `ENTITY_CONTEXT_AT` name the registry `registry` and the entity `entity`.
+    pub fn set_entity(registry: *const c_void, entity: u32) {
+        PLAYER.registry.store(registry.expose_provenance(), Ordering::SeqCst);
+        PLAYER.entity.store(entity, Ordering::SeqCst);
+    }
+
+    /// Makes the waypoint list of the stand-in player the one with the sentinel `sentinel`.
+    pub fn set_locator_list(sentinel: usize) {
+        PLAYER.locator.store(sentinel, Ordering::SeqCst);
     }
 
     /// The address of the stand-in player.

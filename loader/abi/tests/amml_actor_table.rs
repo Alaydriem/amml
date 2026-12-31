@@ -1,6 +1,10 @@
 use core::ffi::c_void;
+use core::mem::{offset_of, size_of};
 
-use amml_abi::{AmmlActorTable, AmmlBlockPos, AmmlFace, AmmlHitResult, AmmlRotation, AmmlStatus, AmmlStr, AmmlVec3};
+use amml_abi::{
+    AmmlActorTable, AmmlBlockPos, AmmlFace, AmmlHitResult, AmmlLocatorEntry, AmmlRotation, AmmlStatus, AmmlStr,
+    AmmlVec3,
+};
 
 unsafe extern "C" fn is_alive(_: *const c_void, _: *mut u8) -> AmmlStatus {
     AmmlStatus::OK
@@ -28,10 +32,18 @@ unsafe extern "C" fn hit_result(_: *const c_void, _: *mut AmmlHitResult) -> Amml
     AmmlStatus::OK
 }
 
+unsafe extern "C" fn locator_bar(_: *const c_void, _: *mut AmmlLocatorEntry, _: u32, _: *mut u32) -> AmmlStatus {
+    AmmlStatus::OK
+}
+
+unsafe extern "C" fn unique_id(_: *const c_void, _: *mut i64) -> AmmlStatus {
+    AmmlStatus::OK
+}
+
 fn table() -> AmmlActorTable {
     AmmlActorTable {
-        size: AmmlActorTable::SIZE_V6,
-        version: 6,
+        size: AmmlActorTable::SIZE_V7,
+        version: 7,
         is_alive,
         position: None,
         eye_position: None,
@@ -50,6 +62,8 @@ fn table() -> AmmlActorTable {
         build_delay: None,
         max_pick_range: None,
         hit_result: Some(hit_result),
+        locator_bar: Some(locator_bar),
+        unique_id: Some(unique_id),
     }
 }
 
@@ -130,4 +144,25 @@ fn actor_table_v5_reads_none_for_hit_result_and_v6_reads_it() {
     assert!(old.unwrap().hit_result.is_none());
     assert!(new.unwrap().hit_result.is_some());
     assert_eq!(AmmlActorTable::SIZE_V6, 152);
+}
+
+#[test]
+fn actor_table_v6_reads_none_for_the_locator_bar_and_v7_reads_it() {
+    let mut old = table();
+    old.size = AmmlActorTable::SIZE_V6;
+    let new = table();
+    // SAFETY: the tables live for the calls; each read covers only its first `size` bytes.
+    let (old, new) = unsafe { (AmmlActorTable::read(&raw const old), AmmlActorTable::read(&raw const new)) };
+    let (old, new) = (old.unwrap(), new.unwrap());
+    assert!(old.hit_result.is_some());
+    assert!(old.locator_bar.is_none());
+    assert!(old.unique_id.is_none());
+    assert!(new.locator_bar.is_some());
+    assert!(new.unique_id.is_some());
+    assert_eq!(AmmlActorTable::SIZE_V7, 168);
+}
+
+#[test]
+fn the_live_flag_of_a_locator_entry_is_in_its_last_four_bytes() {
+    assert_eq!((offset_of!(AmmlLocatorEntry, live), size_of::<AmmlLocatorEntry>()), (28, 32));
 }

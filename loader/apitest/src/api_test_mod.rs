@@ -1,4 +1,5 @@
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use amml_api::amml_abi::{
     ClientTick, FramePresent, FramePresented, FrameUpdate, GamepadPoll, InjectedInputReleased, KeyInput, LookDelta,
@@ -11,19 +12,20 @@ use amml_api::{
     Registry, Uses,
 };
 
-use crate::{ECHO, InputChecks, OverlayChecks, OverlayTools, Progress, ProvidedEcho, Step, WindowChecks};
+use crate::{ECHO, InputChecks, OverlayChecks, OverlayTools, PlayerReads, Progress, ProvidedEcho, Step, WindowChecks};
 
 // The listeners of the enabled mod; `disable` drops them, which removes them from the loader.
 static LISTENERS: Mutex<Vec<Listener>> = Mutex::new(Vec::new());
 static PROGRESS: Progress = Progress::new();
 static CHECKS: InputChecks = InputChecks::new(&PROGRESS);
+static READS: PlayerReads = PlayerReads::new(&PROGRESS);
 static WINDOWS: WindowChecks = WindowChecks::new(&PROGRESS);
 static OVERLAY: OverlayChecks = OverlayChecks::new(&PROGRESS, &WINDOWS);
 
 /// The end-to-end test mod of the stable API. It listens to the loader, session, input, window and
 /// overlay events, provides `apitest.echo` and requires it back, reads the client on the title screen,
 /// draws a magenta square on every frame, and in the first joined world runs the client and input
-/// checks (`InputChecks`), the overlay checks (`OverlayChecks`) and the window checks
+/// checks (`InputChecks`), the reads of the local player (`PlayerReads`), the overlay checks (`OverlayChecks`) and the window checks
 /// (`WindowChecks`). It logs `apitest ok` once every step was seen and at least `Progress::TICKS`
 /// client ticks ran.
 pub struct ApiTestMod;
@@ -49,6 +51,10 @@ impl AmmlMod for ApiTestMod {
             optional area Area::CLIENT_HUD;
             optional area Area::CLIENT_MOUSE;
             optional area Area::CLIENT_PAUSE;
+        }
+        feature "players" {
+            optional area Area::ACTOR_UNIQUE_ID;
+            optional area Area::ACTOR_LOCATOR_BAR;
         }
         feature "input" {
             optional KeyInput;
@@ -91,6 +97,7 @@ impl AmmlMod for ApiTestMod {
         let registry = ctx.registry();
         let input = ctx.input();
         let tools = OverlayTools { events, overlay: ctx.overlay(), window: ctx.window(), dirs: ctx.dirs() };
+        let unique_id = ctx.supports(Area::ACTOR_UNIQUE_ID);
         let mut listeners = vec![
             events.listen::<ModsLoaded>(HookOrder::NORMAL, move |_, _| {
                 if PROGRESS.set(Step::ModsLoaded) {
@@ -104,7 +111,7 @@ impl AmmlMod for ApiTestMod {
                 }
             })?,
             events.listen::<ClientTick>(HookOrder::READ_AFTER_WRITERS, move |_, at| {
-                Self::client_tick(log, input, tools, at);
+                Self::client_tick(log, input, tools, unique_id, at);
             })?,
         ];
         listeners.extend(Self::optional::<WorldJoined>(events, log, move |event, _| {
@@ -171,6 +178,7 @@ impl AmmlMod for ApiTestMod {
         // The drawing listener and the capture stream end here, outside the overlay run lock
         drop(OVERLAY.take());
         WINDOWS.reset();
+        READS.reset();
         // No listener runs after the drop, so a later enable starts from no steps seen
         PROGRESS.reset();
         ctx.log().info("disabled", &[("game_alive", if how.game_alive { "true" } else { "false" })]);
@@ -180,12 +188,14 @@ impl AmmlMod for ApiTestMod {
 impl ApiTestMod {
     /// The areas of `USES`; the mod logs `area not available` at enable for each one the loader does
     /// not serve.
-    pub const AREAS: [Area; 15] = [
+    pub const AREAS: [Area; 17] = [
         Area::CLIENT_READ,
         Area::CLIENT_TOP_SCREEN,
         Area::CLIENT_HUD,
         Area::CLIENT_MOUSE,
         Area::CLIENT_PAUSE,
+        Area::ACTOR_UNIQUE_ID,
+        Area::ACTOR_LOCATOR_BAR,
         Area::INPUT_LEASE,
         Area::KEY_INJECT,
         Area::MOUSE_INJECT,
@@ -241,8 +251,9 @@ impl ApiTestMod {
         }
     }
 
-    fn client_tick(log: Logger, input: Input, tools: OverlayTools, at: &EventCtx) {
+    fn client_tick(log: Logger, input: Input, tools: OverlayTools, unique_id: bool, at: &EventCtx) {
         CHECKS.client_tick(log, input, at.client());
+        READS.client_tick(log, at.client(), unique_id, Instant::now());
         OVERLAY.client_tick(log, tools);
         let ticks = PROGRESS.tick();
         if ticks.is_multiple_of(Self::WAITING_EVERY) {

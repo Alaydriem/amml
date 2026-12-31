@@ -2,7 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use amml_abi::{AmmlGameType, AmmlPermissionLevel, ClientTick};
 use amml_api::testing::{FakeClient, FakeGame};
-use amml_api::{Aabb, ApiError, Area, GameType, HookOrder, PermissionLevel, Rotation, Screen, Vec3};
+use amml_api::{
+    Aabb, ActorUniqueId, ApiError, Area, GameType, HookOrder, LocalPlayer, LocatorEntry, PermissionLevel, Rgba,
+    Rotation, Screen, Vec3,
+};
 
 fn tick() -> ClientTick {
     ClientTick { header: FakeGame::header::<ClientTick>() }
@@ -170,4 +173,129 @@ fn set_rotation_without_its_area_is_not_available() {
 
     assert_eq!(result, Err(ApiError::NotAvailable));
     assert!(fake.rotation_writes().is_empty());
+}
+
+fn entry(actor: i64) -> LocatorEntry {
+    LocatorEntry {
+        actor: ActorUniqueId(actor),
+        position: Vec3 { x: actor as f32, y: 64.0, z: -3.5 },
+        dimension: 1,
+        color: Rgba { r: 0x11, g: 0x22, b: 0x33, a: 0x44 },
+        live: true,
+    }
+}
+
+fn locator_client(actors: std::ops::Range<i64>) -> FakeClient {
+    FakeClient { locator_bar: actors.map(entry).collect(), ..in_world() }
+}
+
+#[test]
+fn the_locator_bar_replaces_what_the_buffer_held() {
+    let fake = FakeGame::new();
+    fake.set_client(locator_client(1..3));
+
+    let read = with_player(&fake, &[Area::CLIENT_READ, Area::ACTOR_LOCATOR_BAR], |player| {
+        let mut out = vec![entry(99)];
+        (player.locator_bar(&mut out), out)
+    });
+
+    assert_eq!(read, (Ok(()), vec![entry(1), entry(2)]));
+}
+
+#[test]
+fn a_refused_read_leaves_the_buffer_empty_and_gives_the_error() {
+    let fake = FakeGame::new();
+    fake.set_client(locator_client(1..3));
+    fake.offer::<ClientTick>();
+    for area in [Area::CLIENT_READ, Area::CLIENT_LEAVE_WORLD, Area::ACTOR_LOCATOR_BAR] {
+        fake.offer_area(area);
+    }
+    fake.open_gate();
+    let seen = Arc::new(Mutex::new(None));
+    let record = seen.clone();
+    let _listener = fake
+        .ctx()
+        .events()
+        .listen::<ClientTick>(HookOrder::NORMAL, move |_, at| {
+            let client = at.client().unwrap();
+            let player = client.local_player().unwrap();
+            // The loader refuses the handle of a player the client has left.
+            client.leave_world().unwrap();
+            let mut out = vec![entry(99)];
+            *record.lock().unwrap() = Some((player.locator_bar(&mut out), out));
+        })
+        .unwrap();
+
+    fake.raise_with_client(&mut tick());
+
+    assert_eq!(seen.lock().unwrap().take(), Some((Err(ApiError::Refused), Vec::new())));
+}
+
+#[test]
+fn the_reads_are_not_available_without_their_areas() {
+    let fake = FakeGame::new();
+    fake.set_client(FakeClient { unique_id: Some(ActorUniqueId(-5)), ..locator_client(1..3) });
+
+    let read = with_player(&fake, &[Area::CLIENT_READ, Area::ACTOR_READ.at(4)], |player| {
+        let mut out = vec![entry(99)];
+        (player.locator_bar(&mut out), out, player.unique_id())
+    });
+
+    assert_eq!(read, (Err(ApiError::NotAvailable), Vec::new(), None));
+}
+
+#[test]
+fn the_unique_id_comes_from_the_fake() {
+    let fake = FakeGame::new();
+    fake.set_client(FakeClient { unique_id: Some(ActorUniqueId(-5)), ..in_world() });
+
+    let read = with_player(&fake, &[Area::CLIENT_READ, Area::ACTOR_UNIQUE_ID], |player| player.unique_id());
+
+    assert_eq!(read, Some(ActorUniqueId(-5)));
+}
+
+#[test]
+fn the_locator_bar_gives_at_most_the_maximum() {
+    let fake = FakeGame::new();
+    fake.set_client(locator_client(0..LocalPlayer::LOCATOR_MAX as i64 + 4));
+
+    let read = with_player(&fake, &[Area::CLIENT_READ, Area::ACTOR_LOCATOR_BAR], |player| {
+        let mut out = Vec::new();
+        player.locator_bar(&mut out).unwrap();
+        (out.len(), out.last().copied())
+    });
+
+    // The first ones stay, the rest are left out.
+    assert_eq!(read, (LocalPlayer::LOCATOR_MAX, Some(entry(LocalPlayer::LOCATOR_MAX as i64 - 1))));
+}
+
+#[test]
+fn a_live_position_and_an_old_one_reach_the_mod() {
+    let fake = FakeGame::new();
+    let old = LocatorEntry { live: false, ..entry(2) };
+    fake.set_client(FakeClient { locator_bar: vec![entry(1), old], ..in_world() });
+
+    let read = with_player(&fake, &[Area::CLIENT_READ, Area::ACTOR_LOCATOR_BAR], |player| {
+        let mut out = Vec::new();
+        player.locator_bar(&mut out).unwrap();
+        out.iter().map(|entry| entry.live).collect::<Vec<_>>()
+    });
+
+    assert_eq!(read, [true, false]);
+}
+
+#[test]
+fn the_buffer_keeps_its_capacity_between_reads() {
+    let fake = FakeGame::new();
+    fake.set_client(locator_client(1..3));
+
+    let kept = with_player(&fake, &[Area::CLIENT_READ, Area::ACTOR_LOCATOR_BAR], |player| {
+        let mut out: Vec<LocatorEntry> = Vec::with_capacity(LocalPlayer::LOCATOR_MAX);
+        let start = (out.as_ptr().addr(), out.capacity());
+        player.locator_bar(&mut out).unwrap();
+        player.locator_bar(&mut out).unwrap();
+        (start == (out.as_ptr().addr(), out.capacity()), out.len())
+    });
+
+    assert_eq!(kept, (true, 2));
 }

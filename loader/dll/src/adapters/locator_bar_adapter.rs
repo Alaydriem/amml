@@ -6,7 +6,7 @@ use amml_data::{AdapterCatalog, Availability, EntryId, NeedKind};
 use amml_runtime::{SavedWaypoint, WaypointTags, WaypointWrite};
 
 use crate::{
-    ClientAdapter, EventHub, LoaderState, LocatorBarDetours, LocatorBarLayout, LocatorIconCall, ObjectRead,
+    ClientAdapter, EventHub, LoaderState, LocatorBarDetours, LocatorBarLayout, LocatorBarReader, LocatorIconCall,
     ScreenAdapter, TextureAdapter, ThreadNote, UiFlags,
 };
 
@@ -126,16 +126,25 @@ impl LocatorBarAdapter {
         let Some(head) = self.list_head(client) else { return };
         let mut found = Self::lock(&self.found);
         found.clear();
+        let collect = |waypoint: usize| {
+            // SAFETY: the walk gives only live waypoints.
+            let Some(color) = (unsafe { LocatorBarReader::color_of(&self.layout, waypoint) }) else { return false };
+            // SAFETY: as above.
+            let actor = unsafe { LocatorBarReader::actor_of(&self.layout, waypoint) };
+            found.push(SavedWaypoint::new(waypoint, color, actor));
+            // A frame holds at most `CAPACITY`; one more is enough to end the walk, so nothing is tagged.
+            found.len() <= WaypointTags::CAPACITY
+        };
         // SAFETY: `head` is the sentinel of the live waypoint list of the local player, which only the thread of the
         // draw changes while the draw runs.
-        if !unsafe { self.walk(head, &mut found) } {
+        if !unsafe { LocatorBarReader::walk(&self.layout, head, collect) } {
             return;
         }
         let layout = self.layout;
         let mut tags = Self::lock(&self.tags);
         let tagged = tags.tag(found.iter().copied(), |waypoint, write| match write {
             WaypointWrite::Tag(tag) => {
-                // SAFETY: `waypoint` was read live by `walk`; its colour and the engaged byte are inside it, and the
+                // SAFETY: `waypoint` was read live by the walk; its colour and the engaged byte are inside it, and the
                 // layout checked that the engaged byte lies inside the saved colour bytes.
                 unsafe {
                     std::ptr::with_exposed_provenance_mut::<[f32; 4]>(waypoint + layout.color).write_unaligned(tag);
@@ -185,65 +194,8 @@ impl LocatorBarAdapter {
         // SAFETY: the slot holds `LocalPlayer* IClientInstance::getLocalPlayer() const`, called on the client the
         // game gave its draw.
         let player = unsafe { std::mem::transmute::<usize, LocalPlayerFn>(function)(client) };
-        // SAFETY: a non-null player is live for the draw; the list pointer is inside its `ClientLocatorBar`.
-        unsafe { ObjectRead::pointer(player, self.layout.bar.checked_add(self.layout.list_head)?) }
-    }
-
-    // Collects the visible waypoints of the list with the sentinel `head` into `found`. False when a node or a read
-    // is not usable, the list is longer than `MAX_NODES`, or more waypoints are visible than a frame tags.
-    //
-    // Safety: `head` is the sentinel node of a live, circular list whose nodes hold waypoints that stay alive for
-    // the call.
-    unsafe fn walk(&self, head: usize, found: &mut Vec<SavedWaypoint>) -> bool {
-        let layout = &self.layout;
-        // SAFETY: the sentinel is a live node; the next pointer is its first member.
-        let Some(mut node) = (unsafe { ObjectRead::pointer(head, LocatorBarLayout::NODE_NEXT) }) else { return false };
-        let mut walked = 0;
-        while node != head {
-            walked += 1;
-            if walked > LocatorBarLayout::MAX_NODES {
-                return false;
-            }
-            // SAFETY: `node` is a live list node holding a next pointer and a `unique_ptr<ClientWaypoint>`.
-            let next = unsafe { ObjectRead::pointer(node, LocatorBarLayout::NODE_NEXT) };
-            // SAFETY: as above.
-            let waypoint = unsafe { ObjectRead::value::<usize>(node, layout.node_waypoint) };
-            let Some(next) = next else { return false };
-            if let Some(waypoint) = waypoint.filter(|waypoint| *waypoint != 0) {
-                // SAFETY: the node holds a live waypoint; the visible flag is inside it.
-                let visible = unsafe { ObjectRead::value::<u8>(waypoint, layout.visible) };
-                if visible.is_some_and(|visible| visible != 0) {
-                    // SAFETY: as above; the colour bytes are inside the waypoint.
-                    let Some(color) =
-                        (unsafe { ObjectRead::value::<[u8; SavedWaypoint::COLOR_BYTES]>(waypoint, layout.color) })
-                    else {
-                        return false;
-                    };
-                    // SAFETY: the waypoint is live; the vtable check guards the read of the actor id.
-                    let actor = unsafe { self.actor_of(waypoint) };
-                    found.push(SavedWaypoint::new(waypoint, color, actor));
-                    // A frame holds at most `CAPACITY`; one more is enough to make `tag` refuse.
-                    if found.len() > WaypointTags::CAPACITY {
-                        return false;
-                    }
-                }
-            }
-            node = next;
-        }
-        true
-    }
-
-    // The actor of a waypoint that is a `ClientEntityWaypoint`; `None` for another kind.
-    //
-    // Safety: `waypoint` is a live `ClientWaypoint`.
-    unsafe fn actor_of(&self, waypoint: usize) -> Option<i64> {
-        // SAFETY: a waypoint starts with its vtable pointer.
-        let vtable = unsafe { ObjectRead::value::<usize>(waypoint, 0) }?;
-        if vtable != self.layout.entity_vtable {
-            return None;
-        }
-        // SAFETY: the vtable matched, so the object is a `ClientEntityWaypoint` that holds the id at `actor_id`.
-        unsafe { ObjectRead::value::<i64>(waypoint, self.layout.actor_id) }
+        // SAFETY: a non-null player is live for the draw.
+        unsafe { LocatorBarReader::list_head(&self.layout, player) }
     }
 
     /// One blit of the icon of `call`: finds the waypoint by the tag in the colour, raises `LocatorBarIconDraw`

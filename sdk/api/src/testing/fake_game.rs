@@ -15,7 +15,7 @@ use amml_runtime::{CallOutcome, HeaderStamp, InjectedOp, LeaseTerms, NoticeKind}
 use crate::testing::{
     FakeClient, FakeDispatch, FakeListener, FakePhase, FakeScreen, FakeState, FakeTables, FakeWindow,
 };
-use crate::{AmmlMod, ApiError, Area, Ctx, Event, InputBlocks, ShotLayers, Uses};
+use crate::{AmmlMod, ApiError, Area, Ctx, Event, InputBlocks, Provided, ShotLayers, Uses};
 
 /// A loader for mod tests. `ctx` gives a `Ctx` over a real v3 table whose functions call into this
 /// fake, so the code under test runs the same `Ctx` paths as in the game.
@@ -235,6 +235,13 @@ impl FakeGame {
             Ok(ctx) => ctx,
             Err(error) => panic!("the fake loader table was refused: {error}"),
         }
+    }
+
+    /// Publishes `table` as a second mod of the same loader, so that a later `provide` of its name
+    /// by the mod under test gives `Refused`.
+    pub fn provide_from_another_mod<T: Provided>(&self, table: &'static T) -> Result<(), ApiError> {
+        let table = std::ptr::from_ref(table).expose_provenance();
+        ApiError::check(self.state.provide_other(T::NAME, T::MAJOR, T::MINOR, table))
     }
 
     /// Makes `E` available at its version.

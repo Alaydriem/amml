@@ -83,6 +83,10 @@ impl Area {
     pub const ACTOR_PERMISSION: Self = Self::v1("actor.permission");
     /// `LocalPlayer::set_rotation`.
     pub const ACTOR_LOOK_WRITE: Self = Self::v1("actor.look_write");
+    /// `LocalPlayer::locator_bar`.
+    pub const ACTOR_LOCATOR_BAR: Self = Self::v1("actor.locator_bar");
+    /// `LocalPlayer::unique_id`.
+    pub const ACTOR_UNIQUE_ID: Self = Self::v1("actor.unique_id");
     /// `GameMode::build_at` and `GameMode::build_delay`.
     pub const PLAYER_BUILD: Self = Self::v1("player.build");
     /// `GameMode::max_pick_range`.

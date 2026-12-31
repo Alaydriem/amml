@@ -2,11 +2,14 @@ use std::ffi::c_void;
 
 use amml::{ActorAdapter, ClientAdapter, HandleStamp, SessionAdapter};
 use amml_abi::{
-    AmmlAabb, AmmlActorTable, AmmlApi, AmmlGameType, AmmlPermissionLevel, AmmlRotation, AmmlServices, AmmlStatus,
-    AmmlVec3,
+    AmmlAabb, AmmlActorTable, AmmlApi, AmmlGameType, AmmlLocatorEntry, AmmlPermissionLevel, AmmlRotation, AmmlServices,
+    AmmlStatus, AmmlVec3,
 };
+use amml_data::{EntryKind, Resolved};
 
-use crate::support::{ActorGame, ClientGame, GAME_CLIENT_A, Harness, LogFile};
+use crate::support::{
+    ActorGame, ClientGame, FakeRegistry, FakeStorage, GAME_CLIENT_A, Harness, LocatorList, LocatorSpec, LogFile,
+};
 
 // Installs the session, client and actor adapters over every stand-in entry but `without`.
 fn install(without: &[&str]) -> Harness {
@@ -49,7 +52,9 @@ fn is_alive(table: &AmmlActorTable, player: usize) -> (AmmlStatus, u8) {
 fn the_area_is_offered_when_both_entries_resolve() {
     let harness = install(&[]);
     let rows = ActorAdapter::install(harness.state);
-    assert_eq!(rows.len(), 5);
+    assert_eq!(rows.len(), 7);
+    assert_eq!((rows[5].id, rows[5].shape), (ActorAdapter::LOCATOR_BAR, None));
+    assert_eq!((rows[6].id, rows[6].shape), (ActorAdapter::UNIQUE_ID, None));
     assert_eq!((rows[0].id, rows[0].shape), (ActorAdapter::READ, Some("default")));
     assert_eq!((rows[1].id, rows[1].shape), (ActorAdapter::HEALTH, Some("default")));
     assert_eq!((rows[2].id, rows[2].shape), (ActorAdapter::GAME_TYPE, Some("default")));
@@ -113,12 +118,12 @@ fn a_null_out_is_an_invalid_argument() {
 }
 
 #[test]
-fn the_services_table_has_a_v6_actor_table() {
+fn the_services_table_has_a_v7_actor_table() {
     let harness = Harness::start();
     // SAFETY: the loader's tables live for the process.
     let services = unsafe { &*AmmlApi::services(harness.state.api()).unwrap() };
     assert!(services.size >= AmmlServices::SIZE_V4);
-    assert_eq!(table(&harness).size, AmmlActorTable::SIZE_V6);
+    assert_eq!(table(&harness).size, AmmlActorTable::SIZE_V7);
 }
 
 fn point(read: Option<amml_abi::ActorPointFn>) -> (AmmlStatus, [f32; 3]) {
@@ -419,4 +424,132 @@ fn the_look_write_area_is_not_offered_without_the_head_setter_and_the_write_give
     let before = ActorGame::rotation_component();
     let status = set_rotation(&harness, player_handle(), AmmlRotation { yaw: 9.0, pitch: 9.0 }, None);
     assert_eq!((status, ActorGame::rotation_component()), (AmmlStatus::NOT_AVAILABLE, before));
+}
+
+// `ActorUniqueIDComponent.typeId` of 26.71.
+const UNIQUE_ID_TYPE: u32 = 0x18F9_57AF;
+
+// Enters the world of the stand-in game with the entries of the locator bar and of the unique id, but `without`.
+fn start_with_player_reads(without: &[&str]) -> Harness {
+    let mut entries = ActorGame::entries(without);
+    entries.retain(|(id, _)| *id != "Actor.mEntityContext");
+    let field = |value| Resolved { kind: EntryKind::Field, value, recipes_agreeing: 2 };
+    for (id, value) in [
+        ("Actor.mEntityContext", ActorGame::ENTITY_CONTEXT_AT),
+        ("ActorUniqueIDComponent.typeId", u64::from(UNIQUE_ID_TYPE)),
+    ] {
+        if !without.contains(&id) {
+            entries.push((id, field(value)));
+        }
+    }
+    entries.extend(LocatorList::entries(ActorGame::LOCATOR_AT, 0, without));
+    let harness = Harness::start_with_entries(&entries);
+    SessionAdapter::install(harness.state);
+    ClientAdapter::install(harness.state);
+    ActorAdapter::install(harness.state);
+    ClientGame::frame();
+    ClientGame::update(&GAME_CLIENT_A);
+    ClientGame::set_player(ActorGame::player());
+    ClientGame::update(&GAME_CLIENT_A);
+    harness
+}
+
+// A registry whose unique id storage holds `id` for the entity 5 (version 1), and that entity.
+fn entity_with_id(id: i64) -> (FakeStorage, FakeRegistry, u32) {
+    let entity = (1 << 18) | 5;
+    let mut ids = FakeStorage::new(&[true], &[true], 8);
+    ids.insert(entity, 3);
+    ids.component_mut(3).copy_from_slice(&id.to_le_bytes());
+    let registry = FakeRegistry::new(&[(UNIQUE_ID_TYPE, &ids)], 4);
+    (ids, registry, entity)
+}
+
+fn unique_id(table: &AmmlActorTable, player: *const c_void) -> (AmmlStatus, i64) {
+    let mut out = -99i64;
+    // SAFETY: the table is live and `out` is writable.
+    let status = unsafe { (table.unique_id.unwrap())(player, &mut out) };
+    (status, out)
+}
+
+fn locator_bar(table: &AmmlActorTable, player: *const c_void) -> (AmmlStatus, Vec<i64>) {
+    let mut out = [AmmlLocatorEntry::default(); 4];
+    let mut count = 0u32;
+    // SAFETY: the table is live, `out` has room for 4 entries and `count` is writable.
+    let status = unsafe { (table.locator_bar.unwrap())(player, out.as_mut_ptr(), 4, &mut count) };
+    (status, out.iter().take(count as usize).map(|entry| entry.actor).collect())
+}
+
+#[test]
+fn the_unique_id_comes_from_the_entity_component() {
+    let harness = start_with_player_reads(&[]);
+    assert!(harness.state.areas().is_available(ActorAdapter::UNIQUE_ID, 1));
+    let (_ids, registry, entity) = entity_with_id(-8_589_934_591);
+    ActorGame::set_entity(registry.address(), entity);
+
+    assert_eq!(unique_id(table(&harness), player_handle()), (AmmlStatus::OK, -8_589_934_591));
+}
+
+#[test]
+fn a_unique_id_that_is_not_set_or_not_there_is_not_available() {
+    let harness = start_with_player_reads(&[]);
+    let table = table(&harness);
+    // No registry, then an entity the storage does not hold, then the id -1.
+    assert_eq!(unique_id(table, player_handle()).0, AmmlStatus::NOT_AVAILABLE);
+    let (_ids, registry, entity) = entity_with_id(-1);
+    ActorGame::set_entity(registry.address(), entity + 1);
+    assert_eq!(unique_id(table, player_handle()).0, AmmlStatus::NOT_AVAILABLE);
+    ActorGame::set_entity(registry.address(), entity);
+    assert_eq!(unique_id(table, player_handle()), (AmmlStatus::NOT_AVAILABLE, -99));
+}
+
+#[test]
+fn both_reads_are_refused_off_the_game_thread() {
+    let harness = start_with_player_reads(&[]);
+    let table = table(&harness);
+    ActorGame::set_locator_list(LocatorList::new(&[LocatorSpec::entity(7)]).sentinel);
+    assert_eq!(locator_bar(table, player_handle()), (AmmlStatus::OK, vec![7]));
+    let statuses = std::thread::scope(|scope| {
+        scope.spawn(|| [locator_bar(table, player_handle()).0, unique_id(table, player_handle()).0]).join().unwrap()
+    });
+    assert_eq!(statuses, [AmmlStatus::REFUSED, AmmlStatus::REFUSED]);
+}
+
+#[test]
+fn both_reads_are_refused_for_another_actor() {
+    let harness = start_with_player_reads(&[]);
+    let table = table(&harness);
+    ActorGame::set_locator_list(LocatorList::new(&[LocatorSpec::entity(7)]).sentinel);
+    let other = std::ptr::with_exposed_provenance::<c_void>(ActorGame::player() + 8);
+    let statuses = [locator_bar(table, other).0, unique_id(table, other).0];
+    assert_eq!(statuses, [AmmlStatus::REFUSED, AmmlStatus::REFUSED]);
+}
+
+#[test]
+fn each_player_read_area_needs_its_own_entries() {
+    let harness = start_with_player_reads(&["ClientWaypoint.mPositionAuthority"]);
+    assert!(!harness.state.areas().is_available(ActorAdapter::LOCATOR_BAR, 1));
+    assert!(harness.state.areas().is_available(ActorAdapter::UNIQUE_ID, 1));
+    assert_eq!(locator_bar(table(&harness), player_handle()).0, AmmlStatus::NOT_AVAILABLE);
+}
+
+#[test]
+fn a_smaller_locator_buffer_takes_the_first_entries_and_an_error_writes_no_count() {
+    let harness = start_with_player_reads(&[]);
+    let table = table(&harness);
+    let specs = [LocatorSpec::entity(1), LocatorSpec::entity(2), LocatorSpec::entity(3)];
+    ActorGame::set_locator_list(LocatorList::new(&specs).sentinel);
+    let untouched = AmmlLocatorEntry { actor: -5, ..AmmlLocatorEntry::default() };
+    let mut out = [untouched; 3];
+    let mut count = 77u32;
+    let other = std::ptr::with_exposed_provenance::<c_void>(ActorGame::player() + 8);
+    // SAFETY: the table is live, `out` has room for 2 entries and `count` is writable.
+    let refused = unsafe { (table.locator_bar.unwrap())(other, out.as_mut_ptr(), 2, &mut count) };
+    assert_eq!((refused, count), (AmmlStatus::REFUSED, 77));
+
+    // SAFETY: as above.
+    let status = unsafe { (table.locator_bar.unwrap())(player_handle(), out.as_mut_ptr(), 2, &mut count) };
+
+    assert_eq!((status, count), (AmmlStatus::OK, 2));
+    assert_eq!([out[0].actor, out[1].actor], [1, 2]);
+    assert_eq!(out[2], untouched);
 }
