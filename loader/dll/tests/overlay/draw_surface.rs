@@ -447,7 +447,8 @@ fn a_d3d12_chain_gives_a_wrapped_surface_after_the_queue_is_seen() {
     assert_eq!(lines("present"), vec![empty, wrapped.clone(), wrapped]);
     let not_ready = format!("list status={}", AmmlStatus::NOT_READY.0);
     assert_eq!(lines("list"), vec![not_ready, list_line(size, size, 1), list_line(size, size, 1)]);
-    let text = log(&harness, "overlay queue");
+    // the line with the path is the last of the three, so the others are in the log with it
+    let text = log(&harness, "\"path\":\"D3D12\"");
     assert_eq!(text.matches("waiting for the command queue").count(), 1, "{text}");
     assert!(text.contains("\"path\":\"D3D12\""), "{text}");
     let queue_line = text.lines().find(|line| line.contains("overlay queue")).unwrap_or_else(|| panic!("{text}"));
